@@ -68,7 +68,7 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
       select: { businessId: true, status: true },
     });
     if (!number && to === options.receptionNumber) {
-      const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-v1.wav`;
+      const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-v2.wav`;
       xml(res, `${play(greeting)}<Hangup/>`);
       return;
     }
