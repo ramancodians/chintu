@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       publish_only:
-        description: Publish the digest for one-time database preparation
+        description: Publish and pull the digest on the VPS without starting the app
         default: false
         type: boolean
 
@@ -97,12 +97,12 @@ jobs:
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           printf '%s@%s\n' "$IMAGE_NAME" "$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Deploy through the restricted VPS dispatcher
-        if: ${{ !inputs.publish_only }}
+      - name: Pull or deploy through the restricted VPS dispatcher
         env:
           GHCR_TOKEN: ${{ github.token }}
           GHCR_ACTOR: ${{ github.actor }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          PUBLISH_ONLY: ${{ inputs.publish_only }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
           VPS_DEPLOY_USER: ${{ secrets.VPS_DEPLOY_USER }}
@@ -123,9 +123,13 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
           ssh_flags=(-i "$ssh_dir/key" -p "$VPS_PORT" -o BatchMode=yes -o IdentitiesOnly=yes
             -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts")
+          action=deploy-auth
+          if [[ "$PUBLISH_ONLY" == true ]]; then action=prepare-auth; fi
           printf '%s' "$GHCR_TOKEN" | ssh "${ssh_flags[@]}" "$VPS_DEPLOY_USER@$VPS_HOST" \
-            "deploy-auth $SERVICE_ID $IMAGE_NAME@$IMAGE_DIGEST $GHCR_ACTOR"
-          ssh "${ssh_flags[@]}" "$VPS_DEPLOY_USER@$VPS_HOST" "status $SERVICE_ID"
+            "$action $SERVICE_ID $IMAGE_NAME@$IMAGE_DIGEST $GHCR_ACTOR"
+          if [[ "$action" == deploy-auth ]]; then
+            ssh "${ssh_flags[@]}" "$VPS_DEPLOY_USER@$VPS_HOST" "status $SERVICE_ID"
+          fi
 
       - name: Verify public readiness
         if: ${{ !inputs.publish_only }}
