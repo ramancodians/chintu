@@ -8,6 +8,8 @@ import cors from 'cors';
 import path from 'path';
 import { setDefaultResultOrder } from 'node:dns';
 import { createPrismaClient } from './lib/prisma';
+import { isE164 } from './lib/phone';
+import { getAppEnv } from './config/app-env';
 import { contentSecurityPolicyDirectives } from './config/security-headers';
 import { cloudflareSafeStatus } from './middleware/cloudflare-safe-status';
 import { createHealthRouter } from './routes/health';
@@ -209,11 +211,17 @@ async function main() {
   app.use('/api/calls/number', generalLimiter, createPhoneNumberRouter(prisma, jwtSecret));
   // Calling setup after checkout: carrier KYC documents + chosen number (owner only).
   app.use('/api/calls/setup', generalLimiter, createCallingSetupRouter(prisma, jwtSecret));
-  // Plivo IVR answer XML: every prompt is pre-created Gemini TTS audio from audio-maker (signed by Plivo, no JWT).
+  // Signed Plivo IVR callbacks use audio-maker prompts for business numbers.
+  const receptionNumber = process.env.CHINTU_RECEPTION_NUMBER?.trim();
   app.use(
     '/api/calls/ivr',
     generalLimiter,
-    createIvrRouter(prisma, { liveIvr: liveIvrForCall, publicBaseUrl: resolveMcpConfig().baseUrl }),
+    createIvrRouter(prisma, {
+      liveIvr: liveIvrForCall,
+      publicBaseUrl: resolveMcpConfig().baseUrl,
+      receptionNumber:
+        isProduction && getAppEnv() === 'production' && isE164(receptionNumber) ? receptionNumber : undefined,
+    }),
   );
   // Plivo answer/hangup callbacks for outbound calls (signed by Plivo, no JWT): play the call's Gemini audio.
   app.use(
