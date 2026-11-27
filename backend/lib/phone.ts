@@ -99,3 +99,10 @@ export function normalizePhone(
 export function isE164(value: string | null | undefined): boolean {
   return typeof value === 'string' && E164.test(value);
 }
+
+/** Plivo sends international caller IDs with or without the leading plus. */
+export function normalizePlivoCallerNumber(raw: string): string | null {
+  const value = raw.trim();
+  const parsed = normalizePhone(value.startsWith('+') || value.startsWith('00') ? value : `+${value}`, null);
+  return parsed && !parsed.ext ? parsed.e164 : null;
+}

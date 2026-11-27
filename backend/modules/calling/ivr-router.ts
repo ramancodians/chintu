@@ -9,6 +9,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { recordReceptionCall } from './reception-history';
 
 export interface LiveIvr {
   greetingUrl: string;
@@ -68,6 +69,27 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
       select: { businessId: true, status: true },
     });
     if (!number && to === options.receptionNumber) {
+      const callUuid = field(req, 'CallUUID');
+      if (field(req, 'Direction').toLowerCase() === 'inbound') {
+        try {
+          const visit = await recordReceptionCall(field(req, 'From'), callUuid);
+          if (visit?.firstSeen) {
+            console.info(
+              '[chintu:reception]',
+              JSON.stringify({
+                callUuid: callUuid.toLowerCase(),
+                callerSuffix: visit.callerSuffix,
+                ordinal: visit.ordinal,
+              }),
+            );
+          }
+        } catch (error) {
+          console.error(
+            '[chintu:reception] Could not count call',
+            error instanceof Error ? error.name : 'unknown',
+          );
+        }
+      }
       const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-v2.wav`;
       xml(res, `${play(greeting)}<Hangup/>`);
       return;

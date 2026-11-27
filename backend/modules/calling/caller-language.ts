@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { normalizePhone } from '../../lib/phone';
+import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { plivoConfig } from './providers/plivo-numbers';
 
 const DEFAULT_LANGUAGE = 'en';
@@ -20,13 +20,6 @@ interface Options {
   directory?: string;
   env?: NodeJS.ProcessEnv;
   fetchLookup?: (url: string, init: RequestInit) => Promise<Response>;
-}
-
-function internationalCallerNumber(input: string): string | null {
-  const value = input.trim();
-  // Plivo supplies international caller IDs with or without a leading plus.
-  const parsed = normalizePhone(value.startsWith('+') || value.startsWith('00') ? value : `+${value}`, null);
-  return parsed && !parsed.ext ? parsed.e164 : null;
 }
 
 function fileKey(number: string): string {
@@ -124,7 +117,7 @@ export function createCallerLanguageStore({
   }
 
   async function resolveCallerLanguage(callerNumber: string): Promise<string> {
-    const number = internationalCallerNumber(callerNumber);
+    const number = normalizePlivoCallerNumber(callerNumber);
     if (!number) return DEFAULT_LANGUAGE;
     const key = fileKey(number);
     const existing = pending.get(key);
@@ -135,7 +128,7 @@ export function createCallerLanguageStore({
   }
 
   async function setCallerLanguage(callerNumber: string, language: string): Promise<string> {
-    const number = internationalCallerNumber(callerNumber);
+    const number = normalizePlivoCallerNumber(callerNumber);
     if (!number) throw new Error('A valid international caller number is required.');
     const canonicalLanguage = new Intl.Locale(language).toString();
     await mkdir(directory, { recursive: true, mode: 0o700 });
