@@ -1,0 +1,173 @@
+import { expect, test } from 'bun:test';
+import { createHmac, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import { encodeWav } from '../audio-maker/wav';
+import {
+  createReceptionRecording,
+  createReceptionRecordingRouter,
+  RECEPTION_RECORDING_ROUTE,
+} from './reception-recording';
+
+const origin = 'https://chintu.example';
+const token = 'mock-plivo-token';
+const env = { CHINTU_RECORDING_ENABLED: 'true', PLIVO_AUTH_TOKEN: token };
+
+async function fixture(run: (root: string, noticeFile: string) => Promise<void>) {
+  const root = await mkdtemp(path.join(tmpdir(), 'chintu-capture-'));
+  const noticeFile = path.join(root, 'mock-notice.wav');
+  try {
+    await writeFile(noticeFile, encodeWav({ sampleRate: 8000, samples: Int16Array.of(0, 1, 2) }));
+    await run(root, noticeFile);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test('playing a notice lets the caller continue without a keypad step', async () => {
+  await fixture(async (root, noticeFile) => {
+    const directory = path.join(root, 'private');
+    const recording = createReceptionRecording({ publicBaseUrl: origin, env, directory, noticeFile })!;
+    const callId = randomUUID();
+    const skipped = randomUUID();
+    const action = `${RECEPTION_RECORDING_ROUTE}/continue/${callId}`;
+    expect(await recording.noticeXml(callId)).toContain('recording-notice-hi-kn-v1.wav');
+    expect(await recording.noticeXml(callId)).toContain('finishOnKey="none"');
+    expect(await recording.noticeXml(callId)).toContain(
+      `<Redirect method="POST">${origin}${action}</Redirect>`,
+    );
+    expect(await recording.open(callId)).toBeUndefined();
+    await recording.noticeXml(skipped);
+
+    const app = express().use(
+      RECEPTION_RECORDING_ROUTE,
+      createReceptionRecordingRouter(recording, () => '<Hangup/>'),
+    );
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Test listener did not bind');
+    const port = address.port;
+    async function post(
+      route: string,
+      uuid: string,
+      digit?: string,
+      sendSignature = true,
+      signedDigit = digit,
+    ) {
+      const nonce = 'mock-nonce';
+      const params = new URLSearchParams({ CallUUID: uuid, From: '+919876543210' });
+      if (digit !== undefined) params.set('Digits', digit);
+      const sortedParams = `CallUUID${uuid}${signedDigit === undefined ? '' : `Digits${signedDigit}`}From+919876543210`;
+      const signature = createHmac('sha256', token)
+        .update(`${origin}${route}?${sortedParams}.${nonce}`)
+        .digest('base64');
+      const result = await fetch(`http://127.0.0.1:${port}${route}`, {
+        method: 'POST',
+        headers: sendSignature
+          ? { 'X-Plivo-Signature-V3': signature, 'X-Plivo-Signature-V3-Nonce': nonce }
+          : {},
+        body: params,
+      });
+      const body = await result.text();
+      return { status: result.status, body };
+    }
+    try {
+      expect((await post(action, callId, undefined, false)).status).toBe(403);
+      expect((await post(action, callId, '2', true, '1')).status).toBe(403);
+      expect((await post(action, skipped)).status).toBe(400);
+      expect((await post(action, callId)).body).toContain('<Response><Hangup/></Response>');
+      expect(await recording.open(callId)).toBeDefined();
+      expect(await recording.open(callId)).toBeUndefined();
+      expect((await post(`${RECEPTION_RECORDING_ROUTE}/continue/${skipped}`, skipped, '2')).status).toBe(200);
+      expect(await recording.open(skipped)).toBeUndefined();
+      expect((await readdir(directory)).sort()).toEqual([callId, skipped].map((id) => `${id}.json`).sort());
+    } finally {
+      server.close();
+    }
+  });
+});
+
+test('writes private stereo PCM audio and removes queued assistant audio on interruption', async () => {
+  await fixture(async (root, noticeFile) => {
+    let now = 200;
+    const directory = path.join(root, 'private');
+    const recording = createReceptionRecording({
+      publicBaseUrl: origin,
+      env,
+      directory,
+      noticeFile,
+      now: () => now,
+    })!;
+    const id = randomUUID();
+    await recording.noticeXml(id);
+    await recording.continueCall(id, '');
+    const capture = (await recording.open(id))!;
+    capture.appendCaller(new Uint8Array(24).fill(0x80));
+    capture.appendAssistant(new Uint8Array(24).fill(0x00));
+    now += 1;
+    capture.clearAssistant();
+    now += 2;
+    await capture.finish();
+    await capture.finish();
+    const recordingPath = path.join(directory, `${id}.wav`);
+    const wav = await readFile(recordingPath);
+    expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
+    expect(wav.readUInt16LE(22)).toBe(2);
+    expect(wav.readUInt32LE(24)).toBe(8000);
+    expect(wav.readInt16LE(44)).toBe(32124);
+    expect(wav.readInt16LE(46)).toBe(-32124);
+    expect(wav.readInt16LE(44 + 8 * 4)).toBe(32124);
+    expect(wav.readInt16LE(46 + 8 * 4)).toBe(0);
+    expect(JSON.parse(await readFile(path.join(directory, `${id}.json`), 'utf8'))).toMatchObject({
+      status: 'recorded',
+      durationMs: 3,
+    });
+    if (process.platform !== 'win32') expect((await stat(recordingPath)).mode & 0o777).toBe(0o600);
+  });
+});
+
+test('opt-out, early hangup and a missing notice never leave audio', async () => {
+  await fixture(async (root, noticeFile) => {
+    const directory = path.join(root, 'private');
+    const recording = createReceptionRecording({ publicBaseUrl: origin, env, directory, noticeFile })!;
+    const early = randomUUID();
+    await recording.noticeXml(early);
+    await recording.hangup(early);
+    await recording.continueCall(early, '');
+    expect(await recording.open(early)).toBeUndefined();
+    expect(JSON.parse(await readFile(path.join(directory, `${early}.json`), 'utf8'))).toMatchObject({
+      status: 'disconnected_before_recording',
+    });
+    const optedOut = randomUUID();
+    await recording.noticeXml(optedOut);
+    await recording.continueCall(optedOut, '');
+    const capture = (await recording.open(optedOut))!;
+    capture.appendCaller(new Uint8Array(24).fill(0x80));
+    await capture.decline();
+    await capture.finish();
+    expect(JSON.parse(await readFile(path.join(directory, `${optedOut}.json`), 'utf8'))).toMatchObject({
+      status: 'declined',
+    });
+    const lateOptOut = randomUUID();
+    await recording.noticeXml(lateOptOut);
+    await recording.continueCall(lateOptOut, '');
+    await recording.continueCall(lateOptOut, '2');
+    await recording.continueCall(lateOptOut, '');
+    expect(await recording.open(lateOptOut)).toBeUndefined();
+    await rm(noticeFile);
+    const missing = randomUUID();
+    expect(await recording.noticeXml(missing)).toBeUndefined();
+    expect(await recording.continueCall(missing, '')).toBe(true);
+    expect(await recording.open(missing)).toBeUndefined();
+    expect(JSON.parse(await readFile(path.join(directory, `${missing}.json`), 'utf8'))).toMatchObject({
+      status: 'notice_unavailable',
+    });
+    expect((await readdir(directory)).some((name) => name.endsWith('.wav'))).toBe(false);
+    expect(await recording.noticeXml('../private')).toBeUndefined();
+    expect(await recording.open('../private')).toBeUndefined();
+  });
+});

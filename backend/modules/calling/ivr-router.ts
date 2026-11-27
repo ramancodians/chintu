@@ -24,6 +24,8 @@ export interface IvrRouterOptions {
   publicBaseUrl: string;
   /** Dedicated Chintu number in E.164 format, with no business assignment. */
   receptionNumber?: string;
+  receptionNotice?: (callId: string) => Promise<string | undefined>;
+  receptionReply?: (callId: string, callerNumber: string) => string | Promise<string>;
 }
 
 const xmlEscape = (value: string) =>
@@ -69,10 +71,12 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
       select: { businessId: true, status: true },
     });
     if (!number && to === options.receptionNumber) {
+      res.set('Cache-Control', 'no-store');
       const callUuid = field(req, 'CallUUID');
+      const caller = field(req, 'From');
       if (field(req, 'Direction').toLowerCase() === 'inbound') {
         try {
-          const visit = await recordReceptionCall(field(req, 'From'), callUuid);
+          const visit = await recordReceptionCall(caller, callUuid);
           if (visit?.firstSeen) {
             console.info(
               '[chintu:reception]',
@@ -90,8 +94,16 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
           );
         }
       }
-      const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-v2.wav`;
-      xml(res, `${play(greeting)}<Hangup/>`);
+      const notice = await options.receptionNotice?.(callUuid).catch((error: unknown) => {
+        console.error(
+          '[chintu:reception] Could not prepare recording notice',
+          error instanceof Error ? error.name : 'unknown',
+        );
+      });
+      const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-hi-v1.wav`;
+      const reply =
+        notice ?? (await options.receptionReply?.(callUuid, caller)) ?? `${play(greeting)}<Hangup/>`;
+      xml(res, reply);
       return;
     }
     if (number?.status !== 'ACTIVE') {

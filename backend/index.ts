@@ -43,6 +43,12 @@ import {
 } from './modules/audio-maker';
 import { createImageMakerRouter, createImagePublicRouter } from './modules/image-maker';
 import { resolveMcpConfig } from './modules/mcp/config';
+import { createReceptionLive, receptionReplyXml } from './modules/calling/reception-live';
+import {
+  createReceptionRecording,
+  createReceptionRecordingRouter,
+  RECEPTION_RECORDING_ROUTE,
+} from './modules/calling/reception-recording';
 import { createTlsAskRouter, createWebsiteAdminRouter, createWebsitePublicRouter } from './modules/website';
 import {
   createFeaturesRouter,
@@ -212,15 +218,34 @@ async function main() {
   // Calling setup after checkout: carrier KYC documents + chosen number (owner only).
   app.use('/api/calls/setup', generalLimiter, createCallingSetupRouter(prisma, jwtSecret));
   // Signed Plivo IVR callbacks use audio-maker prompts for business numbers.
-  const receptionNumber = process.env.CHINTU_RECEPTION_NUMBER?.trim();
+  const configuredReceptionNumber = process.env.CHINTU_RECEPTION_NUMBER?.trim();
+  const receptionNumber =
+    isProduction && getAppEnv() === 'production' && isE164(configuredReceptionNumber)
+      ? configuredReceptionNumber
+      : undefined;
+  const publicBaseUrl = resolveMcpConfig().baseUrl;
+  const receptionRecording = receptionNumber ? createReceptionRecording({ publicBaseUrl }) : undefined;
+  const receptionLive = receptionNumber
+    ? createReceptionLive(publicBaseUrl, { recording: receptionRecording })
+    : undefined;
+  const receptionReply = (callId: string, callerNumber: string) =>
+    receptionReplyXml({ live: receptionLive, callId, callerNumber, publicBaseUrl });
+  if (receptionLive && receptionRecording) {
+    app.use(
+      RECEPTION_RECORDING_ROUTE,
+      generalLimiter,
+      createReceptionRecordingRouter(receptionRecording, receptionReply),
+    );
+  }
   app.use(
     '/api/calls/ivr',
     generalLimiter,
     createIvrRouter(prisma, {
       liveIvr: liveIvrForCall,
-      publicBaseUrl: resolveMcpConfig().baseUrl,
-      receptionNumber:
-        isProduction && getAppEnv() === 'production' && isE164(receptionNumber) ? receptionNumber : undefined,
+      publicBaseUrl,
+      receptionNumber,
+      receptionNotice: receptionLive ? receptionRecording?.noticeXml : undefined,
+      receptionReply,
     }),
   );
   // Plivo answer/hangup callbacks for outbound calls (signed by Plivo, no JWT): play the call's Gemini audio.
@@ -331,6 +356,7 @@ async function main() {
       `[server] listening on 0.0.0.0:${port} cors=${JSON.stringify(corsOrigin)} database=postgresql`,
     );
   });
+  receptionLive?.attach(server);
 
   // Reconnect linked WhatsApp Web devices from their encrypted credentials.
   void whatsApp.web.restore().catch((error) => console.error('[whatsapp-web] session restore failed', error));
@@ -339,7 +365,12 @@ async function main() {
   const stopCallingReadBridge = callingReadBridge?.start(prisma);
 
   const shutdown = async () => {
-    await Promise.all([stopCommunicationsWorkers(), stopMarketingWorker(), stopCallingReadBridge?.()]);
+    await Promise.all([
+      stopCommunicationsWorkers(),
+      stopMarketingWorker(),
+      stopCallingReadBridge?.(),
+      receptionLive?.close(),
+    ]);
     await whatsApp.web.shutdown();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await prisma.$disconnect();
