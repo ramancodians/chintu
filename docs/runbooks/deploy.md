@@ -1,12 +1,12 @@
 # Chintu VPS deployment
 
-Chintu targets the shared DentNode VPS at `82.112.238.26` with `chintu.co` and `*.chintu.co` behind Cloudflare. The migrated GitHub Environment is `staging`. Keep `APP_ENV=staging` for the existing dataset. The app runs as a singleton and listens on the shared `dentnode-edge` Docker network. Its PostgreSQL service has a dedicated private Docker network with no published port.
+Chintu production targets the shared DentNode VPS at `82.112.238.26` with `chintu.co` and `*.chintu.co` behind Cloudflare. The release uses the `production` GitHub Environment and `APP_ENV=production`. The app runs as a singleton and listens on the shared `dentnode-edge` Docker network. Its PostgreSQL service has a dedicated private Docker network with no published port.
 
 ## Release
 
 A successful `CI` push to `main` is required. The deployment workflow checks out that exact commit, publishes `ghcr.io/ramancodians/chintu@sha256:<digest>`, and calls the service-scoped VPS SSH dispatcher with the digest. For the first release, run the workflow with the successful commit SHA and `publish_only=true` to obtain the image digest before database import. After cutover, set the repository variable `CHINTU_VPS_DEPLOY_ENABLED=true` to deploy subsequent successful main pushes automatically.
 
-Set `VPS_HOST`, `VPS_PORT`, `VPS_DEPLOY_USER` (`dentnode-chintu-deploy`), `VPS_KNOWN_HOSTS`, `VPS_SSH_PRIVATE_KEY`, and the existing browser Maps key `VITE_GOOGLE_MAPS_API_KEY` in the `staging` environment. The deployer obtains a short-lived GHCR credential from Actions and transmits it on SSH standard input to the existing dispatcher. The server uses separate root-only runtime files for application credentials.
+Set `VPS_HOST`, `VPS_PORT`, `VPS_DEPLOY_USER` (`dentnode-chintu-deploy`), `VPS_KNOWN_HOSTS`, `VPS_SSH_PRIVATE_KEY`, and the browser Maps key `VITE_GOOGLE_MAPS_API_KEY` in the `production` environment. The deployer obtains a short-lived GHCR credential from Actions and transmits it on SSH standard input to the existing dispatcher. The server uses separate root-only runtime files for application credentials.
 
 ## Server setup
 

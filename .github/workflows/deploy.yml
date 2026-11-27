@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment:
-      name: staging
+      name: production
       url: https://chintu.co
     steps:
       - name: Resolve and verify the tested commit
@@ -130,5 +130,8 @@ jobs:
       - name: Verify public readiness
         if: ${{ !inputs.publish_only }}
         run: |
+          set -euo pipefail
           curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 10 \
             "https://$SERVICE_ID/api/health/ready" | jq -e '.status == "ready"'
+          curl --fail --silent --show-error --max-time 10 \
+            "https://$SERVICE_ID/api/health" | jq -e '.status == "ok" and .env == "production"'
