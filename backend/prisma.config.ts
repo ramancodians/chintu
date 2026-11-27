@@ -7,7 +7,6 @@ function migrationDatabaseUrl(): string | undefined {
   const configured =
     process.env['DIRECT_DATABASE_URL'] || process.env['DIRECT_URL'] || process.env['DATABASE_URL'];
   if (!configured) return undefined;
-  // SQLite file URLs must pass through untouched (URL parsing would make them absolute).
   if (!/^postgres(ql)?:/.test(configured)) return configured;
   try {
     const url = new URL(configured);

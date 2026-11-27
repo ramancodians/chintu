@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
-import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { createPrismaClient, type PrismaClient } from '../../lib/prisma';
+import type { PrismaClient } from '../../lib/prisma';
+import { postgresTestDatabase } from '../../test/postgres';
 import {
   fingerprintAiCreditRequest,
   getAiCreditMeter,
@@ -11,6 +10,7 @@ import {
 import { AI_CREDIT_FEATURES as feature, createAiCreditPricePolicy } from './pricing';
 import { AiCreditService } from './service';
 
+let fixture: Awaited<ReturnType<typeof postgresTestDatabase>>;
 let prisma: PrismaClient;
 let service: AiCreditService;
 
@@ -42,20 +42,13 @@ async function business(name: string, balance = 0) {
 }
 
 beforeAll(async () => {
-  const uri = `file:${encodeURIComponent(`file:metering-${randomUUID()}?mode=memory&cache=shared`)}`;
-  prisma = createPrismaClient(uri);
+  fixture = await postgresTestDatabase();
+  prisma = fixture.prisma;
   service = new AiCreditService(prisma);
-  for (const name of ['20261120094952_init', '20261121120000_ai_credits']) {
-    const sql = await readFile(
-      new URL(`../../prisma/migrations/${name}/migration.sql`, import.meta.url),
-      'utf8',
-    );
-    for (const statement of sql.split(';')) if (statement.trim()) await prisma.$executeRawUnsafe(statement);
-  }
 });
 
 afterAll(async () => {
-  await prisma?.$disconnect();
+  await fixture?.close();
 });
 
 test('shadow defaults to zero retail and only an explicit cohort can use approved pilot rates', () => {
@@ -195,7 +188,12 @@ test('pilot holds the approved maximum, charges partial output and replays saved
       };
     },
   });
-  await start.promise;
+  await Promise.race([
+    start.promise,
+    first.then(() => {
+      throw new Error('The credit job completed before its supplier callback started.');
+    }),
+  ]);
   const newerPolicy = pilot(identity.businessId, 10, 'approved-fixture-v2');
   const neverExecute = async () => {
     throw new Error('Would duplicate supplier execution');
@@ -217,13 +215,14 @@ test('pilot holds the approved maximum, charges partial output and replays saved
       reason: 'in_progress',
       job: { maxCredits: 12 },
     });
-    await expect(withAiCredits({ ...retry, actorId: 'other-actor' })).rejects.toMatchObject({
-      code: 'CONFLICT',
-    });
-    await expect(withAiCredits({ ...retry, requestedUnits: 2 })).rejects.toMatchObject({ code: 'CONFLICT' });
-    await expect(withAiCredits({ ...retry, requestFingerprint: 'a'.repeat(64) })).rejects.toMatchObject({
-      code: 'CONFLICT',
-    });
+    for (const change of [
+      { actorId: 'other-actor' },
+      { requestedUnits: 2 },
+      { requestFingerprint: 'a'.repeat(64) },
+    ]) {
+      const outcome = await withAiCredits({ ...retry, ...change }).catch((error: unknown) => error);
+      expect(outcome).toMatchObject({ code: 'CONFLICT' });
+    }
   } finally {
     finish.resolve();
   }
@@ -261,12 +260,18 @@ test('cache and mocks do not reserve, while a new pilot request requires explici
     channel: 'web',
     execute: async () => ({ value: 'Unexpected generation' }),
   };
-  await expect(withAiCredits(request)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-  const exact = { ...request, requestKey: 'voice-mock-key', requestFingerprint: 'b'.repeat(64) };
-  await expect(withAiCredits({ ...exact, authorizedMaxCredits: 1 })).rejects.toMatchObject({
+  expect(await withAiCredits(request).catch((error: unknown) => error)).toMatchObject({
     code: 'INVALID_ARGUMENT',
   });
-  await expect(withAiCredits({ ...exact, authorizedMaxCredits: 2 })).rejects.toMatchObject({
+  const exact = { ...request, requestKey: 'voice-mock-key', requestFingerprint: 'b'.repeat(64) };
+  expect(
+    await withAiCredits({ ...exact, authorizedMaxCredits: 1 }).catch((error: unknown) => error),
+  ).toMatchObject({
+    code: 'INVALID_ARGUMENT',
+  });
+  expect(
+    await withAiCredits({ ...exact, authorizedMaxCredits: 2 }).catch((error: unknown) => error),
+  ).toMatchObject({
     code: 'INSUFFICIENT_CREDITS',
   });
   expect(await withAiCredits({ ...request, useCached: async () => 'Saved clip' })).toMatchObject({

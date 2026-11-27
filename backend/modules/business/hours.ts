@@ -18,8 +18,7 @@ export async function resolveBusinessTimezone(db: BusinessDb, businessId: string
 }
 
 /**
- * Take the per-business write lock and bump `bookingVersion`. SQLite serialises writers, so making this the
- * first write of a transaction is the lite equivalent of D10's `SELECT ... FROM "Business" FOR UPDATE`.
+ * Upsert and lock the business settings row before reading booking availability.
  */
 export async function lockBusiness(tx: BusinessDb, businessId: string) {
   return await tx.businessSettings.upsert({

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { readFile } from 'node:fs/promises';
-import { createPrismaClient, type PrismaClient } from '../../lib/prisma';
+import type { PrismaClient } from '../../lib/prisma';
+import { postgresTestDatabase } from '../../test/postgres';
 import { createCallingBridgeClient, loadCallingBridgeConfig, type CallingBridgeFetch } from './client';
 import { createCallingReadBridge } from './index';
 import { syncCallingFeed } from './reconcile';
@@ -37,15 +37,12 @@ const row = {
   aiTranscript: 'Never expose from history by default',
 };
 
+let fixture: Awaited<ReturnType<typeof postgresTestDatabase>>;
 let prisma: PrismaClient;
 
 beforeAll(async () => {
-  prisma = createPrismaClient('file::memory:?cache=shared');
-  for (const migration of ['20261120094952_init', '20261120190400_mcp_call_bridge']) {
-    const source = new URL(`../../prisma/migrations/${migration}/migration.sql`, import.meta.url);
-    for (const statement of (await readFile(source, 'utf8')).split(';'))
-      if (statement.trim()) await prisma.$executeRawUnsafe(statement);
-  }
+  fixture = await postgresTestDatabase();
+  prisma = fixture.prisma;
   for (const business of [active, second]) {
     const user = await prisma.user.create({
       data: { email: `${business.business_id}@example.test`, passwordHash: 'test' },
@@ -57,7 +54,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await prisma?.$disconnect();
+  await fixture?.close();
 });
 
 test('rejects ambiguous server bindings and non-origin endpoints', () => {
@@ -156,16 +153,20 @@ test('verifies an active number, walks a stable tenant window, and reconciles mo
   expect(paths.every((path) => path.startsWith('/v1/tenants/tenant-'))).toBe(true);
 
   numberMatches = false;
-  await expect(syncCallingFeed(prisma, origin, client, active, now)).rejects.toMatchObject({
+  expect(
+    await syncCallingFeed(prisma, origin, client, active, now).catch((error: unknown) => error),
+  ).toMatchObject({
     code: 'inbound_number_unverified',
   });
   expect(await bridge.getCallingReadiness(prisma, active.business_id)).toMatchObject({
     inbound: false,
     coverage: 'inbound_unavailable',
   });
-  await expect(
-    syncCallingFeed(prisma, origin, client, { ...active, tenant_id: 'wrong-tenant' }, now),
-  ).rejects.toMatchObject({ code: 'binding_changed' });
+  expect(
+    await syncCallingFeed(prisma, origin, client, { ...active, tenant_id: 'wrong-tenant' }, now).catch(
+      (error: unknown) => error,
+    ),
+  ).toMatchObject({ code: 'binding_changed' });
 });
 
 test('an invalid first-time number check leaves the business available for corrected mapping', async () => {
@@ -183,7 +184,9 @@ test('an invalid first-time number check leaves the business available for corre
       ? Response.json({ number: { phoneNumber: corrected.phone_number, status: 'ACTIVE' } })
       : Response.json({ calls: [], nextCursor: null });
   const client = createCallingBridgeClient({ origin, apiKey, bindings: [bad] }, http);
-  await expect(syncCallingFeed(prisma, origin, client, bad, now)).rejects.toMatchObject({
+  expect(
+    await syncCallingFeed(prisma, origin, client, bad, now).catch((error: unknown) => error),
+  ).toMatchObject({
     code: 'inbound_number_unverified',
   });
   expect(await prisma.callBridgeFeed.findUnique({ where: { businessId: business.id } })).toBeNull();

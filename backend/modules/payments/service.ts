@@ -318,10 +318,10 @@ export class PaymentsService {
     const q = options.q?.trim();
     if (q) {
       where.OR = [
-        { payerName: { contains: q } },
-        { payerPhone: { contains: q } },
-        { receiptNumber: { contains: q } },
-        { reference: { contains: q } },
+        { payerName: { contains: q, mode: 'insensitive' } },
+        { payerPhone: { contains: q, mode: 'insensitive' } },
+        { receiptNumber: { contains: q, mode: 'insensitive' } },
+        { reference: { contains: q, mode: 'insensitive' } },
       ];
     }
     return where;

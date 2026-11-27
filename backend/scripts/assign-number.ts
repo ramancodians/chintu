@@ -7,7 +7,7 @@
  * - Gives the business the `calling` feature (paidThrough = now + days) so number features unlock.
  * - Creates/updates its BusinessPhoneNumber as ACTIVE (one number per business; a number belongs to one business).
  * - `--compliance` (optional) must match the number's Plivo compliance application.
- * Run on a server: `docker compose exec -T app bun scripts/assign-number.ts …` (see .github/workflows/assign-number.yml).
+ * Run on the VPS: `docker exec chintu-app bun scripts/assign-number.ts …` (see docs/runbooks/deploy.md).
  */
 import { parseArgs } from 'node:util';
 import { createPrismaClient } from '../lib/prisma';

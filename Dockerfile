@@ -21,5 +21,5 @@ RUN bun run build
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000
 WORKDIR /app/backend
-# All state (SQLite, call audio, images, knowledge base) lives under /app/backend/data, a mounted volume.
-CMD ["sh", "-c", "mkdir -p data && bun --bun x prisma migrate deploy && exec bun index.ts"]
+# File assets live under /app/backend/data. The release controller applies database migrations with a separate role.
+CMD ["bun", "index.ts"]

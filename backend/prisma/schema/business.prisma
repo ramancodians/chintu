@@ -6,7 +6,7 @@
 // scheduleVersion) → Staff (one business per staff) + StaffWeeklySchedule + StaffLeave, Customer, Booking.
 //
 // Cross-module ids (businessId, createdBy) are plain String ids without @relation so base.prisma needs no
-// back-relations. SQLite: case-insensitive equality uses the lower-cased `nameKey` columns.
+// back-relations. Case-insensitive equality uses the lower-cased `nameKey` columns.
 
 enum CustomerGender {
   MALE
@@ -36,8 +36,8 @@ model BusinessSettings {
   slotMinutes        Int                   @default(30)
   bookingLeadMinutes Int                   @default(60)
   bookingHorizonDays Int                   @default(90)
-  /// Bumped by every booking/hours write: the first write in a transaction takes SQLite's write lock
-  /// (D10: `SELECT ... FROM "Business" FOR UPDATE`), serialising final availability checks per business.
+  /// Bumped by every booking/hours write: the first write locks the settings row
+  /// and serialises final availability checks per business.
   bookingVersion     Int                   @default(0)
   nextCustomerNumber Int                   @default(1)
   hoursConfiguredAt  DateTime?

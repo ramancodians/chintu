@@ -13,3 +13,5 @@ backend/generated
 **/*.log
 .tmp
 coverage
+deploy/
+mobile/

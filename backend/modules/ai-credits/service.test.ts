@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { createPrismaClient, type PrismaClient } from '../../lib/prisma';
+import type { PrismaClient } from '../../lib/prisma';
+import { postgresTestDatabase } from '../../test/postgres';
 import { AiCreditService } from './service';
 
+let fixture: Awaited<ReturnType<typeof postgresTestDatabase>>;
 let prisma: PrismaClient;
 let competingClient: PrismaClient;
 let ledger: AiCreditService;
@@ -18,21 +18,15 @@ async function business(name: string) {
 }
 
 beforeAll(async () => {
-  const uri = `file:${encodeURIComponent(`file:ai-credit-tests-${randomUUID()}?mode=memory&cache=shared`)}`;
-  prisma = createPrismaClient(uri);
-  competingClient = createPrismaClient(uri);
+  fixture = await postgresTestDatabase();
+  prisma = fixture.prisma;
+  competingClient = fixture.connect();
   ledger = new AiCreditService(prisma);
   concurrent = new AiCreditService(competingClient);
-  for (const migration of ['20261120094952_init', '20261121120000_ai_credits']) {
-    const source = new URL(`../../prisma/migrations/${migration}/migration.sql`, import.meta.url);
-    for (const statement of (await readFile(source, 'utf8')).split(';')) {
-      if (statement.trim()) await prisma.$executeRawUnsafe(statement);
-    }
-  }
 });
 
 afterAll(async () => {
-  await Promise.all([prisma?.$disconnect(), competingClient?.$disconnect()]);
+  await fixture?.close();
 });
 
 test('concurrent grants and cross-channel reservations replay once with an immutable quote', async () => {
@@ -41,7 +35,9 @@ test('concurrent grants and cross-channel reservations replay once with an immut
   const grants = await Promise.all([ledger.grant(award), concurrent.grant(award)]);
   expect(grants.filter(({ created }) => created)).toHaveLength(1);
   expect(grants[0]?.movement.id).toBe(grants[1]?.movement.id);
-  await expect(ledger.grant({ ...award, credits: 99 })).rejects.toMatchObject({ code: 'CONFLICT' });
+  expect(await ledger.grant({ ...award, credits: 99 }).catch((error: unknown) => error)).toMatchObject({
+    code: 'CONFLICT',
+  });
   const request = {
     ...tenant,
     feature: 'assistant',
@@ -73,10 +69,14 @@ test('concurrent grants and cross-channel reservations replay once with an immut
     heldCredits: 75,
     spentCredits: 0,
   });
-  await expect(ledger.reserve({ ...request, requestFingerprint: 'different-payload' })).rejects.toMatchObject(
-    { code: 'CONFLICT' },
-  );
-  await expect(ledger.reserve({ ...request, feature: 'different-tier' })).rejects.toMatchObject({
+  expect(
+    await ledger
+      .reserve({ ...request, requestFingerprint: 'different-payload' })
+      .catch((error: unknown) => error),
+  ).toMatchObject({ code: 'CONFLICT' });
+  expect(
+    await ledger.reserve({ ...request, feature: 'different-tier' }).catch((error: unknown) => error),
+  ).toMatchObject({
     code: 'CONFLICT',
   });
   const close = {
@@ -87,7 +87,9 @@ test('concurrent grants and cross-channel reservations replay once with an immut
     deliveredUnits: 1,
     result: { run_id: 'result', completed: true },
   };
-  await expect(ledger.settle({ ...close, credits: 76 })).rejects.toMatchObject({ code: 'CONFLICT' });
+  expect(await ledger.settle({ ...close, credits: 76 }).catch((error: unknown) => error)).toMatchObject({
+    code: 'CONFLICT',
+  });
   const settlements = await Promise.all([
     ledger.settle(close),
     concurrent.settle({ ...close, result: { completed: true, run_id: 'result' } }),
@@ -99,7 +101,9 @@ test('concurrent grants and cross-channel reservations replay once with an immut
     heldCredits: 0,
     spentCredits: 20,
   });
-  await expect(ledger.settle({ ...close, credits: 21 })).rejects.toMatchObject({ code: 'CONFLICT' });
+  expect(await ledger.settle({ ...close, credits: 21 }).catch((error: unknown) => error)).toMatchObject({
+    code: 'CONFLICT',
+  });
   expect(
     await prisma.aiCreditMovement.count({ where: { businessId: tenant.businessId, jobId: first.job.id } }),
   ).toBe(3);
@@ -136,18 +140,22 @@ test('failure releases the entire hold and operator reconciliation preserves the
     maxCredits: 40,
     priceVersion: 'v1',
   });
-  await expect(
-    ledger.settle({ businessId: tenant.businessId, jobId: reserved.job.id, status: 'failed', credits: 1 }),
-  ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  expect(
+    await ledger
+      .settle({ businessId: tenant.businessId, jobId: reserved.job.id, status: 'failed', credits: 1 })
+      .catch((error: unknown) => error),
+  ).toMatchObject({ code: 'INVALID_ARGUMENT' });
   const command = {
     ...tenant,
     jobId: reserved.job.id,
     actorId: 'credit-operator',
     reason: 'Provider attempt verified incomplete',
   };
-  await expect(ledger.cancelPending({ ...command, olderThan: reserved.job.createdAt })).rejects.toMatchObject(
-    { code: 'CONFLICT' },
-  );
+  expect(
+    await ledger
+      .cancelPending({ ...command, olderThan: reserved.job.createdAt })
+      .catch((error: unknown) => error),
+  ).toMatchObject({ code: 'CONFLICT' });
   const result = await ledger.cancelPending({
     ...command,
     olderThan: new Date(reserved.job.createdAt.getTime() + 1),
@@ -166,14 +174,16 @@ test('failure releases the entire hold and operator reconciliation preserves the
     created: false,
     job: { resolutionReason: command.reason },
   });
-  await expect(
-    ledger.settle({
-      businessId: tenant.businessId,
-      jobId: reserved.job.id,
-      status: 'succeeded',
-      credits: 40,
-    }),
-  ).rejects.toMatchObject({ code: 'CONFLICT' });
+  expect(
+    await ledger
+      .settle({
+        businessId: tenant.businessId,
+        jobId: reserved.job.id,
+        status: 'succeeded',
+        credits: 40,
+      })
+      .catch((error: unknown) => error),
+  ).toMatchObject({ code: 'CONFLICT' });
   expect(
     await prisma.aiCreditMovement.findFirst({ where: { jobId: reserved.job.id, kind: 'release' } }),
   ).toMatchObject({ actorId: 'credit-operator', reason: command.reason, credits: 40 });
@@ -197,7 +207,9 @@ test('manual recovery settles verified output at its original quote and releases
     actorId: 'credit-operator',
     reason: 'Verified two assets',
   };
-  await expect(ledger.reconcileDelivered({ ...resolution, deliveredUnits: 4 })).rejects.toMatchObject({
+  expect(
+    await ledger.reconcileDelivered({ ...resolution, deliveredUnits: 4 }).catch((error: unknown) => error),
+  ).toMatchObject({
     code: 'CONFLICT',
   });
   const completed = await ledger.reconcileDelivered({ ...resolution, deliveredUnits: 2 });
@@ -245,11 +257,17 @@ test('supplier evidence is tenant-scoped, per-attempt and independent of retail 
   const receipts = await Promise.all([ledger.recordCost(input), concurrent.recordCost(input)]);
   expect(receipts.filter(({ created }) => created)).toHaveLength(1);
   expect(receipts[0]?.cost).toMatchObject({ cachedInputTokens: 30, reasoningTokens: 5, costMicros: 450 });
-  await expect(ledger.recordCost({ ...input, costMicros: 300 })).rejects.toMatchObject({ code: 'CONFLICT' });
-  await expect(ledger.recordCost({ ...input, businessId: foreign.businessId })).rejects.toMatchObject({
+  expect(
+    await ledger.recordCost({ ...input, costMicros: 300 }).catch((error: unknown) => error),
+  ).toMatchObject({ code: 'CONFLICT' });
+  expect(
+    await ledger.recordCost({ ...input, businessId: foreign.businessId }).catch((error: unknown) => error),
+  ).toMatchObject({
     code: 'NOT_FOUND',
   });
-  await expect(ledger.getJob(foreign.businessId, job.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  expect(await ledger.getJob(foreign.businessId, job.id).catch((error: unknown) => error)).toMatchObject({
+    code: 'NOT_FOUND',
+  });
   const zero = await ledger.recordCost({
     ...input,
     attemptKey: 'attempt-2',
@@ -258,9 +276,11 @@ test('supplier evidence is tenant-scoped, per-attempt and independent of retail 
     currency: null,
   });
   expect(zero.cost.costMicros).toBe(0);
-  await expect(
-    ledger.recordCost({ ...input, attemptKey: 'attempt-3', status: 'unknown' }),
-  ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  expect(
+    await ledger
+      .recordCost({ ...input, attemptKey: 'attempt-3', status: 'unknown' })
+      .catch((error: unknown) => error),
+  ).toMatchObject({ code: 'INVALID_ARGUMENT' });
   expect(
     await ledger.settle({ businessId: tenant.businessId, jobId: job.id, status: 'failed', credits: 0 }),
   ).toMatchObject({ balance: { availableCredits: 0, spentCredits: 0 } });
@@ -281,7 +301,9 @@ test('activity cursor preserves business boundaries and rejects malformed input'
   expect(second.movements[0]?.id).not.toBe(first.movements[0]?.id);
   expect(second.movements[0]?.businessId).toBe(tenant.businessId);
   expect(second.nextCursor).toBeNull();
-  await expect(ledger.listActivity(tenant.businessId, { cursor: 'invalid:' })).rejects.toMatchObject({
+  expect(
+    await ledger.listActivity(tenant.businessId, { cursor: 'invalid:' }).catch((error: unknown) => error),
+  ).toMatchObject({
     code: 'INVALID_ARGUMENT',
   });
 });

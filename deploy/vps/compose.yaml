@@ -1,0 +1,65 @@
+name: chintu
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:?Set the immutable PostgreSQL 17 image in release.env}
+    env_file: ./env/postgres.env
+    environment:
+      POSTGRES_USER: chintu_admin
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - ./postgres/data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-chintu.sh:ro
+    healthcheck:
+      # TCP readiness excludes the temporary socket-only bootstrap server.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, chintu_admin, -d, chintu]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    networks: [database]
+
+  migrate:
+    image: ${APP_IMAGE:?Set the immutable Chintu application image}
+    profiles: [migration]
+    env_file: ./env/migration.env
+    entrypoint: [bun, --bun, x, prisma]
+    command: [migrate, deploy]
+    networks: [database]
+
+  app:
+    image: ${APP_IMAGE:?Set the immutable Chintu application image}
+    container_name: chintu-app
+    env_file: ./env/runtime.env
+    environment:
+      APP_ENV: ${APP_ENV:?Set APP_ENV in release.env}
+      APP_DOMAIN: ${SITE_HOST:?Set SITE_HOST in release.env}
+      APP_URL: https://${SITE_HOST}
+      SITE_HOST: ${SITE_HOST}
+      D10_MCP_BASE_URL: https://${SITE_HOST}
+      NODE_ENV: production
+      PORT: 3000
+    volumes:
+      - ./data:/app/backend/data
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - >-
+          const response = await fetch('http://127.0.0.1:3000/api/health/ready', { signal: AbortSignal.timeout(3000) });
+          if (!response.ok || (await response.json()).status !== 'ready') process.exit(1);
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    networks: [database, edge]
+
+networks:
+  database:
+    internal: true
+  edge:
+    external: true
+    name: dentnode-edge

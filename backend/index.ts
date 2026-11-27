@@ -314,7 +314,9 @@ async function main() {
   });
 
   const server = app.listen(port, '0.0.0.0', () => {
-    console.log(`[server] listening on 0.0.0.0:${port} cors=${JSON.stringify(corsOrigin)} database=sqlite`);
+    console.log(
+      `[server] listening on 0.0.0.0:${port} cors=${JSON.stringify(corsOrigin)} database=postgresql`,
+    );
   });
 
   // Reconnect linked WhatsApp Web devices from their encrypted credentials.

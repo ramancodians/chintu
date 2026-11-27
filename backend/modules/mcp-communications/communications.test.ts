@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { createPrismaClient, type PrismaClient } from '../../lib/prisma';
+import type { PrismaClient } from '../../lib/prisma';
+import { postgresTestDatabase } from '../../test/postgres';
 import { ALL_MCP_SCOPES, type JsonObject, type McpPrincipal } from '../mcp/contracts';
 import { createMcpExecutor } from '../mcp/executor';
 import { createMcpRegistry } from '../mcp/registry';
@@ -14,6 +13,7 @@ import { inQuietHours } from './workflows';
 
 const PHONE = '+919900000001';
 const HOUR_MS = 3_600_000;
+let fixture: Awaited<ReturnType<typeof postgresTestDatabase>>;
 let prisma: PrismaClient;
 let executor: ReturnType<typeof createMcpExecutor>;
 let owner: McpPrincipal;
@@ -78,21 +78,8 @@ function commitArgs(preview: JsonObject) {
 
 beforeAll(async () => {
   process.env.D10_LITE_MCP_MESSAGE_WORKER = 'true';
-  const sqliteUri = `file:d10-communications-${randomUUID()}?mode=memory&cache=shared`;
-  prisma = createPrismaClient(`file:${encodeURIComponent(sqliteUri)}`);
-  for (const migration of [
-    '20261120094952_init',
-    '20261120160300_add_whatsapp_providers',
-    '20261120190000_mcp_sales',
-    '20261120190100_mcp_communications',
-  ]) {
-    const source = await readFile(
-      new URL(`../../prisma/migrations/${migration}/migration.sql`, import.meta.url),
-      'utf8',
-    );
-    for (const statement of source.split(';'))
-      if (statement.trim()) await prisma.$executeRawUnsafe(statement);
-  }
+  fixture = await postgresTestDatabase();
+  prisma = fixture.prisma;
   owner = await org('owner');
   other = await org('other');
   executor = createMcpExecutor(
@@ -139,7 +126,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (priorWorkerSetting === undefined) delete process.env.D10_LITE_MCP_MESSAGE_WORKER;
   else process.env.D10_LITE_MCP_MESSAGE_WORKER = priorWorkerSetting;
-  await prisma?.$disconnect();
+  await fixture?.close();
 });
 
 test('triage is tenant-scoped, protected by a preview, and reopens on a newer inbound message', async () => {

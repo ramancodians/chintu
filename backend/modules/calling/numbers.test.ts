@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
-import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { createPrismaClient } from '../../lib/prisma';
+import type { PrismaClient } from '../../lib/prisma';
+import { postgresTestDatabase } from '../../test/postgres';
 import { PhoneNumberService } from './numbers';
 
 const complianceId = 'e8a7615a-fcc9-4a94-9dec-53a3cd168774';
@@ -10,24 +9,14 @@ const publicUrl = 'https://chintu.example.test';
 const answerUrl = `${publicUrl}/api/calls/ivr/answer`;
 const digits = '912212345678';
 const selected = `+${digits}`;
-const prisma = createPrismaClient(
-  `file:${encodeURIComponent(`file:lite-numbers-${randomUUID()}?mode=memory&cache=shared`)}`,
-);
+let database: Awaited<ReturnType<typeof postgresTestDatabase>>;
+let prisma: PrismaClient;
 
 beforeAll(async () => {
-  for (const name of [
-    '20261120094952_init',
-    '20261120165705_add_phone_numbers_and_plan_subscriptions',
-    '20261120200731_feature_checkout',
-    '20261120203631_feature_setup',
-  ]) {
-    const source = new URL(`../../prisma/migrations/${name}/migration.sql`, import.meta.url);
-    for (const sql of (await readFile(source, 'utf8')).split(';')) {
-      if (sql.trim()) await prisma.$executeRawUnsafe(sql);
-    }
-  }
+  database = await postgresTestDatabase();
+  prisma = database.prisma;
 });
-afterAll(() => prisma.$disconnect());
+afterAll(() => database?.close());
 
 async function business(slug: string, paid = true) {
   const user = await prisma.user.create({ data: { email: `${slug}@example.test`, passwordHash: 'fixture' } });
@@ -139,17 +128,23 @@ test('independent businesses, unpaid workspaces and disabled purchases stop befo
       provisioningMode: 'customer',
       purchasesEnabled: false,
     });
-    await expect(
-      fixture('some-other-business').purchase(tenant.id, tenant.userId, { phoneNumber: selected }),
-    ).rejects.toMatchObject({ code: 'NUMBER_KYC_REQUIRED' });
-    await expect(
-      fixture(unpaid.id).purchase(unpaid.id, unpaid.userId, { phoneNumber: selected }),
-    ).rejects.toMatchObject({ code: 'PAID_PLAN_REQUIRED' });
-    await expect(
-      fixture(tenant.id, { D10_LITE_LIVE_NUMBER_PURCHASES: 'false' }).purchase(tenant.id, tenant.userId, {
-        phoneNumber: selected,
-      }),
-    ).rejects.toMatchObject({ code: 'NUMBER_PURCHASE_DISABLED' });
+    expect(
+      await fixture('some-other-business')
+        .purchase(tenant.id, tenant.userId, { phoneNumber: selected })
+        .catch((error: unknown) => error),
+    ).toMatchObject({ code: 'NUMBER_KYC_REQUIRED' });
+    expect(
+      await fixture(unpaid.id)
+        .purchase(unpaid.id, unpaid.userId, { phoneNumber: selected })
+        .catch((error: unknown) => error),
+    ).toMatchObject({ code: 'PAID_PLAN_REQUIRED' });
+    expect(
+      await fixture(tenant.id, { D10_LITE_LIVE_NUMBER_PURCHASES: 'false' })
+        .purchase(tenant.id, tenant.userId, {
+          phoneNumber: selected,
+        })
+        .catch((error: unknown) => error),
+    ).toMatchObject({ code: 'NUMBER_PURCHASE_DISABLED' });
     expect(mock.request).not.toHaveBeenCalled();
   } finally {
     mock.request.mockRestore();
@@ -165,9 +160,11 @@ test('wrong end user, pending approval and mismatched routing never rent a numbe
   ]) {
     const mock = carrier(options);
     try {
-      await expect(
-        fixture(tenant.id).purchase(tenant.id, tenant.userId, { phoneNumber: selected }),
-      ).rejects.toMatchObject({ code: 'NUMBER_SETUP_UNAVAILABLE' });
+      expect(
+        await fixture(tenant.id)
+          .purchase(tenant.id, tenant.userId, { phoneNumber: selected })
+          .catch((error: unknown) => error),
+      ).toMatchObject({ code: 'NUMBER_SETUP_UNAVAILABLE' });
       expect(mock.posts).toHaveLength(0);
     } finally {
       mock.request.mockRestore();
@@ -181,13 +178,17 @@ test('an unconfirmed rental is held for review and never sent again', async () =
   const mock = carrier({ confirm: false });
   try {
     const service = fixture(tenant.id);
-    await expect(service.purchase(tenant.id, tenant.userId, { phoneNumber: selected })).rejects.toMatchObject(
-      { code: 'NUMBER_PURCHASE_FAILED' },
-    );
+    expect(
+      await service
+        .purchase(tenant.id, tenant.userId, { phoneNumber: selected })
+        .catch((error: unknown) => error),
+    ).toMatchObject({ code: 'NUMBER_PURCHASE_FAILED' });
     expect((await service.getNumberStatus(tenant.id)).number?.status).toBe('FAILED');
-    await expect(service.purchase(tenant.id, tenant.userId, { phoneNumber: selected })).rejects.toMatchObject(
-      { code: 'NUMBER_SETUP_INCOMPLETE' },
-    );
+    expect(
+      await service
+        .purchase(tenant.id, tenant.userId, { phoneNumber: selected })
+        .catch((error: unknown) => error),
+    ).toMatchObject({ code: 'NUMBER_SETUP_INCOMPLETE' });
     expect(mock.posts).toHaveLength(1);
   } finally {
     mock.request.mockRestore();

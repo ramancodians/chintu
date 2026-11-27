@@ -319,7 +319,12 @@ export const localPresence: McpModuleContribution = {
             ...(input.include_history ? {} : { active: true }),
             ...(input.include_internal ? {} : { visibility: 'SHAREABLE' }),
             ...(input.query
-              ? { OR: [{ title: { contains: input.query } }, { content: { contains: input.query } }] }
+              ? {
+                  OR: [
+                    { title: { contains: input.query, mode: 'insensitive' } },
+                    { content: { contains: input.query, mode: 'insensitive' } },
+                  ],
+                }
               : {}),
           },
           orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],

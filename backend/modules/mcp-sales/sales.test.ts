@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { createPrismaClient, type PrismaClient } from '../../lib/prisma';
+import type { PrismaClient } from '../../lib/prisma';
+import { postgresTestDatabase } from '../../test/postgres';
 import { ALL_MCP_SCOPES, type JsonObject, type McpPrincipal } from '../mcp/contracts';
 import { createMcpExecutor } from '../mcp/executor';
 import { createMcpRegistry } from '../mcp/registry';
 import { accountingCsv, invoiceTotals } from './billing-calculations';
 import { customerPaymentActivity, salesMcp } from './index';
 
+let fixture: Awaited<ReturnType<typeof postgresTestDatabase>>;
 let prisma: PrismaClient;
 let executor: ReturnType<typeof createMcpExecutor>;
 let owner: McpPrincipal;
@@ -43,19 +43,8 @@ async function org(email: string): Promise<McpPrincipal> {
 }
 
 beforeAll(async () => {
-  // Encode the SQLite URI as the file path so libSQL forwards its named in-memory mode to SQLite.
-  const memoryUri = `file:d10-sales-${randomUUID()}?mode=memory&cache=shared`;
-  prisma = createPrismaClient(`file:${encodeURIComponent(memoryUri)}`);
-  for (const migration of [
-    '20261120094952_init',
-    '20261120190000_mcp_sales',
-    '20261120190200_mcp_presence',
-  ]) {
-    const source = new URL(`../../prisma/migrations/${migration}/migration.sql`, import.meta.url);
-    for (const statement of (await readFile(source, 'utf8')).split(';')) {
-      if (statement.trim()) await prisma.$executeRawUnsafe(statement);
-    }
-  }
+  fixture = await postgresTestDatabase();
+  prisma = fixture.prisma;
   executor = createMcpExecutor(prisma, 'test-secret', createMcpRegistry([salesMcp]));
   owner = await org('owner@example.test');
   otherOwner = await org('other@example.test');
@@ -90,7 +79,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await prisma?.$disconnect();
+  await fixture?.close();
 });
 
 test('same inbound conversation yields one lead and cannot be linked from another business', async () => {
