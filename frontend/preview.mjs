@@ -1,7 +1,7 @@
-import { serve } from 'bun';
+import { file, serve } from 'bun';
 import page from './index.html';
 
-const contact = Bun.file(new URL('./chintu-ai.vcf', import.meta.url));
+const contact = file(new URL('./chintu-ai.vcf', import.meta.url));
 const preview = serve({
   hostname: '127.0.0.1',
   port: 6173,
