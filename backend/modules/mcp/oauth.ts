@@ -76,7 +76,7 @@ export function createMcpAuth({ prisma, jwtSecret, baseUrl, appUrl, resolveTimez
     authorization_servers: [provider.issuer],
     scopes_supported: ALL_MCP_SCOPES,
     bearer_methods_supported: ['header'],
-    resource_name: 'D10 Lite',
+    resource_name: 'Chintu',
   };
   oauthRouter.get(
     ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'],
@@ -332,7 +332,7 @@ export function createMcpAuth({ prisma, jwtSecret, baseUrl, appUrl, resolveTimez
       client: { name: clientName(request.client.metadata), id: request.clientId },
       user: { email: user.email },
       resource: request.resource,
-      resourceName: 'D10 Lite',
+      resourceName: 'Chintu',
       redirectHost: new URL(request.redirectUri).host,
       scopes: scopes.map((name) => ({ name, description: MCP_SCOPES[name as keyof typeof MCP_SCOPES] })),
       businesses,

@@ -1,10 +1,10 @@
 # Calling Service read bridge
 
-This optional bridge brings an existing Calling Service tenant's inbound call history into D10 Lite for missed-call follow-ups. It uses the shared service's authenticated number, call history and voice-call read contracts. D10 Lite retains normalized call state and a deduplicated snapshot event. The shared service stays authoritative.
+This optional bridge brings an existing Calling Service tenant's inbound call history into Chintu for missed-call follow-ups. It uses the shared service's authenticated number, call history and voice-call read contracts. Chintu retains normalized call state and a deduplicated snapshot event. The shared service stays authoritative.
 
 ## Configuration
 
-Set `D10_LITE_CALLING_BRIDGE_URL` to the Calling Service HTTPS origin and `D10_LITE_CALLING_BRIDGE_API_KEY` to the platform credential authorized for the listed tenants. Set `D10_LITE_CALLING_BRIDGE_BINDINGS` to a JSON array, for example `[{"business_id":"lite_business_id","tenant_id":"external_calling_tenant_id","phone_number":"+919900000010"}]`. A binding belongs to the server configuration. The business must already exist in D10 Lite, and its expected E.164 number must match the selected tenant's active Calling Service number.
+Set `D10_LITE_CALLING_BRIDGE_URL` to the Calling Service HTTPS origin and `D10_LITE_CALLING_BRIDGE_API_KEY` to the platform credential authorized for the listed tenants. Set `D10_LITE_CALLING_BRIDGE_BINDINGS` to a JSON array, for example `[{"business_id":"lite_business_id","tenant_id":"external_calling_tenant_id","phone_number":"+919900000010"}]`. A binding belongs to the server configuration. The business must already exist in Chintu, and its expected E.164 number must match the selected tenant's active Calling Service number.
 
 Leave the three settings unset to disable the bridge. The first verified configuration reserves the local business, source tenant and inbound phone mapping. Changing providers, tenants or numbers requires an explicit data-maintenance decision about historical projections. The bridge rejects silent reassignment.
 

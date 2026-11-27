@@ -6,13 +6,13 @@
  * AccessToken grants for `roomAccess`, RoomServiceClient.removeParticipant for `hangup`,
  * EgressClient for `startRecording`). That needs the `livekit-server-sdk` (and Plivo) npm
  * dependencies plus LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET / PLIVO_* env, none of
- * which are added to d10-lite yet.
+ * which are added to chintu yet.
  */
 import type { CallingProvider, DialResult, RecordingResult, RoomAccess } from './types';
 
 export class CallingProviderNotConfiguredError extends Error {
   constructor() {
-    super('The livekit-plivo calling provider is not configured in d10-lite yet');
+    super('The livekit-plivo calling provider is not configured in chintu yet');
     this.name = 'CallingProviderNotConfiguredError';
   }
 }

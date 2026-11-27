@@ -16,7 +16,7 @@ export async function runAssistantWithCredits(
 ) {
   if (!input.businessId) {
     if (engine.model.name === 'mock') return serialize(await engine.run(input));
-    throw new McpDomainError('FORBIDDEN', 'Set up a business before running the D10 assistant.');
+    throw new McpDomainError('FORBIDDEN', 'Set up a business before running the Chintu assistant.');
   }
   return runAccountedAi(prisma, {
     businessId: input.businessId,

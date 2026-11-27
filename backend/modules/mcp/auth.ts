@@ -108,7 +108,7 @@ export async function assertMcpPrincipal(
     });
     const granted = scopeList(grant?.scopes);
     if (!grant || principal.scopes.some((scope) => !granted.includes(scope))) {
-      throw new Error('MCP authorization is no longer valid. Reconnect D10 Lite.');
+      throw new Error('MCP authorization is no longer valid. Reconnect Chintu.');
     }
   }
   const rights = await mcpBusinessRights(db, principal.subjectUserId, principal.businessId);
@@ -116,12 +116,12 @@ export async function assertMcpPrincipal(
     rights.businessOwnerUserId !== principal.businessOwnerUserId ||
     principal.scopes.some((scope) => !rights.scopes.includes(scope))
   ) {
-    throw new Error('MCP business permissions changed. Reconnect D10 Lite.');
+    throw new Error('MCP business permissions changed. Reconnect Chintu.');
   }
 }
 
 /**
- * Web-session identity (the d10-lite JWT, `dn_token`) is accepted only on browser endpoints:
+ * Web-session identity (the chintu JWT, `dn_token`) is accepted only on browser endpoints:
  * consent, connections and the WebMCP session API. Same token rules as requireUserAuth.
  */
 export async function requireMcpBrowserUser(db: McpDb, req: Request, jwtSecret: string) {

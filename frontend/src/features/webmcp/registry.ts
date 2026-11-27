@@ -1,6 +1,6 @@
-import '@/lib/d10-core';
+import '@/lib/chintu-core';
 import axios from 'axios';
-import { createHttpClient } from '@d10/core';
+import { createHttpClient } from '@chintu/core';
 import type {
   ModelContextLike,
   ModelContextRegistration,
@@ -51,7 +51,7 @@ export async function executeSessionTool(
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401)
       return textResult(
-        { error: { code: 'UNAUTHENTICATED', message: 'The user is signed out of D10 Lite.' } },
+        { error: { code: 'UNAUTHENTICATED', message: 'The user is signed out of Chintu.' } },
         true,
       );
     const message = error instanceof Error ? error.message : 'Tool call failed';

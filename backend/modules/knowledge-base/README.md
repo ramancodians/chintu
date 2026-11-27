@@ -100,7 +100,7 @@ it in the app.
   - `GET /note?path=` returns `{ note }`.
   - Clients cannot write.
 - MCP (`mcp-tools.ts`, `biz:business:read`): `list_knowledge_notes` and `read_knowledge_note`.
-- Client: `@d10/core` `knowledgeBaseApi`.
+- Client: `@chintu/core` `knowledgeBaseApi`.
 
 ## Env
 

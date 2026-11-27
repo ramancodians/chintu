@@ -28,7 +28,7 @@ async function primaryBusinessId(prisma: PrismaClient, userId: string): Promise<
 }
 
 /**
- * Mounted at /api/billing (user JWT). The business's own feature plan with D10 Lite:
+ * Mounted at /api/billing (user JWT). The business's own feature plan with Chintu:
  *   GET  /features          → { features: FeatureStatus[] } (catalogue + what is active)
  *   POST /checkout          { features } → Razorpay order for checkout.js (owner only)
  *   POST /checkout/verify   { orderId, paymentId, signature } → { features } after activation

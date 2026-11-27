@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "d10-lite",
+      "name": "chintu",
       "devDependencies": {
         "@eslint/js": "^10.0.1",
         "concurrently": "^9.1.2",
@@ -59,7 +59,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@base-ui/react": "^1.4.1",
-        "@d10/core": "workspace:*",
+        "@chintu/core": "workspace:*",
         "@fontsource-variable/geist": "^5.2.8",
         "@googlemaps/js-api-loader": "^2.0.2",
         "@tanstack/react-query": "^5.100.5",
@@ -90,7 +90,7 @@
       },
     },
     "packages/core": {
-      "name": "@d10/core",
+      "name": "@chintu/core",
       "version": "0.1.0",
       "peerDependencies": {
         "@tanstack/react-query": "^5.0.0",
@@ -153,7 +153,7 @@
 
     "@colors/colors": ["@colors/colors@1.6.1", "", {}, "sha512-dTmUJzXSuayBK+hZydEaXd2mhx61qWQwkwaBBY6LyEOVx/L9aQU5ac8eFNEsd9nrD1+zb9zvDCphLSe8g1F4Qw=="],
 
-    "@d10/core": ["@d10/core@workspace:packages/core"],
+    "@chintu/core": ["@chintu/core@workspace:packages/core"],
 
     "@dabh/diagnostics": ["@dabh/diagnostics@2.0.9", "", { "dependencies": { "@so-ric/colorspace": "^1.1.6", "enabled": "2.0.x", "kuler": "^2.0.0" } }, "sha512-R6siwR65Hm+3yfgP7o8DKhNvputQAwfoz9zTc3kyDudnomj2/BcLmD+uGQQPICjuFUp8ounPBU+jmKsocwVVAg=="],
 

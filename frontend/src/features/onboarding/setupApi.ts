@@ -1,6 +1,6 @@
-import '@/lib/d10-core';
+import '@/lib/chintu-core';
 import axios from 'axios';
-import { createHttpClient } from '@d10/core';
+import { createHttpClient } from '@chintu/core';
 import type { FeatureId } from '@shared/features';
 
 // Post-checkout setup: backend/modules/payments/features-setup.ts (/api/billing/setup),

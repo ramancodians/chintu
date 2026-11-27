@@ -54,7 +54,7 @@ with `ok` and a `note`.
 - DNS is resolved, and private, loopback, link-local, CGNAT and multicast addresses are refused. The check runs again
   on every redirect hop (at most 5 manual redirects).
 - Each request has a 10 s timeout, the body is streamed and cut at 1.5 MB, and only text content types are accepted.
-- The User-Agent is the generic `D10LiteBusinessProfiler/1.0`. At most 4 page fetches run at once across the process.
+- The User-Agent is the generic `ChintuBusinessProfiler/1.0`. At most 4 page fetches run at once across the process.
 
 ## Surfaces
 
@@ -63,7 +63,7 @@ with `ok` and a `note`.
   was never requested.
 - MCP (`mcp-tools.ts`): `get_business_profile` (`biz:business:read`) and `run_business_profiler` (`biz:ai:use` +
   `biz:business:read`, `wait_seconds` ≤ 90). MCP tool names cannot contain dots.
-- Client: `@d10/core` `businessProfilerApi` (`packages/core/src/api/business-profiler.ts`).
+- Client: `@chintu/core` `businessProfilerApi` (`packages/core/src/api/business-profiler.ts`).
 
 ## Env
 

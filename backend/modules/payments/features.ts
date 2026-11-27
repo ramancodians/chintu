@@ -1,6 +1,6 @@
 /**
  * Paid features (shared/features.ts): onboarding checkout → Razorpay order → feature switched on for
- * FEATURE_TERM_DAYS. The business pays D10 Lite here (not its own customers; that is service.ts).
+ * FEATURE_TERM_DAYS. The business pays Chintu here (not its own customers; that is service.ts).
  *
  * Activation runs from two places and is idempotent: the checkout success callback (signature + payment
  * fetched server-side) and the `payment.captured` / `order.paid` webhook. Only the CREATED → PAID

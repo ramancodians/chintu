@@ -1,5 +1,5 @@
-import '@/lib/d10-core';
-import { createHttpClient } from '@d10/core';
+import '@/lib/chintu-core';
+import { createHttpClient } from '@chintu/core';
 import type { IndustryLabels, ModuleId, TemplateHoursWindow, TemplateService } from '@shared/industries';
 
 // Client for backend/modules/business onboarding + profile (docs/GENERIC_PLATFORM.md, "Onboarding contract").

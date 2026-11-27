@@ -1,9 +1,9 @@
-# WebMCP — D10 tools for in-browser AI agents
+# WebMCP — Chintu tools for in-browser AI agents
 
 [WebMCP](https://github.com/webmachinelearning/webmcp) (W3C Web Machine Learning CG, draft spec at
 <https://webmachinelearning.github.io/webmcp/>) lets a web page register **tools** that an AI agent running
 in the browser (a built-in assistant or an extension) can discover and call. This feature registers the
-same MCP tools d10-lite serves to remote clients at `/mcp`, so a browser agent can work in D10 as the
+same MCP tools Chintu serves to remote clients at `/mcp`, so a browser agent can work in Chintu as the
 signed-in user without a separate OAuth connection.
 
 ## How it maps to `/mcp`

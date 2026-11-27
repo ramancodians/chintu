@@ -2,7 +2,7 @@
 
 Every line a caller hears is **pre-created audio** made with **Gemini TTS** (`gemini-3.8-flash-tts`, Interactions
 API, Hindi supported). Plivo plays the clips with `<Play>`; no `<Speak>`/Polly. No D10 equivalent (D10 uses
-ElevenLabs); built for d10-lite's Google-only stack.
+ElevenLabs); built for chintu's Google-only stack.
 
 - **Clips** (`service.ts` `makeClip`): text + voice + style → 8 kHz 16-bit mono WAV (Gemini returns 24 kHz WAV and
   rejects the documented `sample_rate` option, so `wav.ts` resamples). Content-addressed id (sha256 of model, voice,

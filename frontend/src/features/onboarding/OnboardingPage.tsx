@@ -174,7 +174,7 @@ function OnboardingWizard() {
       <header className="mx-auto flex w-full max-w-2xl items-center justify-between px-6 py-5">
         <Link to="/" className="flex items-center gap-2.5">
           <BrandMark size={28} />
-          <span className="text-sm font-semibold tracking-tight">D10 Lite</span>
+          <span className="text-sm font-semibold tracking-tight">Chintu</span>
         </Link>
         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <Clock className="size-3.5" aria-hidden="true" />

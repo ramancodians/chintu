@@ -7,7 +7,7 @@ provider is a stub.
 
 ## File map
 
-| d10-lite file                        | Reference (calling-service)                                                                                       |
+| chintu file                        | Reference (calling-service)                                                                                       |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | `../../prisma/schema/calling.prisma` | `prisma/schema.prisma`: `Call`, `CallEvent`, `CallStatus`, `CallDirection`, `CallEndedBy`, `CallDisconnectReason` |
 | `call-types.ts`                      | status enums from `prisma/schema.prisma` (the call-_type_ ids in `src/call-types.ts` are out of scope)            |
@@ -78,7 +78,7 @@ Mounted at `/api/calls/number` (before `/api/calls`), user JWT, business owner o
 - `DELETE /` → `{ released: true }`
 
 Search and purchase require an active Calling feature or a qualifying paid plan. Company purchases require
-an enabled workspace, GravaTech's approved Plivo application, and the Lite IVR app. See the
+an enabled workspace, GravaTech's approved Plivo application, and the Chintu IVR app. See the
 [Calling setup and provider configuration](../../../docs/PAID_FEATURES.md#d10-company-numbers).
 
 ## IVR from pre-created audio (`ivr-router.ts`)

@@ -7,7 +7,7 @@ model BusinessProfile {
   id                String    @id @default(cuid())
   /// Google Places (New) place id. Required input; a profile is never built from a free-text name.
   placeId           String    @unique
-  /// Business.id when the profile belongs to (or was requested for) a d10-lite business.
+  /// Business.id when the profile belongs to (or was requested for) a chintu business.
   businessId        String?
   requestedByUserId String?
   /// PENDING | RUNNING | DONE | FAILED

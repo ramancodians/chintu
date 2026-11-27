@@ -6,7 +6,7 @@ the payer is plain fields and an invoice is a free-form `reference`.
 
 ## Source map
 
-| d10-lite                           | labdash-app                                                                                                               |
+| chintu                           | labdash-app                                                                                                               |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `prisma/schema/payments.prisma`    | `prisma/schema.prisma`: `model Payments`, `enum PAYMENT_TYPES`, `model LabPayment` (`razorpay_payment_id @unique`)        |
 | `service.ts` `recordPayment`       | `controllers/payments.ts` `POST /record` (receipt id `PAY-n`)                                                             |
@@ -81,7 +81,7 @@ retrying. In the Razorpay dashboard subscribe to `payment_link.paid`, `payment_l
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` — payment links (manual recording works without them).
 - `RAZORPAY_WEBHOOK_SECRET` — webhook signature.
 
-## Feature checkout (the business paying D10 Lite)
+## Feature checkout (the business paying Chintu)
 
 `features.ts` + `features-router.ts`, mounted at `/api/billing`. Catalogue, prices and the MCP tools each feature
 unlocks live in `shared/features.ts`. `POST /checkout { features }` creates a Razorpay order and a `FeatureOrder`;

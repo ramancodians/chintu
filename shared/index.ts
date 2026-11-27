@@ -1,5 +1,5 @@
 /** Product name shown in the UI and reported by the API. */
-export const APP_NAME = 'D10 Lite';
+export const APP_NAME = 'Chintu';
 
 /** Body of `GET /api/health`. */
 export interface HealthResponse {

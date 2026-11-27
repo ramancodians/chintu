@@ -78,7 +78,7 @@ export default function Landing() {
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5">
         <Link to="/" className="flex items-center gap-2.5">
           <BrandMark size={32} />
-          <span className="text-base font-semibold tracking-tight">D10 Lite</span>
+          <span className="text-base font-semibold tracking-tight">Chintu</span>
           <EnvBadge />
         </Link>
         <Link
@@ -171,7 +171,7 @@ export default function Landing() {
 
       <footer className="border-t border-border">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-6 text-xs text-muted-foreground">
-          <span>© {new Date().getFullYear()} D10 Lite · Business MCP</span>
+          <span>© {new Date().getFullYear()} Chintu · Business MCP</span>
           <Link to={user ? '/home' : '/login'} className="hover:text-foreground">
             {user ? 'Dashboard' : 'Sign in'}
           </Link>

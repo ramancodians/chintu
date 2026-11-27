@@ -1,6 +1,6 @@
 # backend
 
-Bun + Express 5 + Prisma 7 (SQLite via libSQL) API for D10 Lite — the generic business-automation platform
+Bun + Express 5 + Prisma 7 (SQLite via libSQL) API for Chintu — the generic business-automation platform
 ("Business MCP ready in 5 minutes"). Adapted from `../d10/backend` (read-only reference). Vocabulary, API paths,
 scopes and tool names: `../docs/GENERIC_PLATFORM.md`; industry templates: `../shared/industries.ts`.
 

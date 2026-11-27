@@ -69,7 +69,7 @@ export function createMcpTransport(options: {
       res.setHeader('WWW-Authenticate', options.challenge);
       res
         .status(401)
-        .json({ error: 'invalid_token', error_description: 'Connect or reconnect D10 Lite using OAuth.' });
+        .json({ error: 'invalid_token', error_description: 'Connect or reconnect Chintu using OAuth.' });
       return;
     }
     await handleNode(req, res, req.body);

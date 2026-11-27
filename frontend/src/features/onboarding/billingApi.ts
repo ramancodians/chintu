@@ -1,5 +1,5 @@
-import '@/lib/d10-core';
-import { createHttpClient } from '@d10/core';
+import '@/lib/chintu-core';
+import { createHttpClient } from '@chintu/core';
 import type { FeatureId } from '@shared/features';
 
 // Typed client for backend/modules/payments/features-router.ts (/api/billing).
@@ -74,7 +74,7 @@ export async function payWithRazorpay(order: FeatureCheckout): Promise<RazorpayS
       order_id: order.orderId,
       amount: order.amount,
       currency: order.currency,
-      name: 'D10 Lite',
+      name: 'Chintu',
       description: `${order.businessName}: ${order.features.length} feature${order.features.length === 1 ? '' : 's'}`,
       prefill: order.prefill,
       theme: { color: '#405ce6' },

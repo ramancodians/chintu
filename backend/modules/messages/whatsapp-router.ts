@@ -173,7 +173,7 @@ export function createWhatsAppRouter(
       sendCallbackPage(
         res,
         400,
-        'WhatsApp connection could not be completed. Please start again from D10 Lite.',
+        'WhatsApp connection could not be completed. Please start again from Chintu.',
       );
       return;
     }
@@ -331,7 +331,7 @@ function sendCallbackPage(res: Response, status: number, message: string): void 
   const eventType = status >= 200 && status < 300 ? 'd10:whatsapp-connected' : 'd10:whatsapp-error';
   res.status(status).type('html').send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WhatsApp connection</title></head><body><main><h1>D10 Lite</h1><p>${message}</p><button type="button" onclick="window.close()">Close window</button></main>
+<title>WhatsApp connection</title></head><body><main><h1>Chintu</h1><p>${message}</p><button type="button" onclick="window.close()">Close window</button></main>
 <script>if(window.opener){window.opener.postMessage({type:${JSON.stringify(eventType)}},'*')}</script></body></html>`);
 }
 

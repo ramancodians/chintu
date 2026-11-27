@@ -1,5 +1,5 @@
-import '@/lib/d10-core';
-import { createHttpClient } from '@d10/core';
+import '@/lib/chintu-core';
+import { createHttpClient } from '@chintu/core';
 
 const api = createHttpClient({ basePath: '/api/auth', auth: true });
 

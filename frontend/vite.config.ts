@@ -10,8 +10,8 @@ export default defineConfig({
       { find: /^@shared\/(.*)$/, replacement: path.resolve(__dirname, '../shared') + '/$1' },
       { find: '@', replacement: path.resolve(__dirname, './src') },
       // Shared platform-agnostic logic, consumed as TypeScript source.
-      { find: /^@d10\/core$/, replacement: path.resolve(__dirname, '../packages/core/src/index.ts') },
-      { find: /^@d10\/core\/(.*)$/, replacement: path.resolve(__dirname, '../packages/core/src') + '/$1' },
+      { find: /^@chintu\/core$/, replacement: path.resolve(__dirname, '../packages/core/src/index.ts') },
+      { find: /^@chintu\/core\/(.*)$/, replacement: path.resolve(__dirname, '../packages/core/src') + '/$1' },
     ],
     // packages/core is consumed as source: make sure there is exactly one
     // copy of axios, React Query and React in the bundle.

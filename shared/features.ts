@@ -1,5 +1,5 @@
 /**
- * Paid feature catalogue for D10 Lite (onboarding checkout, Razorpay, MCP gating).
+ * Paid feature catalogue for Chintu (onboarding checkout, Razorpay, MCP gating).
  *
  * Plain TS shared by backend and frontend. Prices are in paise per 30-day term. A feature that is
  * `comingSoon` is shown but cannot be bought. MCP tools listed under a feature are hidden from (and

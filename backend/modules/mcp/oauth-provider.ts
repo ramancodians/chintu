@@ -116,7 +116,7 @@ export class McpOAuthProvider {
   assertResource(resource?: string): string {
     const value = resource ?? this.resource;
     if (value !== this.resource)
-      throw new McpOAuthError('invalid_target', 'The resource must be the D10 Lite MCP endpoint.');
+      throw new McpOAuthError('invalid_target', 'The resource must be the Chintu MCP endpoint.');
     return value;
   }
 
@@ -138,7 +138,7 @@ export class McpOAuthProvider {
       throw new McpOAuthError('invalid_request', 'A valid S256 PKCE challenge is required.');
     const scopes = params.scopes.length ? [...new Set(params.scopes)] : [...MCP_DEFAULT_SCOPES];
     if (scopes.some((scope) => !isMcpScope(scope)))
-      throw new McpOAuthError('invalid_scope', 'Unsupported scope for this D10 Lite resource.');
+      throw new McpOAuthError('invalid_scope', 'Unsupported scope for this Chintu resource.');
     const request = await this.prisma.mcpAuthorizationRequest.create({
       data: {
         id: randomMcpSecret(),
@@ -257,7 +257,7 @@ export class McpOAuthProvider {
       const grant = await tx.mcpGrant.findFirst({
         where: { id: row.grantId, revokedAt: null, expiresAt: { gt: new Date() } },
       });
-      if (!grant) throw new McpOAuthError('invalid_grant', 'Grant revoked. Reconnect D10 Lite.');
+      if (!grant) throw new McpOAuthError('invalid_grant', 'Grant revoked. Reconnect Chintu.');
       const rights = await mcpBusinessRights(tx, grant.subjectUserId, grant.businessId).catch(() => null);
       if (!rights) return 'NO_ACCESS' as const;
       const tokenScopes = scopeList(row.scopes);
@@ -274,7 +274,7 @@ export class McpOAuthProvider {
         throw new McpOAuthError('invalid_scope', 'Refresh cannot expand permissions.');
       return this.issueTokens(tx, grant.id, scopes, grant.expiresAt);
     });
-    if (!result) throw new McpOAuthError('invalid_grant', 'Refresh token was reused. Reconnect D10 Lite.');
+    if (!result) throw new McpOAuthError('invalid_grant', 'Refresh token was reused. Reconnect Chintu.');
     if (result === 'NO_ACCESS') {
       // Membership revoked or business gone: revoke this user's grants for the business (outside the rolled-back tx).
       const row = await this.prisma.mcpToken.findUnique({
@@ -285,7 +285,7 @@ export class McpOAuthProvider {
         await mcpBusinessRightsOrRevoke(this.prisma, row.grant.subjectUserId, row.grant.businessId).catch(
           () => null,
         );
-      throw new McpOAuthError('invalid_grant', 'Business access was removed. Reconnect D10 Lite.');
+      throw new McpOAuthError('invalid_grant', 'Business access was removed. Reconnect Chintu.');
     }
     return result;
   }

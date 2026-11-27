@@ -127,7 +127,7 @@ export function createAuthRouter(
       res
         .status(400)
         .type('text/plain')
-        .send('This Google sign-in has expired. Return to D10 Lite and try again.');
+        .send('This Google sign-in has expired. Return to Chintu and try again.');
     }
   });
 

@@ -263,7 +263,7 @@ export function createPaymentsWebhookRouter(
         res.status(400).json({ error: 'Invalid JSON' });
         return;
       }
-      // Feature checkout orders (the business paying D10 Lite) first; else a customer payment link.
+      // Feature checkout orders (the business paying Chintu) first; else a customer payment link.
       const result = (await features.handleWebhook(event)) ?? (await service.handleWebhook(event));
       res.json({ status: 'ok', ...result });
     } catch (error) {

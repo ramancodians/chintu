@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import axios, { type AxiosInstance } from 'axios';
 
-// Meta WhatsApp Cloud API transport for d10-lite.
+// Meta WhatsApp Cloud API transport for Chintu.
 // Ported from ../d10/backend/services/whatsapp-platform/:
 //   - types.ts + normalize-webhook.ts (verbatim): webhook payload → inbound/status events
 //   - meta-client.ts (MetaWhatsAppClient.sendText + error mapping; template catalog/media/CTA stripped)

@@ -1,6 +1,6 @@
-import '@/lib/d10-core';
+import '@/lib/chintu-core';
 import axios from 'axios';
-import { createHttpClient } from '@d10/core';
+import { createHttpClient } from '@chintu/core';
 
 // Typed client for backend/modules/messages/whatsapp-router.ts. Ported from D10's
 // packages/core/src/api/whatsapp-web.ts and packages/core/src/api/whatsappAccounts.ts.

@@ -1,6 +1,6 @@
 # AI credits
 
-Each business has one credit account in the Lite database. The ledger records credit grants, reservations, settlements and releases. One job groups supplier attempts with the owner's receipt. Supplier amounts in the pilot are provider evidence or estimates. Unknown amounts stay blank. The [business requirements](../../../docs/plans/2026-11-21-ai-credit-accounting.md) describe the product rules.
+Each business has one credit account in the Chintu database. The ledger records credit grants, reservations, settlements and releases. One job groups supplier attempts with the owner's receipt. Supplier amounts in the pilot are provider evidence or estimates. Unknown amounts stay blank. The [business requirements](../../../docs/plans/2026-11-21-ai-credit-accounting.md) describe the product rules.
 
 ## Use from Claude, Codex or browser MCP
 
@@ -20,14 +20,14 @@ The service enforces the limit submitted by the authenticated connection. The pi
 
 ## Rollout
 
-1. Apply `20261121120000_ai_credits` to the approved Lite database with the existing deployment migration flow. The present VM staging image runs `prisma migrate deploy` before startup. A future Cloud Run release needs the same constraints in its PostgreSQL migration chain.
+1. Apply `20261121120000_ai_credits` to the approved Chintu database with the existing deployment migration flow. The present VM staging image runs `prisma migrate deploy` before startup. A future Cloud Run release needs the same constraints in its PostgreSQL migration chain.
 2. Keep `D10_LITE_AI_CREDIT_MODE=shadow` while checking coverage. The assistant, generated brand images, generated IVR audio, and business-linked profile builds record usage without deductions. Image and audio agent planning is recorded inside the same job as asset generation. Profile builds before a business exists cannot belong to a business statement.
 3. Before pilot deductions, approve a feature rate card and business cohort. Set `D10_LITE_AI_CREDIT_MODE=pilot`, `D10_LITE_AI_CREDIT_PILOT_BUSINESS_IDS` to their comma-separated IDs, and `D10_LITE_AI_CREDIT_RATE_CARD` to JSON with a `version` and a `rates` map of feature names to approved whole-credit amounts. Use a stable `D10_LITE_AI_CREDIT_FINGERPRINT_SECRET` or keep `JWT_SECRET` stable across retries. Give the cohort a bounded grant. A pilot rate applies to `assistant_text`, `image_1k`, `image_2k` and `ivr_audio` once configured. Unpriced pilot features are unavailable for paid execution. `profile_refresh` stays in shadow. Live AI calls and transcription report unavailable in the price tool.
 4. Enable paid media only with verified persistent storage and a single active writer for each business. The current VM mounts the existing data volume. The Cloud Run plan needs durable media storage before paid media is enabled there. No dedicated billing service or scheduled job is needed for these credit tools.
 
 ## Operator commands
 
-Run from `backend` with `DATABASE_URL` pointing to the approved Lite database. These are administrative commands and are outside customer MCP. Use an internal operator ID, a unique grant reference, and a short reason without customer details.
+Run from `backend` with `DATABASE_URL` pointing to the approved Chintu database. These are administrative commands and are outside customer MCP. Use an internal operator ID, a unique grant reference, and a short reason without customer details.
 
 ```sh
 bun scripts/ai-credits.ts grant --business BUSINESS_ID --credits 100 --operator OPERATOR_ID --reference PILOT_BATCH_ID --reason "Pilot allowance"

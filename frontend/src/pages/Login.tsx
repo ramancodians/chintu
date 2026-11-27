@@ -28,7 +28,7 @@ export default function Login() {
       <main className="flex flex-1 items-center justify-center px-6 pb-24">
         <div className="w-full max-w-sm rounded-2xl border border-border bg-white px-8 py-10 text-center shadow-sm">
           <BrandMark size={44} className="mx-auto" />
-          <h1 className="mt-6 text-2xl font-semibold tracking-tight">Sign in to D10 Lite</h1>
+          <h1 className="mt-6 text-2xl font-semibold tracking-tight">Sign in to Chintu</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Run your business with AI. Use your Google account to continue.
           </p>

@@ -154,7 +154,7 @@ export const websitePresence: McpModuleContribution = {
     {
       name: 'prepare_website_call_to_action',
       description:
-        'Preview a call, WhatsApp, inquiry form or booking request button on the D10 website. Booking requests do not confirm appointments.',
+        'Preview a call, WhatsApp, inquiry form or booking request button on the Chintu website. Booking requests do not confirm appointments.',
       scope: writeScopes[0],
       requiredScopes: [writeScopes[1]],
       ownerOnly: true,

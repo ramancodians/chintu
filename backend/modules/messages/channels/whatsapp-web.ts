@@ -180,7 +180,7 @@ export class WhatsAppWebService {
     for (const session of this.sessions.values()) {
       session.stopped = true;
       if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
-      session.socket?.end(new Error('D10 Lite is shutting down'));
+      session.socket?.end(new Error('Chintu is shutting down'));
     }
     this.sessions.clear();
   }

@@ -6,7 +6,7 @@ import type { WhatsAppAccountCredentials } from './whatsapp-meta';
 
 // Ported from ../d10/backend/services/whatsapp-onboarding/onboarding-service.ts.
 // Adapted: clinicId → businessId; D10's owner timezone write and DENTIST WhatsAppContact upsert are
-// dropped (d10-lite has no contact table); adds credentialsFor/businessForPhoneNumberId for send + webhooks.
+// dropped (chintu has no contact table); adds credentialsFor/businessForPhoneNumberId for send + webhooks.
 
 export class WhatsAppOnboardingConflictError extends Error {
   readonly statusCode = 409;

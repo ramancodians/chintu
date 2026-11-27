@@ -37,7 +37,7 @@ export default defineConfig([
     },
   },
   {
-    // @d10/core must stay platform-agnostic: no DOM, no browser storage.
+    // @chintu/core must stay platform-agnostic: no DOM, no browser storage.
     files: ['packages/core/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals['shared-node-browser'] } },
     rules: { 'no-restricted-globals': ['error', 'window', 'document', 'localStorage', 'sessionStorage'] },

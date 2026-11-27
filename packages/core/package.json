@@ -1,8 +1,8 @@
 {
-  "name": "@d10/core",
+  "name": "@chintu/core",
   "version": "0.1.0",
   "private": true,
-  "description": "Platform-agnostic D10 Lite logic (HTTP client, API clients, types, pure utils). Consumed as TypeScript source.",
+  "description": "Platform-agnostic Chintu logic (HTTP client, API clients, types, pure utils). Consumed as TypeScript source.",
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",

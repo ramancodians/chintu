@@ -14,7 +14,7 @@ export const escapeHtml = (value: unknown) =>
 export function googlePage(res: Response, title: string, inner: string, status = 200) {
   res.status(status).type('html').send(`<!doctype html>
     <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-    <title>${escapeHtml(title)} · D10 Lite</title><link rel="stylesheet" href="${googlePresencePath}/owner.css"></head>
+    <title>${escapeHtml(title)} · Chintu</title><link rel="stylesheet" href="${googlePresencePath}/owner.css"></head>
     <body><main><h1>${escapeHtml(title)}</h1>${inner}<p><a href="${googleBusinessHome}" rel="noreferrer">Open Google Business Profile</a></p></main></body></html>`);
 }
 
@@ -57,7 +57,7 @@ export const ownerSessionScript = `
     const status = document.getElementById('session-status');
     const token = localStorage.getItem('dn_token');
     if (!token) {
-      status.textContent = 'Sign in to D10 Lite in this browser, then reopen the owner console.';
+      status.textContent = 'Sign in to Chintu in this browser, then reopen the owner console.';
       return;
     }
     control.disabled = true;
@@ -71,7 +71,7 @@ export const ownerSessionScript = `
       location.reload();
     } catch {
       control.disabled = false;
-      status.textContent = 'D10 could not open an owner session for this business. Check your sign-in and try again.';
+      status.textContent = 'Chintu could not open an owner session for this business. Check your sign-in and try again.';
     }
   });
 `;

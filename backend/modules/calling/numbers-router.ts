@@ -2,7 +2,7 @@
  * /api/calls/number — the business's own phone number (user JWT, owner only).
  *
  * Reference: D10 backend/routes/clinics.ts `/:clinicId/calling-settings/number` (+ `/activate`). D10
- * puts the clinic id in the path and checks ownership; Lite resolves the business from the signed-in
+ * puts the clinic id in the path and checks ownership; Chintu resolves the business from the signed-in
  * user's primary business on the server and never accepts a business id from the client.
  *
  *   GET    /           → { number, entitlement, provisioningMode, purchasesEnabled }

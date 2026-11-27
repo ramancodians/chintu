@@ -1,7 +1,7 @@
 /**
  * Call lifecycle reducer. Copied from calling-service src/lifecycle.ts (rank-based, monotonic:
  * a status never moves backwards and a terminal call only gets missing details enriched).
- * Lite additions: `durationSeconds` is persisted on the terminal transition (the reference
+ * Chintu additions: `durationSeconds` is persisted on the terminal transition (the reference
  * derives it in events.ts stableCallView), and `eventTypeFor` keeps its reference event names.
  */
 import type { CallDisconnectReason, CallEndedBy, CallStatus, Prisma } from '../../generated/prisma/client';

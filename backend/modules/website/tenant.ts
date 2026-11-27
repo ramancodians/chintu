@@ -1,7 +1,7 @@
 /**
  * Which business a request is for.
  *
- * Adapted from ../d10/backend/services/sites/tenant.ts. Lite has no custom
+ * Adapted from ../d10/backend/services/sites/tenant.ts. Chintu has no custom
  * domains, so a host is either `<slug>.<APP_DOMAIN>` (or `<slug>.lvh.me` /
  * `<slug>.localhost` in dev) or not a tenant at all.
  */

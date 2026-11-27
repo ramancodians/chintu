@@ -1,7 +1,7 @@
 /**
  * Staff and staff schedules. Port of D10 routes/staff.ts (list/create/update/deactivate),
  * modules/bookings/staff-schedule.service.ts (writeStaffSchedule) and the staff duplicate check from
- * modules/mcp/domain-setup.ts. Lite: a staff belongs to exactly one business (no BusinessStaff join).
+ * modules/mcp/domain-setup.ts. Chintu: a staff belongs to exactly one business (no BusinessStaff join).
  */
 import type { Staff, StaffLeave, StaffWeeklySchedule } from '../../generated/prisma/client';
 import { scheduleAllows, validateWeeklyWindows, type StaffSchedule, type WeeklyWindow } from './availability';

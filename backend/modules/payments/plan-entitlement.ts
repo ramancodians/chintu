@@ -1,11 +1,11 @@
 /**
- * Is this business on a paid D10 Lite plan right now?
+ * Is this business on a paid Chintu plan right now?
  *
  * Reference: D10 backend/modules/payments/clinic-plan-entitlement.ts. `hasPaidTerm` is copied verbatim;
- * `paidBusinessPlan` is D10's `paidClinicPlan` reduced to Lite's single BusinessPlanSubscription table
- * (D10 reads the paid window from PaymentSubscriptionCharge rows and also accepts sponsorships; Lite
+ * `paidBusinessPlan` is D10's `paidClinicPlan` reduced to Chintu's single BusinessPlanSubscription table
+ * (D10 reads the paid window from PaymentSubscriptionCharge rows and also accepts sponsorships; Chintu
  * has neither yet). `canProvisionNumber` mirrors D10's `getClinicPlanEntitlement().canProvisionNumber`,
- * which D10 gates on a paid Digital Receptionist plan + number subscription; Lite gates on any paid plan.
+ * which D10 gates on a paid Digital Receptionist plan + number subscription; Chintu gates on any paid plan.
  */
 import type { BusinessPlanSubscription, Prisma, PrismaClient } from '../../generated/prisma/client';
 

@@ -347,14 +347,14 @@ export function createCampaignContribution(options: CommunicationsOptions): Requ
         name: 'prepare_whatsapp_status',
         title: 'Prepare a WhatsApp Status draft',
         description:
-          'Preview an exact text draft for WhatsApp Status. This Lite provider has no authorized Status publishing endpoint. Commit saves the copy for manual publication.',
+          'Preview an exact text draft for WhatsApp Status. This Chintu provider has no authorized Status publishing endpoint. Commit saves the copy for manual publication.',
         ownerOnly: true,
         schema: statusDraft.extend({ publish: z.boolean().default(false), idempotency_key: id }),
         handler: async ({ prepareOperation }, input) => {
           if (input.publish)
             throw new McpDomainError(
               'CHANNEL_UNAVAILABLE',
-              'WhatsApp Status publishing is unavailable in this Lite provider. Prepare a draft to publish manually.',
+              'WhatsApp Status publishing is unavailable in this Chintu provider. Prepare a draft to publish manually.',
             );
           return prepareOperation({
             action: 'WHATSAPP_STATUS_DRAFT',

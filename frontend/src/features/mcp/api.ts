@@ -1,5 +1,5 @@
-import '@/lib/d10-core';
-import { createHttpClient } from '@d10/core';
+import '@/lib/chintu-core';
+import { createHttpClient } from '@chintu/core';
 
 // Client for backend/modules/mcp browser endpoints (consent + connections). Port of D10 frontend/src/api/mcp.ts.
 

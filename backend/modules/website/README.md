@@ -3,7 +3,7 @@
 Each business gets a simple public, customer-facing page at `<slug>.<APP_DOMAIN>` (and the path fallback
 `/s/:slug`). The SPA renders the page; this module serves its data and the business-side editor API.
 
-Lite scope: no custom domains (no `ClinicCustomDomain`, Caddy on-demand TLS or DNS verification), no
+Chintu scope: no custom domains (no `ClinicCustomDomain`, Caddy on-demand TLS or DNS verification), no
 draft/published content split (one `published` flag), no server-rendered HTML templates, no public booking
 (the site shows a "Call us" CTA instead).
 

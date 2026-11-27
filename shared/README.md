@@ -10,4 +10,4 @@ Rules:
 - Not a workspace package — import it by relative path or a `paths`/alias entry set up by each app
   (e.g. `@shared/*` → `../shared/*`).
 
-Platform-agnostic client code (HTTP, API clients) belongs in `packages/core` (`@d10/core`), not here.
+Platform-agnostic client code (HTTP, API clients) belongs in `packages/core` (`@chintu/core`), not here.

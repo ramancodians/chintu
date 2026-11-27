@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, RotateCw } from 'lucide-react';
-import { businessProfilerApi, knowledgeBaseApi, type BusinessProfile } from '@d10/core';
+import { businessProfilerApi, knowledgeBaseApi, type BusinessProfile } from '@chintu/core';
 import { getIndustry } from '@shared/industries';
 import Markdown from '@/components/Markdown';
 import { cn } from '@/lib/utils';

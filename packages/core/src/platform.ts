@@ -1,9 +1,9 @@
 /**
- * Host adapter. `@d10/core` never touches browser globals, web storage or
+ * Host adapter. `@chintu/core` never touches browser globals, web storage or
  * bundler env vars; the host app supplies these at boot through
  * `configureCore()` before any API client is called.
  *
- * Web: e.g. frontend/src/lib/d10-core.ts (session token from web storage + VITE_BACKEND_URL).
+ * Web: e.g. frontend/src/lib/chintu-core.ts (session token from web storage + VITE_BACKEND_URL).
  */
 export interface CorePlatform {
   /** Backend origin, e.g. `https://app.example.com`. Read on every request. */
@@ -32,7 +32,7 @@ export function peekPlatform(): CorePlatform | null {
 
 export function getPlatform(): CorePlatform {
   if (!platform) {
-    throw new Error('@d10/core: configureCore() must run before any API client is used.');
+    throw new Error('@chintu/core: configureCore() must run before any API client is used.');
   }
   return platform;
 }

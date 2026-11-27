@@ -1,4 +1,4 @@
-# D10 Lite business owner MCP toolkit
+# Chintu business owner MCP toolkit
 
 **Product proposal · 20 November 2026**
 
@@ -6,18 +6,18 @@
 
 Start with appointment- and quote-led businesses where the owner also runs the front desk. A salon, pet-care business, repair shop or home-services team can use the same customer, booking and payment tools. The assistant uses the owner's vocabulary, such as clients, visits or jobs. Retail, food service and multi-location operations get additional tools when those businesses enter the pilot.
 
-## What Lite already gives us
+## What Chintu already gives us
 
-The local Lite registry defines 44 tools across nine feature modules and the MCP core. Access varies by business permissions and provider setup. This inventory comes from the local checkout, including current work in progress. Production availability, delivery and Claude/Codex interoperability still need end-to-end verification. [Registry wiring](../backend/index.ts), [MCP module](../backend/modules/mcp/README.md)
+The local Chintu registry defines 44 tools across nine feature modules and the MCP core. Access varies by business permissions and provider setup. This inventory comes from the local checkout, including current work in progress. Production availability, delivery and Claude/Codex interoperability still need end-to-end verification. [Registry wiring](../backend/index.ts), [MCP module](../backend/modules/mcp/README.md)
 
-| Owner job | Existing Lite tools to reuse | Current boundary |
+| Owner job | Existing Chintu tools to reuse | Current boundary |
 | --- | --- | --- |
 | Set up and run the day | `get_connection_context`, `get_business_setup`, `get_business_summary`, `get_operational_report`, `list_services`, `prepare_business_hours`, `prepare_service_creation`, `prepare_service_update` | The business report counts bookings and new customer records. Cash, conversations and acquisition are separate sources. |
 | Manage customers and bookings | `search_customers`, `get_customer`, `prepare_customer_creation`, `find_booking_slots`, `list_bookings`, `get_booking`, `prepare_booking`, `prepare_booking_reschedule`, `prepare_booking_cancellation` | Customer edits and more booking outcomes exist in the web API. The calendar currently supports one simultaneous booking per business. |
-| Reply to customers | `list_inbox`, `get_conversation`, `prepare_message_send` | Lite has Meta and linked-device WhatsApp setup in the web app. The Meta adapter supports text. Verify the channel before sending and distinguish simulated sends, provider acceptance and delivery. |
+| Reply to customers | `list_inbox`, `get_conversation`, `prepare_message_send` | Chintu has Meta and linked-device WhatsApp setup in the web app. The Meta adapter supports text. Verify the channel before sending and distinguish simulated sends, provider acceptance and delivery. |
 | Handle phone calls | `list_call_history`, `get_call`, `prepare_outbound_call` | Number setup has web routes. Live calling uses a stub provider and the default provider is a mock. Live inbound calling, missed-call recovery and AI reception are launch dependencies for phone workflows. |
 | Collect payments | `list_payments`, `get_billing_summary`, `get_payment_receipt`, `prepare_payment_record`, `prepare_payment_link` | Manual payments and Razorpay links have a local implementation. A pending link represents a payment request. Invoice balances, quotes and refunds through the payment provider require additional capabilities. |
-| Get found online | `get_website`, `prepare_website_update`, `prepare_website_slug`, `get_business_profile`, `run_business_profiler` | Lite has a public mini-site with a call CTA and a public-data profiler using Google Places and website/listing sources. Public booking intake and owner-authorized Google Business Profile management are proposed. |
+| Get found online | `get_website`, `prepare_website_update`, `prepare_website_slug`, `get_business_profile`, `run_business_profiler` | Chintu has a public mini-site with a call CTA and a public-data profiler using Google Places and website/listing sources. Public booking intake and owner-authorized Google Business Profile management are proposed. |
 | Give the team context | `list_staff`, `prepare_staff_creation`, `prepare_staff_schedule`, `list_memberships`, `prepare_membership_invitation`, `prepare_membership_revocation`, `list_knowledge_notes`, `read_knowledge_note` | The vault exposes generated knowledge for reading. Shared tasks, conversation assignment and owner-maintained FAQs are proposed. |
 
 Module references. [Business](../backend/modules/business/README.md), [messages](../backend/modules/messages/README.md), [calling provider](../backend/modules/calling/providers/livekit-plivo.ts), [number setup](../backend/modules/calling/numbers-router.ts), [payments](../backend/modules/payments/README.md), [website](../backend/modules/website/README.md), [business profiler](../backend/modules/business-profiler/README.md), [knowledge base](../backend/modules/knowledge-base/README.md), [members](../backend/modules/members/README.md)
@@ -69,7 +69,7 @@ Pilot the full path from first reply through confirmed booking and deposit. In t
 | Get a quote accepted and paid | `list_quotes`, `prepare_quote`, `prepare_invoice`, `list_invoices`, `get_receivables` | Record the customer's estimate, approval, invoice, deposit and outstanding amount. Tie collection records to the relevant sale. Use accounting integrations where appropriate. |
 | See which work is paying off | `get_conversion_report`, `get_weekly_growth_report` | Show inquiry-to-booking conversion, visits completed, no-shows, payments collected and repeat customers. Compare with the prior period and identify the biggest measurable drop-off. Label attribution coverage and missing sources. |
 
-**Google release dependency.** The public profiler supports listing checks and draft copy. Owner-authorized listing changes, review reads and replies, posts and performance require Google Business Profile API access for the project Lite uses and an authorized business location. The parent D10 operations note records zero quota as of 11 November. Verify Lite's own access before release. During the gap, offer an audit, the official review link and ready-to-paste drafts with a handoff to Google. [Google API prerequisites](https://developers.google.com/my-business/content/prereqs), [Google quota limits](https://developers.google.com/my-business/content/limits)
+**Google release dependency.** The public profiler supports listing checks and draft copy. Owner-authorized listing changes, review reads and replies, posts and performance require Google Business Profile API access for the project Chintu uses and an authorized business location. The parent D10 operations note records zero quota as of 11 November. Verify Chintu's own access before release. During the gap, offer an audit, the official review link and ready-to-paste drafts with a handoff to Google. [Google API prerequisites](https://developers.google.com/my-business/content/prereqs), [Google quota limits](https://developers.google.com/my-business/content/limits)
 
 ## Expansion · Add tools when the business model calls for them
 

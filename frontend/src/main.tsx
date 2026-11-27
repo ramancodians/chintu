@@ -1,4 +1,4 @@
-import './lib/d10-core';
+import './lib/chintu-core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';

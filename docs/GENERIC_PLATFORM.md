@@ -1,6 +1,6 @@
-# D10 Lite — generic business platform
+# Chintu — generic business platform
 
-D10 Lite automates any service business and gives it a **Business MCP in 5 minutes**:
+Chintu automates any service business and gives it a **Business MCP in 5 minutes**:
 Google sign-in → pick an industry template → confirm hours & services → website auto-published →
 connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in the browser).
 

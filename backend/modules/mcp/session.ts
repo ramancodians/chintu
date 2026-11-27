@@ -30,7 +30,7 @@ async function principalFor(
 
 /**
  * WebMCP session API for the in-browser agent (`navigator.modelContext`). Authenticated with the signed-in
- * d10-lite JWT; principal = this user + their business + every scope they hold there (clientId 'webmcp',
+ * chintu JWT; principal = this user + their business + every scope they hold there (clientId 'webmcp',
  * grantId 'session'). Tool errors are HTTP 200 `{ error }`; auth problems are 4xx.
  *
  *   GET  /tools        → { tools: [{ name, description, inputSchema, annotations, scope }] }

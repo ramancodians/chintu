@@ -50,7 +50,7 @@ async function request<T>(url: string, token: string, method = 'GET', json?: unk
     throw new GoogleRequestError(
       403,
       'GOOGLE_ACCESS_REQUIRED',
-      'The signed-in Google account or D10 project lacks access to this feature.',
+      'The signed-in Google account or Chintu project lacks access to this feature.',
     );
   if (response.status === 404)
     throw new GoogleRequestError(

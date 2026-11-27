@@ -3,7 +3,7 @@
  *
  * Reference: D10 backend/routes/clinics.ts `POST /:clinicId/calling-settings/compliance` (legal business
  * name + registration certificate type + registration file + GST file, PDF/PNG/JPEG up to 5 MB each).
- * D10 forwards them to the Calling Service; Lite stores them privately under data/kyc/<businessId>/ and
+ * D10 forwards them to the Calling Service; Chintu stores them privately under data/kyc/<businessId>/ and
  * records the number the owner picked for review. Company-operated workspaces use /api/calls/number.
  *
  *   GET  /  → { request: { status, legalBusinessName, registrationDocumentType, requestedNumber, submittedAt } | null }
@@ -93,7 +93,7 @@ export function createCallingSetupRouter(prisma: PrismaClient, jwtSecret: string
     if (isCompanyNumberBusiness(owner.businessId)) {
       res
         .status(409)
-        .json({ error: 'Select your number in Calling setup. D10 handles the company registration.' });
+        .json({ error: 'Select your number in Calling setup. Chintu handles the company registration.' });
       return;
     }
     if (!(await hasFeature(prisma, owner.businessId, 'calling'))) {

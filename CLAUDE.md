@@ -1,4 +1,4 @@
-# D10 Lite
+# Chintu
 
 A generic business-automation platform derived from D10 (`../d10`), built as a Bun-workspaces monorepo.
 
@@ -12,7 +12,7 @@ A generic business-automation platform derived from D10 (`../d10`), built as a B
 
 ## Product
 
-D10 Lite is a **generic business-automation platform**: "Business MCP ready in 5 minutes". Google sign-in → pick an
+Chintu is a **generic business-automation platform**: "Business MCP ready in 5 minutes". Google sign-in → pick an
 industry template (clinic, salon, gym, consultancy, home services, …) → confirm hours & services → website
 auto-published → connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in the browser).
 
@@ -29,7 +29,7 @@ auto-published → connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in 
 
 - `backend/` — Bun + Express 5 + Prisma 7 on SQLite (libSQL adapter, `DATABASE_URL=file:./dev.db`). Entry: `backend/index.ts`. Port 3000.
 - `frontend/` — Vite + React 19 + Tailwind v4 + shadcn/ui + React Query + React Router. Port 6173, proxies `/api`.
-- `packages/core/` (`@d10/core`) — platform-agnostic API client, types, utils (consumed as TS source).
+- `packages/core/` (`@chintu/core`) — platform-agnostic API client, types, utils (consumed as TS source).
 - `shared/` — plain TS shared by backend and frontend.
 - `backend/modules/<name>/` — feature modules (router + service + README). Current: `ai` (Gemini via Google ADK `@google/adk`; loop design from github ramancodians/ai.dentnode.com),
   `messages` (ref: D10 conversations/WhatsApp), `calling` (ref: github ramancodians/calling-service). One shared instance of each

@@ -49,7 +49,7 @@
   without it). Phone-number purchase needs the Calling feature (or a legacy paid plan row).
 
 - The live deployment is now officially **staging** at `https://34-47-254-169.sslip.io` (VM `d10-lite-vm`, static IP
-  `d10-lite-ip`, both labelled `env=staging,app=d10-lite`). `d10.live` is not used by d10-lite.
+  `d10-lite-ip`, both labelled `env=staging,app=d10-lite`). `d10.live` is not used by Chintu.
 - Domain-agnostic: removed the hardcoded `d10.live` default. The site apex comes from `APP_DOMAIN` → `SITE_HOST` →
   `APP_URL` host (→ `lvh.me` in dev); the frontend falls back to its own host. A production domain is an env change.
 - `APP_ENV` (development | staging | production), reported by `/api/health`; a quiet "Staging"/"Dev" badge shows in

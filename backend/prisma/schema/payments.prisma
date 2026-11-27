@@ -1,7 +1,7 @@
 // Payments module: money a business records or collects from customers.
 //
 // Adapted from labdash-app prisma/schema.prisma (`model Payments`, `enum PAYMENT_TYPES`,
-// `model LabPayment`). Lite has no invoices table yet, so the payer is
+// `model LabPayment`). Chintu has no invoices table yet, so the payer is
 // inlined (payerName/payerPhone) and an invoice is only a free-form `reference`.
 //
 // Cross-module ids (businessId, createdByUserId) are plain String ids without @relation
@@ -68,11 +68,11 @@ model PaymentReceiptCounter {
   updatedAt  DateTime @updatedAt
 }
 
-/// The business's own paid plan with D10 Lite (not money it collects from customers).
+/// The business's own paid plan with Chintu (not money it collects from customers).
 ///
 /// Minimal port of D10 `model PaymentSubscription` (backend/prisma/schema.prisma): only the fields the
 /// paid-term check reads (`paidFrom`/`paidThrough`, as in D10's `hasPaidTerm`) plus the Razorpay link.
-/// Lite has no plan checkout yet, so nothing writes these rows automatically; a row is the record
+/// Chintu has no plan checkout yet, so nothing writes these rows automatically; a row is the record
 /// that a business has paid for the current term.
 model BusinessPlanSubscription {
   id                     String    @id @default(cuid())

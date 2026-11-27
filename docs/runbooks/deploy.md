@@ -1,5 +1,9 @@
 # Deploy
 
+> The GitHub repository is now `ramancodians/chintu`. Before the next deploy, update the GCP Workload Identity
+> Federation repository restriction and service-account binding shown below. The existing resource names
+> and VM paths are still in use.
+
 ## Environments
 
 | Environment  | URL                              | VM / IP                                     | Deploys on                 |
@@ -12,7 +16,7 @@
 `env=staging,app=d10-lite`. The sslip.io host is derived from the IP, so keeping `d10-lite-ip` reserved is what
 reserves the hostname; never release it. Caddy terminates HTTPS (Let's Encrypt) and proxies to the app container on
 port 3000. Business sites get on-demand certificates at `<slug>.34-47-254-169.sslip.io`. The app shows a small
-"Staging" badge (`APP_ENV=staging`). `d10.live` belongs to D10 and is not used by d10-lite.
+"Staging" badge (`APP_ENV=staging`). `d10.live` belongs to D10 and is not used by Chintu.
 
 No host is hardcoded. Everything public derives from the VM env: `APP_URL` (CORS origin, CSP, sign-in return URLs,
 MCP issuer via `D10_MCP_BASE_URL` → `APP_URL`), `APP_DOMAIN` → `SITE_HOST` → `APP_URL` host (business-site apex),
@@ -92,7 +96,7 @@ host. A manual run against it fails at "Check environment configuration" until t
    required reviewers on the environment.
 5. **WIF.** Prefer a separate deployer SA scoped to the production VM. Bind it to environment-scoped subjects, e.g.
    `principal://iam.googleapis.com/projects/<n>/locations/global/workloadIdentityPools/github/subject/repo:ramancodians/d10-lite:environment:production`,
-   and keep the provider condition restricted to `ramancodians/d10-lite`.
+   and keep the provider condition restricted to `ramancodians/chintu`.
 6. **OAuth.** Add `https://<domain>/api/auth/google/callback` (and the JS origin `https://<domain>`) to the Google
    OAuth client by hand.
 7. **Webhooks.** Meta WhatsApp webhook `https://<domain>/api/messages/whatsapp/webhook` + Embedded Signup redirect;

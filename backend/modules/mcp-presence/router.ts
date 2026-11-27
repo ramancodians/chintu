@@ -50,7 +50,7 @@ function sameToken(expected: string, value: unknown) {
 
 function requireBrowserPost(req: Request, origin: string) {
   if (req.get('origin') !== origin || !['same-origin', 'none'].includes(req.get('sec-fetch-site') ?? ''))
-    throw new McpDomainError('FORBIDDEN', 'Open this form in the D10 owner console.');
+    throw new McpDomainError('FORBIDDEN', 'Open this form in the Chintu owner console.');
 }
 
 function cookieSettings(origin: string) {
@@ -115,7 +115,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
     if (!config)
       throw new McpDomainError(
         'GOOGLE_INTEGRATION_UNAVAILABLE',
-        'This D10 deployment has no Google Business Profile integration.',
+        'This Chintu deployment has no Google Business Profile integration.',
       );
     requireBrowserPost(req, config.origin);
     const auth = await sessionFrom(req);
@@ -268,7 +268,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
     const { config, session } = await requireSession(req);
     await prisma.googlePresenceBrowserSession.deleteMany({ where: { id: session.id } });
     res.clearCookie(browserCookie, cookieSettings(config.origin));
-    googlePage(res, 'Owner session ended', '<p>The browser’s Google access was cleared from D10.</p>');
+    googlePage(res, 'Owner session ended', '<p>The browser’s Google access was cleared from Chintu.</p>');
   });
 
   router.post('/disconnect', async (req, res) => {
@@ -283,7 +283,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
     googlePage(
       res,
       'Google location disconnected',
-      '<p>D10 no longer has a paired location or active owner session for this business.</p>',
+      '<p>Chintu no longer has a paired location or active owner session for this business.</p>',
     );
   });
 
@@ -292,7 +292,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
       googlePage(
         res,
         'Google Business Profile',
-        '<p>This D10 deployment has no Google Business Profile integration. Open Google directly.</p>',
+        '<p>This Chintu deployment has no Google Business Profile integration. Open Google directly.</p>',
         503,
       );
       return;
@@ -302,7 +302,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
       googlePage(
         res,
         'Google Business Profile',
-        '<p>Open the owner console link for your business from D10 or your assistant.</p>',
+        '<p>Open the owner console link for your business from Chintu or your assistant.</p>',
         400,
       );
       return;
@@ -312,8 +312,8 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
       googlePage(
         res,
         'Google Business Profile',
-        `<p>Use your signed-in D10 Lite account to open the business owner console.</p>
-        <button type="button" id="start-session">Continue as D10 owner</button><p id="session-status" role="status"></p>
+        `<p>Use your signed-in Chintu account to open the business owner console.</p>
+        <button type="button" id="start-session">Continue as Chintu owner</button><p id="session-status" role="status"></p>
         <script defer src="${googlePresencePath}/owner.js"></script>`,
       );
       return;
@@ -355,7 +355,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
       res,
       `Google Business Profile · ${business.name}`,
       `
-      <p>${binding ? `Paired Google listing: ${escapeHtml(binding.location)}` : 'Choose an authorized location to connect to this D10 business.'}</p>
+      <p>${binding ? `Paired Google listing: ${escapeHtml(binding.location)}` : 'Choose an authorized location to connect to this Chintu business.'}</p>
       ${form('accounts', session.csrf, binding ? 'Choose another location' : 'Show Google accounts')}
       ${binding ? form('reviews', session.csrf, 'View reviews') : ''}
       ${
@@ -408,7 +408,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
                 location: id.data,
                 choice: pairingChoice(session, account, id.data),
               })
-            : '<p>This location does not match the public place on your D10 business.</p>'
+            : '<p>This location does not match the public place on your Chintu business.</p>'
         }</article>`;
       })
       .join('');
@@ -431,7 +431,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
     if (match.name !== `locations/${location}` || !isPlaceMatch(business.placeId, match.metadata?.placeId))
       throw new McpDomainError(
         'NOT_FOUND',
-        'This location is not authorized for the selected account and D10 business.',
+        'This location is not authorized for the selected account and Chintu business.',
       );
     const target = { account, location, version: opaque() };
     await prisma.googlePresenceBinding.upsert({
@@ -503,13 +503,13 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
     const payload = draftPayload.parse(draft.payload);
     const target = await readDraftTarget(readCredential(jwtSecret, session), binding, payload);
     if (!isPlaceMatch(business.placeId, target.location.metadata?.placeId))
-      throw new McpDomainError('NOT_FOUND', 'Google no longer matches this D10 business.');
+      throw new McpDomainError('NOT_FOUND', 'Google no longer matches this Chintu business.');
     const consent = confirmation(session.id, draft.id, target);
     googlePage(
       res,
       `Review a change for ${target.location.title ?? binding.location}`,
       `
-      <p>D10 business: ${escapeHtml(business.name)} · Google listing: ${escapeHtml(binding.location)}</p>
+      <p>Chintu business: ${escapeHtml(business.name)} · Google listing: ${escapeHtml(binding.location)}</p>
       ${
         target.review
           ? `<p>Review by ${escapeHtml(target.review.reviewer?.displayName ?? 'Google reviewer')}: ${escapeHtml(target.review.comment)}</p>
@@ -531,7 +531,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
     const token = readCredential(jwtSecret, session);
     const target = await readDraftTarget(token, binding, payload);
     if (!isPlaceMatch(business.placeId, target.location.metadata?.placeId))
-      throw new McpDomainError('NOT_FOUND', 'Google no longer matches this D10 business.');
+      throw new McpDomainError('NOT_FOUND', 'Google no longer matches this Chintu business.');
     if (!sameToken(confirmation(session.id, draft.id, target), req.body.consent))
       throw new McpDomainError(
         'STALE_PREVIEW',
@@ -592,7 +592,7 @@ export function createGooglePresenceRouter(prisma: PrismaClient, jwtSecret: stri
         ? error.message
         : error instanceof z.ZodError
           ? 'Check the submitted fields and try again.'
-          : 'D10 could not complete this action.';
+          : 'Chintu could not complete this action.';
     const status =
       error instanceof z.ZodError
         ? 400

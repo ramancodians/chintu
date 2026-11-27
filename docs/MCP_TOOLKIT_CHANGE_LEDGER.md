@@ -1,4 +1,4 @@
-# D10 Lite MCP toolkit change ledger
+# Chintu MCP toolkit change ledger
 
 This ledger tracks Codex implementation edits in the shared checkout, where Claude is also working. The starting point was `2908c90` on `main`, with in-progress changes in onboarding, WhatsApp, number provisioning, Google Places profiling and the knowledge base. The Codex product catalog, `docs/BUSINESS_MCP_TOOLKIT.md`, was already present from the product planning pass.
 
@@ -22,7 +22,7 @@ This ledger tracks Codex implementation edits in the shared checkout, where Clau
 - `backend/modules/website/router.ts` — include upcoming temporary hours in the public site payload.
 - `frontend/src/features/website/PublicSitePage.tsx` — show the configured action, request form and temporary hours.
 - `frontend/src/features/website/api.ts` — call the public action and inquiry endpoints.
-- `../../knowledge/plans/D10 Lite Business Owner MCP Toolkit — 2026-11-20.md` — record the implementation and pilot boundaries in the shared vault.
+- `../../knowledge/plans/Chintu Business Owner MCP Toolkit — 2026-11-20.md` — record the implementation and pilot boundaries in the shared vault.
 
 ## Files created
 
@@ -46,13 +46,13 @@ The [owner toolkit guide](../backend/modules/mcp-owner/README.md) records workfl
 
 ## Deployment planning follow-up
 
-- Created `docs/plans/2026-11-20-gcp-cloud-run.md` for the proposed D10 Lite Cloud Run release, then revised it to the minimum launch footprint.
-- Updated `../../knowledge/plans/D10 Lite Business Owner MCP Toolkit — 2026-11-20.md` with the plan link and infrastructure scope.
+- Created `docs/plans/2026-11-20-gcp-cloud-run.md` for the proposed Chintu Cloud Run release, then revised it to the minimum launch footprint.
+- Updated `../../knowledge/plans/Chintu Business Owner MCP Toolkit — 2026-11-20.md` with the plan link and infrastructure scope.
 
 ## AI credit accounting follow-up
 
 - Created `docs/plans/2026-11-21-ai-credit-accounting.md` with the product requirements for usage, credit balances, customer charges, supplier expense and pilot acceptance.
-- Updated `../../knowledge/plans/D10 Lite Business Owner MCP Toolkit — 2026-11-20.md` with the accounting policy proposal and handoff link.
+- Updated `../../knowledge/plans/Chintu Business Owner MCP Toolkit — 2026-11-20.md` with the accounting policy proposal and handoff link.
 
 ### Pilot implementation in the shared checkout
 
@@ -64,7 +64,7 @@ The [owner toolkit guide](../backend/modules/mcp-owner/README.md) records workfl
 | Assistant                   | Added `backend/modules/ai/credit-run.ts`. Updated `backend/modules/ai/adk.ts`, `engine.ts`, `mcp-tools.ts`, `router.ts` and `types.ts`.                                                                                                                                                                                                   |
 | Audio, images and profiling | Added `backend/modules/audio-maker/credit-run.ts` and `backend/modules/image-maker/accounting.test.ts`. Updated `backend/modules/audio-maker/{mcp-tools,router,service}.ts`, `backend/modules/image-maker/{mcp-tools,router,service,store}.ts`, and `backend/modules/business-profiler/{mcp-tools,router,service,sources/web-search}.ts`. |
 | Operations and verification | Added `backend/scripts/ai-credits.ts` and `backend/modules/ai-credits/README.md`. Updated `backend/.env.example` and the paid-feature fixtures in `backend/modules/mcp-owner/toolkit.test.ts`.                                                                                                                                            |
-| Plans and shared record     | Updated `docs/plans/2026-11-20-gcp-cloud-run.md`, `docs/plans/2026-11-21-ai-credit-accounting.md`, this ledger and `../../knowledge/plans/D10 Lite Business Owner MCP Toolkit — 2026-11-20.md`.                                                                                                                                           |
+| Plans and shared record     | Updated `docs/plans/2026-11-20-gcp-cloud-run.md`, `docs/plans/2026-11-21-ai-credit-accounting.md`, this ledger and `../../knowledge/plans/Chintu Business Owner MCP Toolkit — 2026-11-20.md`.                                                                                                                                           |
 
 The credit migration was run against a disposable database. Claude's separate work in `CLAUDE.md` and `docs/PAID_FEATURES.md` is outside this change list. No worktree was created.
 
@@ -77,4 +77,4 @@ The credit migration was run against a disposable database. Claude's separate wo
 - Updated `backend/modules/calling/{numbers.config.ts,numbers.ts,numbers-router.ts,providers/plivo-numbers.ts,setup-router.ts,ivr-router.ts}`, `backend/modules/payments/features-setup.ts`, `backend/.env.example`, and `frontend/src/features/onboarding/{steps/SetupStep.tsx,phoneNumberApi.ts}`.
 - Added `backend/modules/calling/numbers.test.ts` for the approved company rental path and rejection cases.
 - Archived the verified company COI in ignored runtime data at `backend/data/platform-kyc/gravatech-coi.pdf`. Its bytes match the Downloads copy.
-- Updated `backend/modules/calling/README.md`, `docs/PAID_FEATURES.md` and `../../knowledge/plans/D10 Lite Business Owner MCP Toolkit — 2026-11-20.md` with the provider requirements and local implementation state.
+- Updated `backend/modules/calling/README.md`, `docs/PAID_FEATURES.md` and `../../knowledge/plans/Chintu Business Owner MCP Toolkit — 2026-11-20.md` with the provider requirements and local implementation state.

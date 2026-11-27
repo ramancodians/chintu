@@ -1,5 +1,5 @@
 /**
- * Shared MCP contract for d10-lite (adapted from ../d10/backend/modules/mcp/contracts.ts; generic business vocabulary).
+ * Shared MCP contract for chintu (adapted from ../d10/backend/modules/mcp/contracts.ts; generic business vocabulary).
  *
  * Every feature module contributes tools by exporting `mcpTools: McpToolDefinition[]` (and, for writes,
  * `mcpOperations: McpOperationHandler[]`) from `backend/modules/<module>/mcp-tools.ts`. The MCP core

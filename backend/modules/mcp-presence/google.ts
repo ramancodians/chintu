@@ -152,7 +152,7 @@ async function bindingFor(ctx: McpToolContext, location: string | undefined) {
     where: { businessId: ctx.principal.businessId },
   });
   if (location && binding && location !== binding.location)
-    throw new McpDomainError('NOT_FOUND', 'That location is not paired to this D10 business.');
+    throw new McpDomainError('NOT_FOUND', 'That location is not paired to this Chintu business.');
   return binding;
 }
 
@@ -176,7 +176,7 @@ async function readHandoff(
     google_business_profile_url: googleBusinessHome,
     instructions: configured
       ? 'Open the owner console and sign in to Google to view current data.'
-      : 'Open Google Business Profile directly. This D10 deployment cannot access the Google integration.',
+      : 'Open Google Business Profile directly. This Chintu deployment cannot access the Google integration.',
   };
 }
 
@@ -202,7 +202,7 @@ async function prepareGoogleDraft(
       google_location_id: binding.location,
       draft,
       result_of_commit:
-        'Save a draft in D10. A business owner must sign in and explicitly publish it in the browser.',
+        'Save a draft in Chintu. A business owner must sign in and explicitly publish it in the browser.',
     },
     idempotencyKey: input.idempotency_key,
   });

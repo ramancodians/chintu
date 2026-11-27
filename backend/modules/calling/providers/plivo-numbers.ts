@@ -8,7 +8,7 @@
  * plus Plivo's optional `app_id`). `releaseNumber` (DELETE /Number/{n}/) has no D10 equivalent in
  * the main checkout — D10 releases through the external Calling Service.
  *
- * LiveKit SIP wiring (`wireNumber`, `createOutboundTrunk`) is NOT ported: d10-lite has no LiveKit
+ * LiveKit SIP wiring (`wireNumber`, `createOutboundTrunk`) is NOT ported: chintu has no LiveKit
  * dependency yet (see providers/livekit-plivo.ts TODO).
  *
  * `rentNumber` and `releaseNumber` change the Plivo account.
@@ -117,7 +117,7 @@ export async function verifyCompanyNumberApplications(
     legalName !== 'GRAVATECH SOLUTIONS PRIVATE LIMITED' ||
     (registrationNumber && registrationNumber !== 'U62099RJ2024PTC098972')
   ) {
-    throw new CallingProvisioningError('D10’s company registration is not approved for this number type.');
+    throw new CallingProvisioningError('The company registration is not approved for this number type.');
   }
 
   const routing = await plivoRequest<{
@@ -134,7 +134,7 @@ export async function verifyCompanyNumberApplications(
     routing.answer_method !== 'POST' ||
     routing.answer_url !== answerUrl
   ) {
-    throw new CallingProvisioningError('D10 Lite’s Plivo number routing is not ready.');
+    throw new CallingProvisioningError('Chintu’s Plivo number routing is not ready.');
   }
 }
 

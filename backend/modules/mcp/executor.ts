@@ -39,7 +39,7 @@ export function publicError(error: unknown): McpPublicError {
   return {
     code: 'TEMPORARILY_UNAVAILABLE',
     message:
-      'D10 Lite could not complete this request. For a write, check get_operation before retrying. Give support the receipt ID.',
+      'Chintu could not complete this request. For a write, check get_operation before retrying. Give support the receipt ID.',
   };
 }
 

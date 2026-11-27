@@ -6,7 +6,7 @@ import { PhoneNumberService } from './numbers';
 
 const complianceId = 'e8a7615a-fcc9-4a94-9dec-53a3cd168774';
 const appId = '12345678';
-const publicUrl = 'https://d10-lite.example.test';
+const publicUrl = 'https://chintu.example.test';
 const answerUrl = `${publicUrl}/api/calls/ivr/answer`;
 const digits = '912212345678';
 const selected = `+${digits}`;

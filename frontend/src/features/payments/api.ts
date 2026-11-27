@@ -1,6 +1,6 @@
-import '@/lib/d10-core';
+import '@/lib/chintu-core';
 import axios from 'axios';
-import { createHttpClient } from '@d10/core';
+import { createHttpClient } from '@chintu/core';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 // Typed client for backend/modules/payments (port of labdash client/src/clientAPI/paymentsAPI.ts).

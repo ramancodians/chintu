@@ -1,5 +1,5 @@
-import '@/lib/d10-core';
-import { createHttpClient } from '@d10/core';
+import '@/lib/chintu-core';
+import { createHttpClient } from '@chintu/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import type { IndustryLabels } from '@shared/industries';

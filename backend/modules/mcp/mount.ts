@@ -45,7 +45,7 @@ export function mountMcp(app: Express, prisma: PrismaClient, jwtSecret: string, 
       res.json({ enabled: false, mcpUrl: null, scopes: MCP_SCOPES, defaultScopes: [] });
     });
     app.all(['/mcp', `${MCP_OAUTH_PATH}/{*rest}`], (_req, res) => {
-      res.status(503).json({ error: 'D10 Lite MCP is not enabled.' });
+      res.status(503).json({ error: 'Chintu MCP is not enabled.' });
     });
     return { registry, executor, config };
   }

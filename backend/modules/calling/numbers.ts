@@ -7,7 +7,7 @@
  *     CALLING_SUBSCRIPTION_REQUIRED unless entitled, then provision + persist the number)
  * and D10 backend/services/livekit-plivo-provisioner.ts `provisionLiveKitCallingNumber` (KYC →
  * rent → record `rentedNumber` on failure so a retry never rents twice). D10 picks the first
- * inventory number itself; Lite lets the owner pick from a search. Tenancy is the server-resolved
+ * inventory number itself; Chintu lets the owner pick from a search. Tenancy is the server-resolved
  * businessId; the client only ever sends the number it chose.
  */
 import { Prisma } from '../../generated/prisma/client';
@@ -161,14 +161,14 @@ export class PhoneNumberService {
       throw new PhoneNumberError(
         503,
         'NUMBER_PURCHASE_DISABLED',
-        'D10 Lite number purchasing is awaiting activation.',
+        'Chintu number purchasing is awaiting activation.',
       );
     const registration = companyNumberConfig(this.env);
     if (!registration)
       throw new PhoneNumberError(
         503,
         'NUMBER_SETUP_UNAVAILABLE',
-        'D10 Lite number purchasing is awaiting carrier setup.',
+        'Chintu number purchasing is awaiting carrier setup.',
       );
 
     const country = DEFAULT_NUMBER_COUNTRY;
@@ -211,7 +211,7 @@ export class PhoneNumberService {
       throw new PhoneNumberError(
         503,
         'NUMBER_SETUP_UNAVAILABLE',
-        'D10’s carrier approval or number routing could not be verified.',
+        'The carrier approval or number routing could not be verified.',
       );
     }
     const { complianceApplicationId, appId } = registration;

@@ -167,7 +167,7 @@ function CallingSetup({ complete, item }: PanelProps) {
   if (status?.number)
     return <ErrorLine message="A number request needs review. Contact support before retrying." />;
   if (company && !status.purchasesEnabled)
-    return <ErrorLine message="D10 Lite number purchasing is awaiting carrier setup." />;
+    return <ErrorLine message="Chintu number purchasing is awaiting carrier setup." />;
   if (existing.data)
     return (
       <div className="space-y-4">
@@ -207,7 +207,7 @@ function CallingSetup({ complete, item }: PanelProps) {
     >
       {company ? (
         <p className="text-sm text-muted-foreground">
-          D10 uses its company registration for this business number.
+          Chintu uses the company registration for this business number.
         </p>
       ) : (
         <>

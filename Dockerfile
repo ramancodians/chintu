@@ -1,4 +1,4 @@
-# D10 Lite: one image serving the API, MCP, public sites and the built React app on port 3000.
+# Chintu: one image serving the API, MCP, public sites and the built React app on port 3000.
 FROM oven/bun:1.3.11
 
 # openssl: Prisma's schema engine (migrate deploy). ca-certificates: outbound HTTPS (Google, Meta, Plivo).

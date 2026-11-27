@@ -1,5 +1,5 @@
 /**
- * Timezone helpers on Intl.DateTimeFormat (D10 uses luxon; lite has no luxon dependency).
+ * Timezone helpers on Intl.DateTimeFormat (D10 uses luxon; Chintu has no luxon dependency).
  * A "local date" is `YYYY-MM-DD`; a "minute of day" is 0–1440 in business wall-clock time.
  */
 import { BusinessError } from './errors';

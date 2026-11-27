@@ -1,6 +1,6 @@
 # MCP module (core)
 
-d10-lite is a generic business-automation platform whose main surface is a **Business MCP** ("ready in 5 minutes"):
+chintu is a generic business-automation platform whose main surface is a **Business MCP** ("ready in 5 minutes"):
 every feature module exposes its capabilities as MCP tools, served to
 
 - **remote MCP clients** (Claude Code, Codex, Claude connectors, …) over Streamable HTTP at `/mcp` with OAuth 2.1, and
@@ -145,9 +145,9 @@ mountMcp(app, prisma, jwtSecret, {
 ## Connect a client (dev)
 
 ```sh
-claude mcp add-json d10-lite '{"type":"http","url":"http://localhost:3000/mcp"}'
-claude mcp login d10-lite
-codex mcp add d10-lite --url http://localhost:3000/mcp && codex mcp login d10-lite
+claude mcp add-json chintu '{"type":"http","url":"http://localhost:3000/mcp"}'
+claude mcp login chintu
+codex mcp add chintu --url http://localhost:3000/mcp && codex mcp login chintu
 ```
 
 The frontend `/connections` page shows the exact URL and commands, and lists/revokes authorized clients.

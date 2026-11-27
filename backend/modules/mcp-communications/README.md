@@ -8,7 +8,7 @@ Preparing a send shows the exact recipient, route and copy. Committing it create
 
 A provider receipt records acceptance. Inbox delivery events update the later message status. A timeout or loss of the response produces an uncertain result for the owner to verify directly with the provider. The worker never automatically retries an uncertain send. Identical direct messages stay blocked and return the existing uncertain receipt. Pending approvals created before provider route verification require a new preview.
 
-The default direct worker handles approved live WhatsApp messages. Set `D10_LITE_MCP_MESSAGE_WORKER=false` to disable it. Linked-device sends require the approved session. Meta text requires the approved account and a recent inbound message in that account's service window. SMS and WhatsApp Status publishing are unavailable through the supplied Lite adapters. The WhatsApp Status tool saves approved text for manual publication.
+The default direct worker handles approved live WhatsApp messages. Set `D10_LITE_MCP_MESSAGE_WORKER=false` to disable it. Linked-device sends require the approved session. Meta text requires the approved account and a recent inbound message in that account's service window. SMS and WhatsApp Status publishing are unavailable through the supplied Chintu adapters. The WhatsApp Status tool saves approved text for manual publication.
 
 ## Workflows and campaigns
 

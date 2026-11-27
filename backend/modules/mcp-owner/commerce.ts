@@ -105,7 +105,7 @@ export const commerceMcp: McpModuleContribution = {
         return {
           orders: rows.slice(0, take),
           next_after_id: rows.length > take ? rows[take - 1]?.id : null,
-          source: 'D10 Lite order register',
+          source: 'Chintu order register',
         };
       },
     ),
@@ -135,7 +135,7 @@ export const commerceMcp: McpModuleContribution = {
             existing_status: current?.status ?? null,
             proposed_status: change.status,
             items: current?.items ?? change.items,
-            destination: 'D10 Lite order register',
+            destination: 'Chintu order register',
           },
           idempotencyKey: idempotency_key,
         });
@@ -162,7 +162,7 @@ export const commerceMcp: McpModuleContribution = {
         return {
           low_stock: rows.slice(0, take),
           truncated: rows.length > take,
-          source: 'D10 Lite stock register',
+          source: 'Chintu stock register',
         };
       },
     ),
@@ -193,7 +193,7 @@ export const commerceMcp: McpModuleContribution = {
         name: 'prepare_purchase_order',
         scope: commerceScopes[0],
         requiredScopes: [commerceScopes[1]],
-        description: 'Preview a purchase order for recorded stock items and save it in D10 Lite.',
+        description: 'Preview a purchase order for recorded stock items and save it in Chintu.',
       },
       purchaseChange.extend({ idempotency_key: idempotencyKey }),
       async (context, input) => {
@@ -206,7 +206,7 @@ export const commerceMcp: McpModuleContribution = {
             supplier: input.supplier,
             items,
             note: input.note ?? null,
-            destination: 'D10 Lite purchase order record',
+            destination: 'Chintu purchase order record',
           },
           idempotencyKey: idempotency_key,
         });

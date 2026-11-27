@@ -70,9 +70,9 @@ export function ConnectStep({
   websiteUrl: string | null;
 }) {
   const mcpUrl = useMcpUrl();
-  const claudeCmd = `claude mcp add --transport http d10-lite ${mcpUrl}`;
-  const codexAdd = `codex mcp add d10-lite --url ${mcpUrl}`;
-  const codexLogin = 'codex mcp login d10-lite';
+  const claudeCmd = `claude mcp add --transport http chintu ${mcpUrl}`;
+  const codexAdd = `codex mcp add chintu --url ${mcpUrl}`;
+  const codexLogin = 'codex mcp login chintu';
 
   return (
     <div className="space-y-6">
@@ -109,8 +109,8 @@ export function ConnectStep({
             <Steps
               items={[
                 'Open Settings → Connectors → Add custom connector.',
-                'Name it “D10 Lite” and paste your MCP URL.',
-                'Click Connect and approve access in D10 Lite.',
+                'Name it “Chintu” and paste your MCP URL.',
+                'Click Connect and approve access in Chintu.',
               ]}
             />
           </div>
@@ -126,9 +126,9 @@ export function ConnectStep({
           <Steps
             items={[
               'Open Settings → Apps & Connectors → Advanced settings and turn on Developer mode.',
-              'Click Create (add connector), name it “D10 Lite” and paste your MCP URL.',
-              'Choose OAuth authentication, save, then approve access in D10 Lite.',
-              'In a chat, enable the D10 connector from the + menu.',
+              'Click Create (add connector), name it “Chintu” and paste your MCP URL.',
+              'Choose OAuth authentication, save, then approve access in Chintu.',
+              'In a chat, enable the Chintu connector from the + menu.',
             ]}
           />
         </TabsContent>

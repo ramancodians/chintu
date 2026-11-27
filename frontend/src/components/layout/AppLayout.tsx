@@ -94,7 +94,7 @@ export default function AppLayout() {
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4">
           <Link to="/home" className="flex items-center gap-2 font-semibold">
             <img src="/logo.png" alt="" className="size-7" />
-            <span>D10 Lite</span>
+            <span>Chintu</span>
           </Link>
           <EnvBadge />
           {businessName && (

@@ -1,4 +1,4 @@
-/** Map Google Places types onto d10-lite industry template ids (shared/industries.ts). */
+/** Map Google Places types onto chintu industry template ids (shared/industries.ts). */
 import { INDUSTRIES } from '../../../shared/industries';
 
 const RULES: Array<[industry: string, pattern: RegExp]> = [

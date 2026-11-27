@@ -46,7 +46,7 @@ export type AiCreditReadService = Pick<AiCreditService, 'getBalance' | 'listActi
 export type AiCreditQuotePolicy = Pick<AiCreditPricePolicy, 'quote'>;
 
 const activities: Record<AiCreditFeature, { label: string; tool: string; requiredScopes?: McpScope[] }> = {
-  [AI_CREDIT_FEATURES.ASSISTANT_TEXT]: { label: 'D10 assistant task', tool: 'run_assistant' },
+  [AI_CREDIT_FEATURES.ASSISTANT_TEXT]: { label: 'Chintu assistant task', tool: 'run_assistant' },
   [AI_CREDIT_FEATURES.PROFILE_REFRESH]: {
     label: 'Business profile refresh',
     tool: 'run_business_profiler',
@@ -72,7 +72,7 @@ const activities: Record<AiCreditFeature, { label: string; tool: string; require
 };
 
 function activityLabel(feature: string) {
-  return Object.hasOwn(activities, feature) ? activities[feature as AiCreditFeature].label : 'D10 AI job';
+  return Object.hasOwn(activities, feature) ? activities[feature as AiCreditFeature].label : 'Chintu AI job';
 }
 
 async function requireCreditAccess(db: McpDb, principal: McpPrincipal, scope: McpScope) {
@@ -348,7 +348,7 @@ export function createAiCreditMcp(
       tool(
         'estimate_ai_credit_job',
         'Estimate AI credit usage',
-        'Show the versioned price and maximum hold for a D10 AI job. Performs no AI work and reserves no credits. Accepts up to four images or thirteen clips.',
+        'Show the versioned price and maximum hold for a Chintu AI job. Performs no AI work and reserves no credits. Accepts up to four images or thirteen clips.',
         aiUse,
         estimate,
         api.estimate,

@@ -1,6 +1,6 @@
 /**
  * Google ADK (`@google/adk`) glue: model selection, the business-tool adapter, one-shot agent runs and errors.
- * Every model call in d10-lite goes through `runAgent()` here: an `LlmAgent` on a fresh in-memory session, so the
+ * Every model call in chintu goes through `runAgent()` here: an `LlmAgent` on a fresh in-memory session, so the
  * process keeps no conversation state between runs (callers pass history in, as before).
  */
 import {
@@ -36,7 +36,7 @@ import type { ToolContext, ToolDefinition } from './types';
 
 setLogLevel(LogLevel.WARN);
 
-const APP_NAME = 'd10-lite';
+const APP_NAME = 'chintu';
 const AGENT_NAME = 'assistant';
 
 /** Sanitized failure: message never includes provider bodies or prompts. */
@@ -72,7 +72,7 @@ export interface ModelHandle {
 /**
  * Gemini on Vertex AI when VERTEX_PROJECT is set (auth = Application Default Credentials, e.g. the VM's attached
  * service account; no key files), else Gemini API when GEMINI_API_KEY is set, else the offline mock. Both are read
- * from these d10-lite-specific names and passed explicitly, so a machine-wide GOOGLE_API_KEY / GOOGLE_CLOUD_PROJECT
+ * from these Chintu-specific names and passed explicitly, so a machine-wide GOOGLE_API_KEY / GOOGLE_CLOUD_PROJECT
  * is never picked up.
  */
 export function createModelFromEnv(env: Record<string, string | undefined> = process.env): ModelHandle {
@@ -223,7 +223,7 @@ export interface ToolCallRecord {
 }
 
 /**
- * Adapts a d10-lite `ToolDefinition` to an ADK tool. The trusted `ToolContext` is bound per run (never from model
+ * Adapts a chintu `ToolDefinition` to an ADK tool. The trusted `ToolContext` is bound per run (never from model
  * arguments; calls that try to supply those keys are rejected), and a failing handler returns `{ error }` so the
  * model can recover.
  */

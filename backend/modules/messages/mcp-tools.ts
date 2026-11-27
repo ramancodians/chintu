@@ -1,6 +1,6 @@
 /**
  * MCP tools for the messages module (ref: ../d10/backend/modules/mcp/domain-reads.ts list_inbox).
- * Lite's "inbox" is the business's conversations, each with its latest message.
+ * Chintu's "inbox" is the business's conversations, each with its latest message.
  *
  * Sending runs inside the commit transaction: the QUEUED row is written, the channel adapter is
  * called, then the row is marked SENT/FAILED. A provider failure is recorded as FAILED (the commit

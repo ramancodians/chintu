@@ -81,7 +81,7 @@ Configure the private runtime with the following values after carrier setup.
 
 - `D10_LITE_PLIVO_COMPANY_BUSINESS_IDS` lists the workspace IDs whose carrier end user is GravaTech Solutions Private Limited.
 - `D10_LITE_PLIVO_COMPANY_COMPLIANCE_ID` identifies the accepted Plivo main-account India local-business application for GravaTech.
-- `PLIVO_APP_ID` identifies the enabled main-account voice app whose answer URL is `POST <Lite public origin>/api/calls/ivr/answer`.
+- `PLIVO_APP_ID` identifies the enabled main-account voice app whose answer URL is `POST <Chintu public origin>/api/calls/ivr/answer`.
 - `D10_LITE_LIVE_NUMBER_PURCHASES=true` enables that path. The owner picks a number, and `POST /api/calls/number` rechecks paid access, inventory, the company application and inbound routing before renting it. An ambiguous result is held for operator review.
 
 A read-only check of the configured Plivo account found one India local-business application for a different legal entity and no voice app configured for the staging IVR URL. Company-number purchase activation is pending. [Plivo Compliance API](https://www.plivo.com/docs/numbers/compliance), [Plivo Numbers API](https://docs.plivo.com/docs/numbers/phone-numbers)

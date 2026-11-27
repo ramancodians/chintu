@@ -23,7 +23,7 @@ export default function BrandMark({ size = 56, className = '' }: BrandMarkProps)
   return (
     <img
       src="/logo.png"
-      alt="D10 Lite logo"
+      alt="Chintu logo"
       className={`inline-block select-none ${className}`}
       width={size}
       height={size}

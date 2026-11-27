@@ -107,7 +107,7 @@ export default function ConsentPage() {
       <header className="mx-auto flex w-full max-w-5xl items-center px-6 py-5">
         <Link to="/" className="flex items-center gap-2.5">
           <BrandMark size={32} />
-          <span className="text-base font-semibold tracking-tight">D10 Lite</span>
+          <span className="text-base font-semibold tracking-tight">Chintu</span>
         </Link>
       </header>
 
@@ -144,7 +144,7 @@ export default function ConsentPage() {
           {request && (
             <>
               <p className="mt-6 text-sm leading-6 break-words">
-                <strong>{request.client.name}</strong> wants to access D10 Lite on your behalf. You will
+                <strong>{request.client.name}</strong> wants to access Chintu on your behalf. You will
                 return to <span className="font-medium">{request.redirectHost}</span> afterwards.
               </p>
               <p className="mt-1 text-xs break-all text-muted-foreground">Client ID: {request.client.id}</p>
@@ -173,8 +173,8 @@ export default function ConsentPage() {
                   </p>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    This account has no business that can grant these permissions. Set up your business in D10
-                    Lite, then connect again from your assistant.
+                    This account has no business that can grant these permissions. Set up your business in Chintu
+                    then connect again from your assistant.
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">One connection authorizes one business.</p>

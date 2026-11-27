@@ -390,7 +390,7 @@ function SiteView({ site }: { site: PublicSite }) {
           <span>
             © {new Date().getFullYear()} {site.name}
           </span>
-          <span>Powered by D10</span>
+          <span>Powered by Chintu</span>
         </div>
       </footer>
     </div>

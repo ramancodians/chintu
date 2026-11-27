@@ -208,7 +208,7 @@ export class McpOperationService {
         } catch (error) {
           throw new McpDomainError(
             'FORBIDDEN',
-            error instanceof Error ? error.message : 'Reconnect D10 Lite.',
+            error instanceof Error ? error.message : 'Reconnect Chintu.',
           );
         }
         if (operation.status === 'EXECUTED')

@@ -1,6 +1,6 @@
-# @d10/core
+# @chintu/core
 
-Platform-agnostic D10 Lite logic shared by the web app (`frontend/`). One copy of
+Platform-agnostic Chintu logic shared by the web app (`frontend/`). One copy of
 every API client, its types, and pure utils. Consumed as TypeScript source.
 
 ## What belongs here
@@ -23,7 +23,7 @@ Cross-platform globals (`fetch`, `FormData`, `Blob`, `URL`, `URLSearchParams`, `
 The app calls `configureCore()` once, before any client runs:
 
 ```ts
-import { configureCore } from '@d10/core';
+import { configureCore } from '@chintu/core';
 
 configureCore({
   getBaseUrl: () => import.meta.env.VITE_BACKEND_URL ?? '', // backend origin, read per request ('' = same origin / Vite proxy)
@@ -33,7 +33,7 @@ configureCore({
 });
 ```
 
-(That snippet lives in the host, e.g. `frontend/src/lib/d10-core.ts` — never in core.)
+(That snippet lives in the host, e.g. `frontend/src/lib/chintu-core.ts` — never in core.)
 
 ## Adding an API client
 
@@ -45,8 +45,8 @@ configureCore({
 
 ## How it is consumed
 
-As TypeScript source — no build step. It is a Bun workspace package, so `import { getHealth } from '@d10/core'`
-resolves to `src/index.ts`; deep imports like `@d10/core/api/health` map to `src/api/health.ts`.
+As TypeScript source — no build step. It is a Bun workspace package, so `import { getHealth } from '@chintu/core'`
+resolves to `src/index.ts`; deep imports like `@chintu/core/api/health` map to `src/api/health.ts`.
 
 `axios` and `@tanstack/react-query` are **peer dependencies**: the consuming app installs its own,
 and there must be exactly one React Query per app.

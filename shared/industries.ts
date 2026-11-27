@@ -1,5 +1,5 @@
 /**
- * Industry templates for D10 Lite — the generic business-automation platform.
+ * Industry templates for Chintu — the generic business-automation platform.
  *
  * A template drives: the words the UI and MCP tool descriptions use (labels), the services, hours and
  * booking slot size created during onboarding, which modules are switched on, and the auto-published

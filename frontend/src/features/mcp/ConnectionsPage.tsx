@@ -58,10 +58,10 @@ const SPEC_SCOPES = [
 function setupCommands(url: string, scopes: string[]) {
   return {
     claude: [
-      `claude mcp add-json d10-lite '${JSON.stringify({ type: 'http', url, oauth: { scopes: scopes.join(' ') } })}'`,
-      'claude mcp login d10-lite',
+      `claude mcp add-json chintu '${JSON.stringify({ type: 'http', url, oauth: { scopes: scopes.join(' ') } })}'`,
+      'claude mcp login chintu',
     ],
-    codex: [`codex mcp add d10-lite --url ${url}`, `codex mcp login d10-lite --scopes ${scopes.join(',')}`],
+    codex: [`codex mcp add chintu --url ${url}`, `codex mcp login chintu --scopes ${scopes.join(',')}`],
   };
 }
 
@@ -182,11 +182,11 @@ export default function ConnectionsPage() {
                     (workspace admins may need to allow custom connectors).
                   </li>
                   <li>
-                    Choose Create (add a custom connector), name it D10 Lite, paste the server URL above and
+                    Choose Create (add a custom connector), name it Chintu, paste the server URL above and
                     pick OAuth as the authentication.
                   </li>
                   <li>Sign in with Google when prompted and approve your business and permissions.</li>
-                  <li>In a new chat, enable the D10 Lite connector from the tools menu and ask away.</li>
+                  <li>In a new chat, enable the Chintu connector from the tools menu and ask away.</li>
                 </ol>
               </div>
               <div className="space-y-2">
@@ -197,7 +197,7 @@ export default function ConnectionsPage() {
               </div>
               <p className="text-xs leading-5 text-muted-foreground">
                 These request every permission; you can remove scopes before running them. Other clients: add
-                the URL as a remote MCP server with OAuth. Never paste your D10 Lite session or password into
+                the URL as a remote MCP server with OAuth. Never paste your Chintu session or password into
                 an assistant.
               </p>
             </>

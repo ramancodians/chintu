@@ -10,7 +10,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
-export const USER_AGENT = 'D10LiteBusinessProfiler/1.0 (+business profile builder)';
+export const USER_AGENT = 'ChintuBusinessProfiler/1.0 (+business profile builder)';
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_BYTES = 1_500_000;
 const MAX_REDIRECTS = 5;
