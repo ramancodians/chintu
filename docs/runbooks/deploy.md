@@ -4,6 +4,12 @@ Chintu production targets the shared DentNode VPS at `82.112.238.26` with `chint
 
 ## Release
 
+For a local release, build and test the release commit on a Linux AMD64 Docker engine. Tag the image with its Git revision and record its full `sha256:` image ID. Export it with `docker image save`, compress the archive and record its SHA-256. Transfer it to a private directory over operator SSH. On the VPS, verify the archive checksum, load the image, and compare its ID and revision label with the local build. Run `/opt/dentnode/apps/chintu.co/deploy.sh deploy-local <image-id>` through operator SSH. The controller checks PostgreSQL and app health and records both images for rollback. Keep both images on the VPS. The GitHub deploy user's dispatcher still accepts only immutable GHCR references.
+
+For the public reception line, set `CHINTU_RECEPTION_NUMBER` in the root-owned `env/runtime.env`. Use the E.164 number assigned to the Plivo application with `POST https://chintu.co/api/calls/ivr/answer` as its answer URL. Generate the greeting once using the existing Gemini TTS module and save the resulting WAV as `call-audio/chintu-reception/clips/hello-v1.wav` under the persistent data directory. Verify the public WAV before setting the number. A signed callback for the configured number plays that clip when no business owns the number.
+
+### GitHub Actions releases
+
 A successful `CI` push to `main` is required. The deployment workflow checks out that exact commit, publishes `ghcr.io/ramancodians/chintu@sha256:<digest>`, and calls the service-scoped VPS SSH dispatcher with the digest. For the first release, run the workflow with the successful commit SHA and `publish_only=true` to pull the private image onto the VPS for database preparation. The dispatcher uses the job's short-lived registry token and exits after the pull. After cutover, set the repository variable `CHINTU_VPS_DEPLOY_ENABLED=true` to deploy subsequent successful main pushes automatically.
 
 Set `VPS_HOST`, `VPS_PORT`, `VPS_DEPLOY_USER` (`dentnode-chintu-deploy`), `VPS_KNOWN_HOSTS`, `VPS_SSH_PRIVATE_KEY`, and the browser Maps key `VITE_GOOGLE_MAPS_API_KEY` in the `production` environment. The deployer obtains a short-lived GHCR credential from Actions and transmits it on SSH standard input to the existing dispatcher. The server uses separate root-only runtime files for application credentials.

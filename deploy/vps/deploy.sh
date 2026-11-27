@@ -5,10 +5,11 @@ umask 077
 readonly APP_ROOT=/opt/dentnode/apps/chintu.co
 readonly APP_CONTAINER=chintu-app
 readonly STATE_FILE="$APP_ROOT/state/release"
-readonly IMAGE_PATTERN='^ghcr\.io/ramancodians/chintu@sha256:[0-9a-f]{64}$'
+readonly REGISTRY_IMAGE_PATTERN='^ghcr\.io/ramancodians/chintu@sha256:[0-9a-f]{64}$'
+readonly LOCAL_IMAGE_PATTERN='^sha256:[0-9a-f]{64}$'
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
-valid_image() { [[ "$1" =~ $IMAGE_PATTERN ]]; }
+valid_image() { [[ "$1" =~ $REGISTRY_IMAGE_PATTERN || "$1" =~ $LOCAL_IMAGE_PATTERN ]]; }
 
 need_root_file() {
   local path=$1
@@ -68,7 +69,7 @@ require_database() {
 migrate() {
   export APP_IMAGE=$1
   require_database
-  compose run --rm --no-deps migrate
+  compose run --rm --no-deps --pull never migrate
   compose exec -T db psql -X -v ON_ERROR_STOP=1 -U chintu_admin -d chintu <<'SQL'
 REVOKE ALL PRIVILEGES ON TABLE public._prisma_migrations FROM chintu_runtime;
 SQL
@@ -76,7 +77,7 @@ SQL
 
 start_app() {
   export APP_IMAGE=$1
-  compose up -d --no-deps app && wait_healthy "$APP_CONTAINER"
+  compose up -d --no-deps --pull never app && wait_healthy "$APP_CONTAINER"
 }
 
 status() {
@@ -88,8 +89,7 @@ status() {
 
 deploy() {
   local target=$1
-  valid_image "$target" || die 'Expected an immutable Chintu GHCR image reference'
-  if [[ "${DENTNODE_IMAGE_PREPULLED:-0}" != 1 ]]; then docker pull "$target"; fi
+  docker image inspect "$target" >/dev/null || die 'Chintu release image is missing from the VPS'
   migrate "$target"
   if ! start_app "$target"; then
     # Restore the previous executable only for releases with a compatible database schema.
@@ -118,7 +118,7 @@ rollback() {
   status
 }
 
-usage() { die 'usage: deploy.sh deploy <immutable-image> | status | rollback'; }
+usage() { die 'usage: deploy.sh deploy <registry-digest> | deploy-local <image-id> | status | rollback'; }
 
 [[ "$EUID" == 0 ]] || die 'Run as root'
 cd "$APP_ROOT"
@@ -132,7 +132,17 @@ flock -x 9
 read_release
 
 case "${1:-}" in
-  deploy) [[ $# == 2 ]] || usage; deploy "$2" ;;
+  deploy)
+    [[ $# == 2 ]] || usage
+    [[ "$2" =~ $REGISTRY_IMAGE_PATTERN ]] || usage
+    if [[ "${DENTNODE_IMAGE_PREPULLED:-0}" != 1 ]]; then docker pull "$2"; fi
+    deploy "$2"
+    ;;
+  deploy-local)
+    [[ $# == 2 ]] || usage
+    [[ "$2" =~ $LOCAL_IMAGE_PATTERN ]] || usage
+    deploy "$2"
+    ;;
   status) [[ $# == 1 ]] || usage; status ;;
   rollback) [[ $# == 1 ]] || usage; rollback ;;
   *) usage ;;

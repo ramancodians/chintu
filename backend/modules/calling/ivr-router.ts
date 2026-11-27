@@ -1,5 +1,5 @@
 /**
- * Plivo IVR answer XML from pre-created audio (every prompt is a Gemini TTS clip made by audio-maker; no <Speak>).
+ * Plivo IVR uses pre-created business audio from audio-maker and a short greeting for the Chintu reception line.
  *   POST /api/calls/ivr/answer  Plivo answer URL for the business number (form field `To`).
  *                               Plays the greeting inside <GetDigits>; no key → fallback + hangup.
  *   POST /api/calls/ivr/digits/:businessId GetDigits action (`Digits`): plays the chosen option, then the goodbye, then hangs up.
@@ -21,6 +21,8 @@ export interface IvrRouterOptions {
   liveIvr: (businessId: string) => Promise<LiveIvr | null>;
   /** Public API origin Plivo calls (used for action URLs and signature checks). */
   publicBaseUrl: string;
+  /** Dedicated Chintu number in E.164 format, with no business assignment. */
+  receptionNumber?: string;
 }
 
 const xmlEscape = (value: string) =>
@@ -65,6 +67,11 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
       where: { phoneNumber: to },
       select: { businessId: true, status: true },
     });
+    if (!number && to === options.receptionNumber) {
+      const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-v1.wav`;
+      xml(res, `${play(greeting)}<Hangup/>`);
+      return;
+    }
     if (number?.status !== 'ACTIVE') {
       xml(res, '<Hangup reason="rejected"/>');
       return;
