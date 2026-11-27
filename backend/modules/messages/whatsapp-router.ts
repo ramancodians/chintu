@@ -5,6 +5,8 @@ import type { PrismaClient } from '../../lib/prisma';
 import { requireUserAuth, type UserAuthedRequest } from '../../middleware/user-auth';
 import type { WhatsAppProviders } from './channels/whatsapp';
 import type { WhatsAppInboundSink } from './channels/whatsapp-sink';
+import { createWhatsAppFlowsRouter } from './whatsapp-flows-router';
+import { WhatsAppFlowError, WhatsAppFlowManager } from './whatsapp-flows';
 import { normalizeWhatsAppWebhook, verifySignature, type JsonObject } from './channels/whatsapp-meta';
 import { WhatsAppOnboardingConflictError } from './channels/whatsapp-meta-accounts';
 import {
@@ -67,11 +69,58 @@ export function createWhatsAppRouter(
     if (!businessId) {
       res
         .status(404)
-        .json({ error: 'Only the business owner can connect WhatsApp. Set up your business first.' });
+        .json({ error: 'Only the business owner can manage WhatsApp. Set up your business first.' });
       return null;
     }
     return { userId, businessId };
   }
+
+  router.use(
+    '/meta/flows',
+    auth,
+    createWhatsAppFlowsRouter(async (req, res) => {
+      const ctx = await scope(req, res);
+      if (!ctx) return null;
+      const account = await meta.status(ctx.businessId);
+      if (
+        !account ||
+        account.status !== 'CONNECTED' ||
+        (account.tokenExpiresAt && account.tokenExpiresAt <= new Date())
+      ) {
+        throw new WhatsAppFlowError(409, 'Connect an active WhatsApp Business (Meta) account first.');
+      }
+
+      // Flows belong to the WABA rather than to an individual phone number.
+      const shared = await prisma.whatsAppAccount.findFirst({
+        where: { wabaId: account.wabaId, businessId: { not: ctx.businessId }, status: 'CONNECTED' },
+        select: { id: true },
+      });
+      if (shared)
+        throw new WhatsAppFlowError(
+          409,
+          'Flow management requires a WhatsApp Business account dedicated to this business.',
+        );
+
+      let credentials;
+      try {
+        credentials = await meta.credentialsFor(ctx.businessId);
+      } catch {
+        throw new WhatsAppFlowError(409, 'Reconnect the WhatsApp Business account.');
+      }
+      if (
+        !credentials ||
+        credentials.wabaId !== account.wabaId ||
+        credentials.phoneNumberId !== account.phoneNumberId
+      ) {
+        throw new WhatsAppFlowError(409, 'The connected WhatsApp Business account changed.');
+      }
+      return new WhatsAppFlowManager({
+        wabaId: account.wabaId,
+        accessToken: credentials.accessToken,
+        graphApiVersion: config.graphApiVersion,
+      });
+    }),
+  );
 
   // ── WhatsApp Web (Baileys QR) ────────────────────────────────────────────
   router.get('/web/status', auth, async (req, res) => {
