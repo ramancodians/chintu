@@ -1,0 +1,23 @@
+// Website module: a business's public, customer-facing site.
+// Ref: ../d10 ClinicSite (backend/prisma/schema.prisma). D10 keeps typed blocks in draft/published
+// JSON; lite keeps flat fields and a single published flag. No ClinicCustomDomain in lite.
+// The slug lives on Business.publicSlug (base.prisma); identity fields (name, logo, brandColor,
+// about, phone, address, email) are read live from Business.
+
+model BusinessWebsite {
+  id          String    @id @default(cuid())
+  /// Business.id (plain string, no @relation, so base.prisma needs no back-relation).
+  businessId  String    @unique
+  published   Boolean   @default(false)
+  publishedAt DateTime?
+  headline    String?
+  tagline     String?
+  /// [{ name: string, description?: string }]
+  services    Json      @default("[]")
+  /// [{ days: string, time: string }], e.g. { days: "Mon – Sat", time: "9:00 am – 7:00 pm" }
+  hours       Json      @default("[]")
+  /// [{ url: string, alt?: string }]
+  gallery     Json      @default("[]")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}

@@ -1,0 +1,103 @@
+/**
+ * Plivo IVR answer XML from pre-created audio (every prompt is a Gemini TTS clip made by audio-maker; no <Speak>).
+ *   POST /api/calls/ivr/answer  Plivo answer URL for the business number (form field `To`).
+ *                               Plays the greeting inside <GetDigits>; no key → fallback + hangup.
+ *   POST /api/calls/ivr/digits/:businessId GetDigits action (`Digits`): plays the chosen option, then the goodbye, then hangs up.
+ * The live menu comes from an injected `liveIvr(businessId)` (audio-maker), so this module never reads its internals.
+ * Requests are checked with Plivo's X-Plivo-Signature-V2 when PLIVO_AUTH_TOKEN is set.
+ */
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import express, { Router, type Request, type Response } from 'express';
+import type { PrismaClient } from '../../generated/prisma/client';
+
+export interface LiveIvr {
+  greetingUrl: string;
+  options: Array<{ digit: string; label: string; url: string }>;
+  fallbackUrl: string | null;
+  goodbyeUrl: string | null;
+}
+
+export interface IvrRouterOptions {
+  liveIvr: (businessId: string) => Promise<LiveIvr | null>;
+  /** Public API origin Plivo calls (used for action URLs and signature checks). */
+  publicBaseUrl: string;
+}
+
+const xmlEscape = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const play = (url: string | null) => (url ? `<Play>${xmlEscape(url)}</Play>` : '');
+const xml = (res: Response, body: string) => {
+  res.set('Content-Type', 'application/xml');
+  res.send(`<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`);
+};
+
+/** Plivo V2 signature: base64(HMAC-SHA256(authToken, url-without-query + nonce)). */
+export function validPlivoSignature(req: Request, publicBaseUrl: string): boolean {
+  const token = process.env.PLIVO_AUTH_TOKEN?.trim();
+  if (!token) return process.env.NODE_ENV !== 'production';
+  const signature = req.get('X-Plivo-Signature-V2');
+  const nonce = req.get('X-Plivo-Signature-V2-Nonce');
+  if (!signature || !nonce) return false;
+  const url = `${publicBaseUrl}${req.baseUrl}${req.path}`;
+  const expected = createHmac('sha256', token)
+    .update(url + nonce)
+    .digest();
+  const given = Buffer.from(signature, 'base64');
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions): Router {
+  const router = Router();
+  router.use(express.urlencoded({ extended: false, limit: '32kb' }));
+  router.use((req, res, next) => {
+    if (validPlivoSignature(req, options.publicBaseUrl)) next();
+    else res.status(403).end();
+  });
+
+  const field = (req: Request, name: string) => {
+    const value = (req.body as Record<string, unknown> | undefined)?.[name] ?? req.query[name];
+    return typeof value === 'string' ? value.trim() : '';
+  };
+
+  router.post('/answer', async (req: Request, res: Response) => {
+    const to = field(req, 'To').replace(/^(?!\+)/, '+');
+    const number = await prisma.businessPhoneNumber.findUnique({
+      where: { phoneNumber: to },
+      select: { businessId: true, status: true },
+    });
+    if (number?.status !== 'ACTIVE') {
+      xml(res, '<Hangup reason="rejected"/>');
+      return;
+    }
+    const ivr = await options.liveIvr(number.businessId);
+    if (!ivr) {
+      xml(res, '<Hangup reason="rejected"/>');
+      return;
+    }
+    const action = `${options.publicBaseUrl}/api/calls/ivr/digits/${encodeURIComponent(number.businessId)}`;
+    const valid = ivr.options.map((o) => o.digit).join('');
+    xml(
+      res,
+      `<GetDigits action="${xmlEscape(action)}" method="POST" numDigits="1" timeout="8" retries="1"${
+        valid ? ` validDigits="${xmlEscape(valid)}"` : ''
+      }>${play(ivr.greetingUrl)}</GetDigits>${play(ivr.fallbackUrl)}<Hangup/>`,
+    );
+  });
+
+  router.post('/digits/:businessId', async (req: Request, res: Response) => {
+    const businessId = String(req.params.businessId);
+    const digit = field(req, 'Digits').slice(0, 1);
+    const ivr = /^[A-Za-z0-9_-]{1,64}$/.test(businessId) ? await options.liveIvr(businessId) : null;
+    if (!ivr) {
+      xml(res, '<Hangup/>');
+      return;
+    }
+    const option = ivr.options.find((o) => o.digit === digit);
+    xml(
+      res,
+      option ? `${play(option.url)}${play(ivr.goodbyeUrl)}<Hangup/>` : `${play(ivr.fallbackUrl)}<Hangup/>`,
+    );
+  });
+
+  return router;
+}

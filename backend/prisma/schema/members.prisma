@@ -1,0 +1,28 @@
+// Members module (backend/modules/members): owner-issued business invitations.
+// Ported from ../d10 BusinessInvitation (backend/prisma/schema.prisma + modules/mcp/membership.ts).
+// Accepting an invitation upserts base.prisma's BusinessMembership. businessId and user ids are plain
+// strings (no @relation) so base.prisma needs no back-relations.
+
+model BusinessInvitation {
+  /// Deterministic HMAC of (actor, business, request id): retrying the same request returns the same row.
+  id               String    @id
+  businessId       String
+  /// Trimmed, lower-cased invited email. Only a verified account with this email can accept.
+  email            String
+  /// MANAGER | STAFF | FRONT_DESK
+  role             String
+  /// Sorted, de-duplicated MCP scopes granted on acceptance.
+  scopes           Json      @default("[]")
+  /// sha256 of the bearer token; the token itself is never stored.
+  tokenHash        String    @unique
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  acceptedByUserId String?
+  revokedAt        DateTime?
+  invitedByUserId  String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([businessId, createdAt])
+  @@index([email])
+}

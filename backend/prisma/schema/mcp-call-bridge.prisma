@@ -1,0 +1,28 @@
+model CallBridgeFeed {
+  businessId       String    @id
+  sourceOrigin     String
+  externalTenantId String
+  expectedPhone    String    @unique
+  scanAnchor       DateTime?
+  scanCursor       String?
+  coverageFrom     DateTime?
+  coveredThrough   DateTime?
+  lastSyncedAt     DateTime?
+  failureCode      String?
+  version          Int       @default(0)
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([sourceOrigin, externalTenantId])
+}
+
+model CallBridgeProjection {
+  callId           String   @id
+  businessId       String
+  externalTenantId String
+  externalCallId   String
+  sourceUpdatedAt  DateTime
+  updatedAt        DateTime @updatedAt
+
+  @@unique([businessId, externalTenantId, externalCallId])
+  @@index([businessId, callId])
+}

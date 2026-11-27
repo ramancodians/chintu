@@ -1,0 +1,100 @@
+enum AiCreditJobStatus {
+  pending
+  succeeded
+  failed
+}
+
+enum AiCreditMovementKind {
+  grant
+  hold
+  settle
+  release
+}
+
+enum AiCreditCostStatus {
+  reported
+  estimated
+  unknown
+  zero
+}
+
+model AiCreditAccount {
+  businessId       String   @id
+  availableCredits Int      @default(0)
+  heldCredits      Int      @default(0)
+  grantedCredits   Int      @default(0)
+  spentCredits     Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model AiCreditJob {
+  id                 String             @id @default(cuid())
+  businessId         String
+  actorId            String
+  feature            String
+  channel            String
+  requestKey         String
+  requestFingerprint String?
+  priceVersion       String
+  priceSnapshot      Json?
+  maxCredits         Int
+  chargedCredits     Int?
+  deliveredUnits     Int?
+  status             AiCreditJobStatus  @default(pending)
+  result             Json?
+  resolvedBy         String?
+  resolutionReason   String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  settledAt          DateTime?
+  movements          AiCreditMovement[]
+  costs              AiCreditCost[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, requestKey])
+  @@index([businessId, status, createdAt, id])
+}
+
+model AiCreditMovement {
+  id             String               @id @default(cuid())
+  businessId     String
+  jobId          String?
+  job            AiCreditJob?         @relation(fields: [businessId, jobId], references: [businessId, id], onDelete: Restrict)
+  kind           AiCreditMovementKind
+  credits        Int
+  availableDelta Int
+  heldDelta      Int
+  actorId        String
+  reason         String?
+  requestKey     String?
+  createdAt      DateTime             @default(now())
+
+  @@unique([businessId, kind, requestKey])
+  @@unique([jobId, kind])
+  @@index([businessId, createdAt, id])
+}
+
+model AiCreditCost {
+  id           String             @id @default(cuid())
+  businessId   String
+  jobId        String
+  job          AiCreditJob        @relation(fields: [businessId, jobId], references: [businessId, id], onDelete: Restrict)
+  attemptKey   String
+  provider     String
+  payer        String
+  source       String
+  status       AiCreditCostStatus
+  costMicros   Int?
+  currency     String?
+  model        String?
+  inputTokens  Int?
+  outputTokens Int?
+  cachedInputTokens Int?
+  reasoningTokens Int?
+  units        Int?
+  createdAt    DateTime           @default(now())
+
+  @@unique([businessId, jobId, attemptKey])
+  @@index([businessId, jobId, createdAt])
+}

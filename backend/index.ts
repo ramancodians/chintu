@@ -1,0 +1,340 @@
+import 'dotenv/config';
+import express from 'express';
+import type { Request, Response } from 'express';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import compression from 'compression';
+import cors from 'cors';
+import path from 'path';
+import { setDefaultResultOrder } from 'node:dns';
+import { createPrismaClient } from './lib/prisma';
+import { contentSecurityPolicyDirectives } from './config/security-headers';
+import { cloudflareSafeStatus } from './middleware/cloudflare-safe-status';
+import { createHealthRouter } from './routes/health';
+import { createAuthRouter } from './routes/auth';
+import { createAiEngine, createAiRouter } from './modules/ai';
+import { createAiCreditMcp } from './modules/ai-credits/mcp-tools';
+import { createAiCreditPricePolicy } from './modules/ai-credits/pricing';
+import { createAiCreditRouter } from './modules/ai-credits/router';
+import { AiCreditService } from './modules/ai-credits/service';
+import {
+  createMessagesRouter,
+  createWhatsAppProviders,
+  createWhatsAppRouter,
+  createWhatsAppWebhookRouter,
+  MessagesService,
+} from './modules/messages';
+import {
+  createCallingRouter,
+  createCallingService,
+  createPlivoCallRouter,
+  createCallingWebhookRouter,
+  createIvrRouter,
+  createPhoneNumberRouter,
+  createCallingSetupRouter,
+} from './modules/calling';
+import {
+  createAudioMakerRouter,
+  createAudioPublicRouter,
+  liveIvrForCall,
+  makeClip,
+} from './modules/audio-maker';
+import { createImageMakerRouter, createImagePublicRouter } from './modules/image-maker';
+import { resolveMcpConfig } from './modules/mcp/config';
+import { createTlsAskRouter, createWebsiteAdminRouter, createWebsitePublicRouter } from './modules/website';
+import {
+  createFeaturesRouter,
+  createPaymentsRouter,
+  createPaymentsWebhookRouter,
+  FeatureBillingService,
+  PaymentsService,
+} from './modules/payments';
+import { createBusinessRouter, resolveBusinessTimezone } from './modules/business';
+import { createMembersRouter } from './modules/members';
+import { createBusinessProfilerRouter, getBusinessProfiler } from './modules/business-profiler';
+import { configureKnowledgeBase, createKnowledgeBaseRouter } from './modules/knowledge-base';
+import { createCallingReadBridge } from './modules/mcp-call-bridge';
+import {
+  createCommunicationsMcp,
+  guardDirectMessageContribution,
+  startCommunicationsWorkers,
+  type CommunicationsOptions,
+} from './modules/mcp-communications';
+import { ownerMcp, startOwnerMarketingWorker } from './modules/mcp-owner';
+import {
+  createGooglePresenceRouter,
+  createWebsiteInquiryRouter,
+  getBusinessReviewLink,
+  presenceMcp,
+} from './modules/mcp-presence';
+import { salesMcp } from './modules/mcp-sales';
+import { mountMcp } from './modules/mcp';
+import * as businessMcp from './modules/business/mcp-tools';
+import * as messagesMcp from './modules/messages/mcp-tools';
+import * as callingMcp from './modules/calling/mcp-tools';
+import * as paymentsMcp from './modules/payments/mcp-tools';
+import * as websiteMcp from './modules/website/mcp-tools';
+import * as membersMcp from './modules/members/mcp-tools';
+import * as aiMcp from './modules/ai/mcp-tools';
+import * as businessProfilerMcp from './modules/business-profiler/mcp-tools';
+import * as knowledgeBaseMcp from './modules/knowledge-base/mcp-tools';
+import * as audioMakerMcp from './modules/audio-maker/mcp-tools';
+import * as imageMakerMcp from './modules/image-maker/mcp-tools';
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+async function main() {
+  const databaseUrl = requiredEnv('DATABASE_URL');
+  const jwtSecret = requiredEnv('JWT_SECRET');
+  const port = Number(process.env.PORT || 3000);
+
+  const databaseEndpoint = new URL(databaseUrl);
+  console.log(`[database] connecting to ${databaseEndpoint.hostname}:${databaseEndpoint.port || '5432'}`);
+  setDefaultResultOrder('ipv4first');
+
+  const prisma = createPrismaClient(databaseUrl);
+  await prisma.$connect();
+  await prisma.$queryRaw`SELECT 1`;
+  console.log('[database] connection ready');
+
+  const app = express();
+  const isProduction = process.env.NODE_ENV === 'production';
+  const appUrl = process.env.APP_URL;
+  const corsOrigin = isProduction && appUrl ? appUrl : true;
+  // Production sits behind exactly one reverse proxy (Caddy), so trust one hop for req.ip / rate limiting.
+  if (isProduction) app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: contentSecurityPolicyDirectives({ isProduction, appUrl }),
+      },
+      crossOriginEmbedderPolicy: false,
+      // Razorpay netbanking / 3-D Secure run in a popup that reports back through window.opener; `same-origin`
+      // severs it and the payment fails with "could not be completed".
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+      crossOriginResourcePolicy: false,
+    }),
+  );
+  app.use(
+    cors({
+      origin: corsOrigin,
+      exposedHeaders: ['Content-Disposition'],
+      credentials: !isProduction || Boolean(appUrl),
+    }),
+  );
+  // MCP responses must not be buffered by compression (matches D10).
+  app.use(compression({ filter: (req, res) => req.path !== '/mcp' && compression.filter(req, res) }));
+  app.use(cloudflareSafeStatus);
+
+  const limiter = (max: number) =>
+    rateLimit({
+      windowMs: 15 * 60 * 1_000,
+      max,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many attempts. Please try again later.' },
+    });
+  // One instance is one budget, keyed by IP: every router sharing it draws down the same counter.
+  const generalLimiter = limiter(1_000);
+  // Deliberately low: guards sign-in against guessing.
+  const authLimiter = limiter(20);
+
+  // Razorpay signs the raw body, so its webhook must be mounted before the JSON parser.
+  const payments = new PaymentsService(prisma);
+  const featureBilling = new FeatureBillingService(prisma);
+  app.use('/api/payments/webhooks/razorpay', createPaymentsWebhookRouter(prisma, payments, featureBilling));
+  // WhatsApp: Meta Cloud API (Embedded Signup) + WhatsApp Web (Baileys QR) behind the WHATSAPP channel.
+  // Meta signs the raw body, so its webhook is also mounted before the JSON parser.
+  const whatsApp = createWhatsAppProviders(prisma);
+  const messages = new MessagesService(prisma, { adapters: { WHATSAPP: whatsApp.adapter } });
+  whatsApp.web.setSink(messages);
+  const messageSendTool = messagesMcp.mcpTools.find((tool) => tool.name === 'prepare_message_send');
+  const messageSendOperation = messagesMcp.mcpOperations.find(
+    (operation) => operation.action === 'MESSAGE_SEND',
+  );
+  if (!messageSendTool || !messageSendOperation) throw new Error('The MCP message tools are unavailable.');
+  const callingReadBridge = createCallingReadBridge();
+  const communicationsOptions: CommunicationsOptions = {
+    whatsApp,
+    messageSendTool,
+    messageSendOperation,
+    getBusinessReviewLink,
+    graphApiVersion: whatsApp.config.graphApiVersion,
+    getCallingReadiness: callingReadBridge?.getCallingReadiness,
+    getCallSummary: callingReadBridge?.getCallSummary,
+  };
+  app.use('/api/messages/whatsapp/webhook', createWhatsAppWebhookRouter(whatsApp, messages));
+  app.use(express.json({ limit: '5mb' }));
+
+  // Feature modules: one shared instance each so modules can call one another in-process.
+  const ai = createAiEngine({ prisma });
+  aiMcp.configureAiMcp({ engine: ai, prisma });
+  const aiCredits = new AiCreditService(prisma);
+  const creditPricing = createAiCreditPricePolicy();
+  // Outbound calls: CALLING_PROVIDER=plivo dials over Plivo REST, presents the business's own number and plays a
+  // Gemini TTS message (audio-maker) when the callee answers.
+  const calling = createCallingService(prisma, {
+    speech: async (businessId, text) =>
+      (await makeClip(businessId, { text, label: 'Outbound call' })).clip.url,
+    callerIdForBusiness: async (businessId) => {
+      const number = await prisma.businessPhoneNumber.findUnique({ where: { businessId } });
+      return number?.status === 'ACTIVE' ? number.phoneNumber : null;
+    },
+  });
+  // The MCP call tools must use this same service (business caller ID + Gemini messages), not a bare fallback.
+  callingMcp.configureCallingMcp({ service: calling });
+  // Business profiler → knowledge base: a finished profile (re)writes the business's `Business Profile.md`.
+  const profiler = getBusinessProfiler(prisma);
+  const knowledgeBase = configureKnowledgeBase(prisma, profiler);
+  profiler.onDone(async ({ businessId }) => {
+    if (businessId) await knowledgeBase.syncBusinessProfile(businessId);
+  });
+
+  app.use('/api/health', createHealthRouter(prisma));
+  // Caddy on-demand TLS approval; blocked publicly by the Caddyfile, reached over the docker network.
+  app.use('/api/internal/tls-ask', createTlsAskRouter(prisma));
+  app.use('/api/auth', createAuthRouter(prisma, jwtSecret, { authLimiter }));
+  app.use('/api/ai', generalLimiter, createAiRouter(prisma, jwtSecret, ai));
+  // Before /api/messages: that router requires a JWT on every path, and the Meta callback has none.
+  app.use('/api/messages/whatsapp', generalLimiter, createWhatsAppRouter(prisma, jwtSecret, whatsApp));
+  app.use('/api/messages', generalLimiter, createMessagesRouter(prisma, jwtSecret, messages));
+  // Provider webhooks first: they authenticate with CALLING_WEBHOOK_SECRET, not a user JWT.
+  app.use('/api/calls/webhooks', createCallingWebhookRouter(prisma, { service: calling }));
+  // Before /api/calls: its /:id route would otherwise shadow /number.
+  app.use('/api/calls/number', generalLimiter, createPhoneNumberRouter(prisma, jwtSecret));
+  // Calling setup after checkout: carrier KYC documents + chosen number (owner only).
+  app.use('/api/calls/setup', generalLimiter, createCallingSetupRouter(prisma, jwtSecret));
+  // Plivo IVR answer XML: every prompt is pre-created Gemini TTS audio from audio-maker (signed by Plivo, no JWT).
+  app.use(
+    '/api/calls/ivr',
+    generalLimiter,
+    createIvrRouter(prisma, { liveIvr: liveIvrForCall, publicBaseUrl: resolveMcpConfig().baseUrl }),
+  );
+  // Plivo answer/hangup callbacks for outbound calls (signed by Plivo, no JWT): play the call's Gemini audio.
+  app.use(
+    '/api/calls/plivo',
+    generalLimiter,
+    createPlivoCallRouter(calling, { publicBaseUrl: resolveMcpConfig().baseUrl }),
+  );
+  app.use('/api/calls', generalLimiter, createCallingRouter(prisma, jwtSecret, { service: calling }));
+  app.use('/api/payments', generalLimiter, createPaymentsRouter(prisma, jwtSecret, payments));
+  // The business's own paid features (onboarding checkout → Razorpay → MCP tools unlocked).
+  app.use('/api/billing', generalLimiter, createFeaturesRouter(prisma, jwtSecret, featureBilling));
+  app.use(
+    '/api/ai-credits',
+    generalLimiter,
+    createAiCreditRouter(prisma, jwtSecret, aiCredits, creditPricing),
+  );
+  app.use('/api/sites', generalLimiter, createWebsitePublicRouter(prisma));
+  app.use('/api/website', generalLimiter, createWebsiteAdminRouter(prisma, jwtSecret));
+  app.use('/api/website-engagement', generalLimiter, createWebsiteInquiryRouter(prisma));
+  app.use('/api/presence/google', generalLimiter, createGooglePresenceRouter(prisma, jwtSecret));
+  // Business profile, onboarding (industry template), hours, services, staff, customers and bookings.
+  app.use(
+    '/api/business',
+    generalLimiter,
+    createBusinessRouter(prisma, jwtSecret, {
+      // Link the onboarding place's profile to the new business (starts it if needed), then write its vault.
+      onOnboarded: async ({ userId, businessId, placeId }) => {
+        if (placeId)
+          await profiler
+            .start({ placeId, userId, businessId })
+            .catch((error) => console.warn('[knowledge-base] profiler link skipped', String(error)));
+        await knowledgeBase.syncBusinessProfile(businessId);
+      },
+    }),
+  );
+  app.use('/api/members', generalLimiter, createMembersRouter(prisma, jwtSecret));
+  // Public-data business profile from a Google Place ID (Places + website + listings, LLM-merged). Async jobs.
+  app.use(
+    '/api/business-profiler',
+    generalLimiter,
+    createBusinessProfilerRouter(prisma, jwtSecret, profiler),
+  );
+  // Per-business Obsidian-compatible vault (Markdown + Bases). Read-only API; notes are generated server-side.
+  app.use('/api/knowledge-base', generalLimiter, createKnowledgeBaseRouter(jwtSecret, knowledgeBase));
+  // audio-maker (Gemini TTS call prompts + IVR) and image-maker (Nano Banana, on-brand). Public file routes serve
+  // prompts to the telephony provider and images to pages; ids are unguessable.
+  app.use('/api/audio', generalLimiter, createAudioPublicRouter());
+  app.use('/api/audio-maker', generalLimiter, createAudioMakerRouter(prisma, jwtSecret));
+  app.use('/api/images', generalLimiter, createImagePublicRouter());
+  app.use('/api/image-maker', generalLimiter, createImageMakerRouter(prisma, jwtSecret));
+
+  // MCP is the main surface ("Business MCP in 5 minutes"): remote MCP at /mcp (OAuth) + WebMCP session API,
+  // sharing one tool registry. Every tool acts on the business bound to the principal.
+  mountMcp(app, prisma, jwtSecret, {
+    contributions: [
+      businessMcp,
+      guardDirectMessageContribution(messagesMcp, communicationsOptions),
+      callingMcp,
+      paymentsMcp,
+      websiteMcp,
+      membersMcp,
+      aiMcp,
+      createAiCreditMcp(aiCredits, creditPricing),
+      businessProfilerMcp,
+      knowledgeBaseMcp,
+      audioMakerMcp,
+      imageMakerMcp,
+      salesMcp,
+      createCommunicationsMcp(communicationsOptions),
+      presenceMcp,
+      ownerMcp,
+    ],
+    resolveTimezone: resolveBusinessTimezone,
+  });
+
+  app.use('/api', generalLimiter, (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
+  if (isProduction) {
+    const frontendDistPath = path.join(import.meta.dir, '../frontend/dist');
+    app.use(
+      express.static(frontendDistPath, {
+        // index.html goes through the SPA fallback below with no-cache; only hashed assets are immutable.
+        index: false,
+        setHeaders: (res) => res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'),
+      }),
+    );
+    app.get('/{*splat}', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(frontendDistPath, 'index.html'));
+    });
+  }
+
+  app.use((error: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
+    console.error('[server] request failed', error);
+    if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
+  });
+
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.log(`[server] listening on 0.0.0.0:${port} cors=${JSON.stringify(corsOrigin)} database=sqlite`);
+  });
+
+  // Reconnect linked WhatsApp Web devices from their encrypted credentials.
+  void whatsApp.web.restore().catch((error) => console.error('[whatsapp-web] session restore failed', error));
+  const stopCommunicationsWorkers = startCommunicationsWorkers(prisma, communicationsOptions);
+  const stopMarketingWorker = startOwnerMarketingWorker(prisma);
+  const stopCallingReadBridge = callingReadBridge?.start(prisma);
+
+  const shutdown = async () => {
+    await Promise.all([stopCommunicationsWorkers(), stopMarketingWorker(), stopCallingReadBridge?.()]);
+    await whatsApp.web.shutdown();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await prisma.$disconnect();
+  };
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => void shutdown().finally(() => process.exit(0)));
+  }
+}
+
+main().catch((error) => {
+  console.error('[startup] failed', error);
+  process.exit(1);
+});

@@ -1,0 +1,168 @@
+enum SalesLeadStage {
+  NEW
+  CONTACTED
+  BOOKED
+  WON
+  CLOSED
+}
+
+enum SalesTaskStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum SalesQuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+model SalesLead {
+  id             String         @id @default(cuid())
+  businessId     String
+  title          String
+  contactName    String?
+  customerId     String?
+  conversationId String?
+  messageId      String?
+  websiteInquiryId String?
+  serviceId      String?
+  source         String
+  stage          SalesLeadStage @default(NEW)
+  bookingId      String?
+  assignedUserId String?
+  nextStep       String?
+  followUpAt     DateTime?
+  createdBy      String
+  updatedBy      String
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([businessId, messageId])
+  @@unique([businessId, websiteInquiryId])
+  @@index([businessId, stage, followUpAt])
+  @@index([businessId, conversationId, stage])
+  @@index([businessId, customerId, createdAt])
+  @@index([businessId, updatedAt, id])
+}
+
+model SalesTask {
+  id             String          @id @default(cuid())
+  businessId     String
+  title          String
+  details        String?
+  assignedUserId String?
+  status         SalesTaskStatus @default(OPEN)
+  dueAt          DateTime?
+  leadId         String?
+  customerId     String?
+  conversationId String?
+  bookingId      String?
+  callId         String?
+  createdBy      String
+  updatedBy      String
+  version        Int             @default(1)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([businessId, callId])
+  @@index([businessId, status, dueAt])
+  @@index([businessId, assignedUserId, status])
+  @@index([businessId, updatedAt, id])
+}
+
+model SalesQuote {
+  id           String           @id @default(cuid())
+  businessId   String
+  customerId   String
+  customerName String
+  leadId       String?
+  bookingId    String?
+  title        String
+  items        Json
+  amountMinor  Int
+  currency     String
+  status       SalesQuoteStatus @default(DRAFT)
+  validUntil   DateTime?
+  acceptedAt   DateTime?
+  createdBy    String
+  updatedBy    String
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([businessId, customerId, createdAt])
+  @@index([businessId, status, createdAt])
+  @@index([businessId, updatedAt, id])
+}
+
+model SalesInvoice {
+  id            String                @id @default(cuid())
+  businessId    String
+  invoiceNumber String
+  quoteId       String?
+  customerId    String
+  customerName  String
+  leadId        String?
+  bookingId     String?
+  sellerName    String
+  sellerTaxId   String?
+  title         String
+  items         Json
+  amountMinor   Int
+  currency      String
+  issuedAt      DateTime
+  dueAt         DateTime?
+  createdBy     String
+  version       Int                   @default(1)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  payments      SalesInvoicePayment[]
+
+  @@unique([businessId, invoiceNumber])
+  @@unique([businessId, quoteId])
+  @@unique([businessId, id])
+  @@index([businessId, customerId, issuedAt])
+  @@index([businessId, dueAt])
+  @@index([businessId, updatedAt, id])
+}
+
+model SalesInvoicePayment {
+  businessId String
+  invoiceId  String
+  invoice    SalesInvoice @relation(fields: [businessId, invoiceId], references: [businessId, id], onDelete: Cascade)
+  paymentId  String
+  createdBy  String
+  createdAt  DateTime     @default(now())
+
+  @@id([businessId, paymentId])
+  @@index([businessId, invoiceId])
+}
+
+model SalesInvoiceCounter {
+  businessId String @id
+  lastSeq    Int
+}
+
+/// Explicit context for a legacy payment record, independent of its payer or free-form reference.
+model SalesPaymentContext {
+  businessId String
+  paymentId  String
+  customerId String?
+  bookingId  String?
+  leadId     String?
+  updatedBy  String
+  version    Int      @default(1)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@id([businessId, paymentId])
+  @@index([businessId, customerId, updatedAt])
+  @@index([businessId, bookingId])
+  @@index([businessId, leadId])
+}

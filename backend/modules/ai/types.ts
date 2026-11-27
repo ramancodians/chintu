@@ -1,0 +1,81 @@
+/** Core types for the in-process AI engine (Gemini via Google ADK; loop design ported from ai.dentnode.com). */
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  /** Raw JSON string as returned by the model. */
+  arguments: string;
+}
+
+export type ChatMessage =
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string }
+  | { role: 'assistant'; content: string | null; toolCalls?: ToolCall[] }
+  | { role: 'tool'; toolCallId: string; name: string; content: string };
+
+/** Minimal JSON-schema object for tool parameters. */
+export interface JsonSchemaObject {
+  type: 'object';
+  properties: Record<string, unknown>;
+  required?: readonly string[];
+  additionalProperties?: boolean;
+}
+
+/**
+ * Trusted, server-derived context. Never taken from model arguments: the engine
+ * rejects tool calls that try to supply these keys (same rule as the reference).
+ */
+export interface ToolContext {
+  userId: string;
+  businessId: string | null;
+}
+
+export interface ToolDefinition<Args = Record<string, unknown>> {
+  name: string;
+  description: string;
+  parameters: JsonSchemaObject;
+  handler: (ctx: ToolContext, args: Args) => Promise<unknown> | unknown;
+}
+
+export interface AiUsage {
+  inputTokens: number;
+  outputTokens: number;
+  model: string;
+  /** USD cost from the price table in config.ts (Gemini API list price); absent for unpriced models. */
+  costUsd?: number;
+}
+
+export interface AiRunInput {
+  messages: ChatMessage[];
+  system?: string;
+  userId: string;
+  businessId?: string | null;
+  /** Caller surface, recorded on AiRun (e.g. "api", "messages", "calling"). */
+  channel?: string;
+  /** Restrict to a subset of registered tools by name; omit for all. */
+  tools?: string[];
+  maxSteps?: number;
+  temperature?: number;
+  maxTokens?: number;
+  signal?: AbortSignal;
+}
+
+export interface AiToolCallRecord {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  status: 'ok' | 'error';
+  result?: unknown;
+  error?: string;
+}
+
+export interface AiRunResult {
+  /** Internal usage-record reference when persistence is available. */
+  runId?: string;
+  content: string;
+  toolCalls: AiToolCallRecord[];
+  usage: AiUsage;
+  /** Number of model calls made. */
+  steps: number;
+  status: 'ok' | 'step_limit';
+}

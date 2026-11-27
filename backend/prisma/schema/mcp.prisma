@@ -1,0 +1,116 @@
+// MCP module: OAuth 2.1 authorization server, prepared operations and audit for remote MCP clients
+// and the in-browser WebMCP session.
+//
+// Ported from ../d10/backend/prisma/schema.prisma (Mcp* models), adapted for SQLite:
+// String[] scope lists are Json arrays, and user/business ids are plain Strings (no @relation to base).
+// External MCP clients never receive application session tokens or internal keys.
+
+model McpOAuthClient {
+  /// Dynamic registration id (`d10_...`) or the HTTPS URL of a client ID metadata document (CIMD).
+  id        String                    @id
+  metadata  Json
+  createdAt DateTime                  @default(now())
+  updatedAt DateTime                  @updatedAt
+  grants    McpGrant[]
+  requests  McpAuthorizationRequest[]
+}
+
+model McpAuthorizationRequest {
+  id            String         @id
+  clientId      String
+  client        McpOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  redirectUri   String
+  resource      String
+  /// JSON array of requested scope strings.
+  scopes        Json
+  state         String?
+  codeChallenge String
+  codeHash      String?        @unique
+  subjectUserId String?
+  grantId       String?
+  grant         McpGrant?      @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  approvedAt    DateTime?
+  consumedAt    DateTime?
+  expiresAt     DateTime
+  createdAt     DateTime       @default(now())
+
+  @@index([expiresAt])
+}
+
+/// One grant = one user + one OAuth client + one business.
+model McpGrant {
+  id            String                    @id @default(cuid())
+  resource      String
+  subjectUserId String
+  clientId      String
+  client        McpOAuthClient            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  businessId    String
+  /// JSON array of granted scope strings.
+  scopes        Json
+  createdAt     DateTime                  @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  requests      McpAuthorizationRequest[]
+  tokens        McpToken[]
+
+  @@index([subjectUserId, revokedAt])
+  @@index([businessId])
+}
+
+/// Only SHA-256 hashes of access/refresh tokens are stored.
+model McpToken {
+  hash       String    @id
+  grantId    String
+  grant      McpGrant  @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  /// ACCESS | REFRESH
+  kind       String
+  /// JSON array of scope strings.
+  scopes     Json
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([grantId])
+  @@index([expiresAt])
+}
+
+/// A prepared write (preview) awaiting `commit_operation`. grantId is an McpGrant id, or 'session' for WebMCP.
+model McpOperation {
+  id             String    @id @default(cuid())
+  subjectUserId  String
+  clientId       String
+  grantId        String
+  businessId     String
+  action         String
+  idempotencyKey String
+  payloadHash    String
+  command        Json
+  preview        Json
+  /// PENDING | EXECUTED
+  status         String    @default("PENDING")
+  expiresAt      DateTime
+  result         Json?
+  createdAt      DateTime  @default(now())
+  executedAt     DateTime?
+
+  @@unique([grantId, subjectUserId, idempotencyKey])
+  @@index([businessId, createdAt])
+}
+
+// No tool arguments, results, customer text, or credentials belong in integration audit logs.
+model McpAuditEvent {
+  id            String   @id
+  subjectUserId String
+  clientId      String
+  grantId       String
+  businessId    String
+  tool          String
+  /// STARTED | SUCCEEDED | ERROR
+  outcome       String
+  durationMs    Int      @default(0)
+  errorCode     String?
+  createdAt     DateTime @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([grantId, createdAt])
+}

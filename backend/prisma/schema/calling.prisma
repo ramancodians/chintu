@@ -1,0 +1,120 @@
+// Calling module (backend/modules/calling). Ported from the standalone calling service's
+// prisma/schema.prisma (Call, CallEvent and the call enums), trimmed to the in-process scope:
+// no PlatformClient/CallingTenant (tenancy is the business), no number provisioning, compliance,
+// forwarding, recordings table, AI/voice sessions, cost tracking or outbound event delivery.
+// businessId/actorUserId are plain ids on purpose (no @relation into base.prisma models).
+
+enum CallStatus {
+  PREPARED
+  DIALING
+  RINGING
+  ANSWERED
+  COMPLETED
+  FAILED
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallEndedBy {
+  LOCAL
+  REMOTE
+  PROVIDER
+  SYSTEM
+  UNKNOWN
+}
+
+enum CallDisconnectReason {
+  LOCAL_HANGUP
+  REMOTE_HANGUP
+  CALLER_CANCELLED
+  DECLINED
+  BUSY
+  NO_ANSWER
+  NETWORK_FAILURE
+  PROVIDER_FAILURE
+  UNKNOWN
+}
+
+model Call {
+  id                     String                @id @default(cuid())
+  businessId             String
+  /// The business user who started an outbound call (reference: actorExternalId).
+  actorUserId            String?
+  /// Optional client Idempotency-Key for POST /api/calls; unique per business.
+  idempotencyKey         String?
+  direction              CallDirection         @default(OUTBOUND)
+  fromNumber             String?
+  toNumber               String?
+  remoteNumber           String?
+  displayName            String?
+  status                 CallStatus            @default(PREPARED)
+  /// Provider implementation that owns the call ("mock" | "livekit-plivo").
+  provider               String
+  providerStatus         String?
+  providerCallId         String?               @unique
+  disconnectReason       CallDisconnectReason?
+  disconnectCode         String?
+  endedBy                CallEndedBy?
+  roomName               String                @unique
+  sipParticipantIdentity String
+  failureReason          String?
+  recordingObjectKey     String?
+  ringingAt              DateTime?
+  startedAt              DateTime?
+  answeredAt             DateTime?
+  completedAt            DateTime?
+  durationSeconds        Int?
+  eventSequence          Int                   @default(0)
+  events                 CallEvent[]
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Append-only provider/command log. providerEventId is the idempotency key: a replayed
+/// webhook or retried command never applies a lifecycle transition twice.
+model CallEvent {
+  id               String   @id @default(cuid())
+  callId           String
+  call             Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  providerEventId  String   @unique
+  type             String
+  occurredAt       DateTime
+  sanitizedPayload Json?
+  createdAt        DateTime @default(now())
+
+  @@index([callId, occurredAt])
+}
+
+/// The phone number a business rents for calling. One per business, like D10's
+/// ClinicCallingSetting.callingPhoneNumber / plivoNumberId (backend/prisma/schema.prisma). The number
+/// is unique so it can never silently be reassigned to a second business. Releasing deletes the row.
+model BusinessPhoneNumber {
+  id               String    @id @default(cuid())
+  businessId       String    @unique
+  /// E.164, e.g. "+918045678901".
+  phoneNumber      String    @unique
+  /// "plivo".
+  provider         String
+  /// ISO 3166-1 alpha-2, e.g. "IN".
+  country          String
+  /// Provider number type: fixed | mobile | tollfree | local.
+  numberType       String?
+  region           String?
+  /// PROVISIONING | ACTIVE | FAILED (D10 callProvisioningStatus values).
+  status           String    @default("PROVISIONING")
+  /// Provider's monthly rental as quoted at purchase, e.g. "0.80000" (USD on Plivo).
+  monthlyRentalRate String?
+  /// Plivo application the number answers through, when one is configured.
+  providerAppId    String?
+  purchasedByUserId String
+  activatedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}

@@ -1,0 +1,168 @@
+// Messages module: channel-agnostic conversations and messages.
+//
+// Adapted from ../d10/backend/prisma/schema.prisma (Conversation, Message,
+// ConversationChannel, MessageDirection, MessageStatus). The WhatsApp/Meta
+// platform machinery (WhatsAppAccount, WhatsAppContact, sequencing leases,
+// webhook deliveries) is deliberately left out: the contact is inlined on the
+// conversation and providers live behind modules/messages/channels.
+//
+// Cross-module references (businessId, customerId, authorUserId) are plain String
+// ids without @relation so base.prisma needs no back-relations.
+
+/// The transport a conversation runs on. Mirrors D10's ConversationChannel, plus SMS and INTERNAL.
+enum ConversationChannel {
+  WHATSAPP
+  SMS
+  WEB
+  INTERNAL
+}
+
+enum ConversationStatus {
+  OPEN
+  CLOSED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+/// Who wrote the message.
+enum MessageAuthor {
+  CONTACT
+  STAFF
+  AI
+  SYSTEM
+}
+
+/// Mirrors D10's MessageStatus. RECEIVED is used for inbound messages.
+enum MessageStatus {
+  RECEIVED
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model Conversation {
+  id            String              @id @default(cuid())
+  businessId    String
+  channel       ConversationChannel @default(WHATSAPP)
+  /// The contact's address on the channel: E.164 phone for WHATSAPP/SMS, an opaque handle otherwise.
+  contactPhone  String
+  contactName   String?
+  /// Optional link to a customer record (no @relation; patients live in another module).
+  customerId    String?
+  status        ConversationStatus  @default(OPEN)
+  lastMessageAt DateTime?
+  closedAt      DateTime?
+  metadata      Json?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  messages      Message[]
+
+  @@unique([businessId, channel, contactPhone])
+  @@index([businessId, lastMessageAt])
+  @@index([businessId, channel, lastMessageAt])
+  @@index([customerId])
+}
+
+model Message {
+  id                String           @id @default(cuid())
+  conversationId    String
+  conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction         MessageDirection
+  author            MessageAuthor
+  /// Set when author is STAFF.
+  authorUserId      String?
+  body              String
+  status            MessageStatus
+  /// The provider's id (e.g. Meta wamid). Null until the adapter accepts the message.
+  providerMessageId String?          @unique
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  readAt            DateTime?
+  failedAt          DateTime?
+  failureMessage    String?
+  metadata          Json?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([conversationId, createdAt])
+  @@index([status])
+}
+
+// ── WhatsApp providers ─────────────────────────────────────────────────────
+// Two ways a business can connect WhatsApp; both deliver through the WHATSAPP
+// channel (modules/messages/channels/whatsapp.ts picks one per message).
+//
+// 1. WhatsApp Web (Baileys linked device, QR pairing). Ported from D10's
+//    WhatsAppWebSession / WhatsAppWebAuthKey. Credentials and Signal keys are
+//    stored as AES-256-GCM ciphertext; only the pairing QR lives in memory.
+// 2. Meta WhatsApp Business (Cloud API via Embedded Signup). Ported from D10's
+//    WhatsAppAccount without the platform-sender and BSP fields.
+
+enum WhatsAppWebSessionStatus {
+  QR_PENDING
+  CONNECTED
+  DISCONNECTED
+  ERROR
+}
+
+model WhatsAppWebSession {
+  id              String                   @id @default(cuid())
+  businessId      String                   @unique
+  status          WhatsAppWebSessionStatus @default(QR_PENDING)
+  credsCiphertext String?
+  connectedAt     DateTime?
+  lastError       String?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  keys            WhatsAppWebAuthKey[]
+}
+
+model WhatsAppWebAuthKey {
+  id         String             @id @default(cuid())
+  sessionId  String
+  session    WhatsAppWebSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  category   String
+  keyId      String
+  ciphertext String
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@unique([sessionId, category, keyId])
+  @@index([sessionId, category])
+}
+
+enum WhatsAppAccountStatus {
+  PENDING
+  CONNECTED
+  DISCONNECTED
+  TOKEN_REVOKED
+  SUSPENDED
+}
+
+model WhatsAppAccount {
+  id                 String                @id @default(cuid())
+  businessId         String
+  wabaId             String
+  /// Meta phone_number_id; routes inbound webhooks to the business.
+  phoneNumberId      String                @unique
+  displayPhoneNumber String?
+  verifiedName       String?
+  /// Long-lived Meta access token, AES-256-GCM ciphertext (never returned by the API).
+  tokenCiphertext    String
+  tokenExpiresAt     DateTime?
+  status             WhatsAppAccountStatus @default(PENDING)
+  metadata           Json?
+  connectedAt        DateTime?
+  disconnectedAt     DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  @@unique([businessId, wabaId, phoneNumberId])
+  @@index([businessId, status])
+  @@index([wabaId])
+}

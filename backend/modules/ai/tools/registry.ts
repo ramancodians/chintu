@@ -1,0 +1,56 @@
+import type { ToolDefinition } from '../types';
+
+export class ToolRegistry {
+  private readonly tools = new Map<string, ToolDefinition<any>>();
+
+  constructor(tools: ToolDefinition<any>[] = []) {
+    for (const tool of tools) this.register(tool);
+  }
+
+  register(tool: ToolDefinition<any>): this {
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(tool.name)) throw new Error(`Invalid tool name: ${tool.name}`);
+    if (this.tools.has(tool.name)) throw new Error(`Tool already registered: ${tool.name}`);
+    this.tools.set(tool.name, tool);
+    return this;
+  }
+
+  get(name: string): ToolDefinition<any> | undefined {
+    return this.tools.get(name);
+  }
+
+  /** All tools, or only the named subset (unknown names are ignored). */
+  list(names?: string[]): ToolDefinition<any>[] {
+    if (!names) return [...this.tools.values()];
+    return names.map((name) => this.tools.get(name)).filter((t): t is ToolDefinition<any> => Boolean(t));
+  }
+}
+
+export const getCurrentTimeTool: ToolDefinition<{ timezone?: string }> = {
+  name: 'get_current_time',
+  description: 'Get the current date and time, optionally in an IANA timezone (e.g. "Asia/Kolkata").',
+  parameters: {
+    type: 'object',
+    properties: { timezone: { type: 'string', description: 'IANA timezone name. Defaults to UTC.' } },
+    additionalProperties: false,
+  },
+  handler(_ctx, args) {
+    const timezone = typeof args.timezone === 'string' && args.timezone ? args.timezone : 'UTC';
+    const now = new Date();
+    try {
+      const local = new Intl.DateTimeFormat('en-GB', {
+        timeZone: timezone,
+        dateStyle: 'full',
+        timeStyle: 'long',
+      }).format(now);
+      return { iso: now.toISOString(), timezone, local };
+    } catch {
+      throw new Error(`Unknown timezone: ${timezone}`);
+    }
+  },
+};
+
+export const defaultTools: ToolDefinition<any>[] = [getCurrentTimeTool];
+
+export function createDefaultToolRegistry(): ToolRegistry {
+  return new ToolRegistry(defaultTools);
+}

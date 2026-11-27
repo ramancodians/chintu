@@ -1,0 +1,128 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+//
+// Starter identity models copied from ../d10/backend/prisma/schema.prisma,
+// trimmed to relations between the models included here.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  businessMemberships BusinessMembership[]
+  id                  String               @id @default(cuid())
+  email               String               @unique
+  firstName           String?
+  lastName            String?
+  passwordHash        String
+  phone               String?
+  phoneExt            String?
+  isVerified          Boolean              @default(false)
+  isPhoneVerified     Boolean              @default(false)
+  timezone            String?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  businessId          String?              @unique
+  business            Business?            @relation("PrimaryBusiness", fields: [businessId], references: [id], onDelete: SetNull)
+  businesses          Business[]           @relation("BusinessOwner")
+  verificationTokens  VerificationToken[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model Business {
+  memberships        BusinessMembership[]
+  id                 String               @id @default(cuid())
+  name               String
+  address            String?
+  lat                Float?
+  lng                Float?
+  placeId            String?
+  phone              String?
+  phoneExt           String?
+  publicSlug         String?              @unique
+  publicLogoUrl      String?
+  email              String?
+  website            String?
+  about              String?
+  /// Hex, e.g. "#0E7490". Drives the customer-facing banner and future documents.
+  brandColor         String?
+  registrationNumber String?
+  taxNumber          String?
+  /// Industry template id from shared/industries.ts (e.g. "clinic", "salon", "general").
+  industry           String               @default("general")
+  /// Per-business overrides of template labels, e.g. {"customer":"Client"}.
+  labels             Json?
+  onboardedAt        DateTime?
+  userId             String
+  user               User                 @relation("BusinessOwner", fields: [userId], references: [id], onDelete: Cascade)
+  primaryFor         User?                @relation("PrimaryBusiness")
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@index([userId])
+}
+
+// An independently authenticated user, not an owner-maintained staff roster row.
+model BusinessMembership {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role            String
+  scopes          Json     @default("[]")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  invitedByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([businessId, userId])
+  @@index([userId, status])
+}
+
+model VerificationToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  type      String   @default("email")
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// Google sign-in: PKCE + state + nonce, then a one-time handoff code (copied from D10, user purpose only).
+model GoogleSignInAttempt {
+  id             String    @id @default(uuid())
+  stateHash      String    @unique
+  nonce          String
+  googleVerifier String
+  codeChallenge  String
+  purpose        String
+  returnUrl      String
+  expiresAt      DateTime
+  callbackAt     DateTime?
+  codeHash       String?   @unique
+  consumedAt     DateTime?
+  subject        String?
+  email          String?
+  displayName    String?
+  avatarUrl      String?
+  createdAt      DateTime  @default(now())
+
+  @@index([expiresAt])
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+build/
+www/
+coverage/
+.wrangler/
+backend/generated/

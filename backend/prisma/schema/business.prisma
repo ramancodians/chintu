@@ -1,0 +1,192 @@
+// Business module: hours, services, staff (+ schedules/leave), customers and bookings.
+// Generic port of D10's clinic domain; labels per industry come from shared/industries.ts.
+//
+// Ported from ../d10/backend/prisma/schema.prisma: ClinicAvailability → BusinessSettings,
+// ClinicWeeklyAvailability → BusinessWeeklyHours, Staff + ClinicDoctor (availability Json, bufferMinutes,
+// scheduleVersion) → Staff (one business per staff) + StaffWeeklySchedule + StaffLeave, Customer, Booking.
+//
+// Cross-module ids (businessId, createdBy) are plain String ids without @relation so base.prisma needs no
+// back-relations. SQLite: case-insensitive equality uses the lower-cased `nameKey` columns.
+
+enum CustomerGender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum CustomerStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+/// SCHEDULED and CONFIRMED hold capacity (D10 `BOOKED`); the rest release it.
+enum BookingStatus {
+  SCHEDULED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+/// One per business. Booking hours are "configured" once `hoursConfiguredAt` is set (D10: a ClinicAvailability row exists).
+model BusinessSettings {
+  id                 String                @id @default(cuid())
+  businessId         String                @unique
+  timezone           String                @default("Asia/Kolkata")
+  slotMinutes        Int                   @default(30)
+  bookingLeadMinutes Int                   @default(60)
+  bookingHorizonDays Int                   @default(90)
+  /// Bumped by every booking/hours write: the first write in a transaction takes SQLite's write lock
+  /// (D10: `SELECT ... FROM "Business" FOR UPDATE`), serialising final availability checks per business.
+  bookingVersion     Int                   @default(0)
+  nextCustomerNumber Int                   @default(1)
+  hoursConfiguredAt  DateTime?
+  updatedBy          String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  weeklyHours        BusinessWeeklyHours[]
+}
+
+model BusinessWeeklyHours {
+  id          String           @id @default(cuid())
+  businessId  String
+  settings    BusinessSettings @relation(fields: [businessId], references: [businessId], onDelete: Cascade)
+  /// 1 = Monday … 7 = Sunday.
+  isoWeekday  Int
+  startMinute Int
+  /// Exclusive; 1440 = midnight at the end of the day.
+  endMinute   Int
+  createdAt   DateTime         @default(now())
+
+  @@unique([businessId, isoWeekday, startMinute, endMinute])
+  @@index([businessId, isoWeekday])
+}
+
+model Staff {
+  id                String                @id @default(cuid())
+  businessId        String
+  name              String
+  /// lower(trim(name)) for duplicate detection.
+  nameKey           String
+  title             String?
+  email             String?
+  phone             String?
+  active            Boolean               @default(true)
+  bufferMinutes     Int                   @default(0)
+  /// Optimistic concurrency for schedule edits (D10 ClinicDoctor.scheduleVersion).
+  scheduleVersion   Int                   @default(0)
+  /// False → the staff follows business hours (D10: ClinicDoctor.availability is null).
+  hasCustomSchedule Boolean               @default(false)
+  createdBy         String
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  weeklySchedule    StaffWeeklySchedule[]
+  leave             StaffLeave[]
+  bookings          Booking[]
+
+  @@index([businessId, active])
+  @@index([businessId, nameKey])
+}
+
+model StaffWeeklySchedule {
+  id          String   @id @default(cuid())
+  staffId     String
+  staff       Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  isoWeekday  Int
+  startMinute Int
+  endMinute   Int
+  createdAt   DateTime @default(now())
+
+  @@index([staffId, isoWeekday])
+}
+
+model StaffLeave {
+  id        String   @id @default(cuid())
+  staffId   String
+  staff     Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  startsAt  DateTime
+  endsAt    DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([staffId, startsAt])
+}
+
+model Customer {
+  id             String          @id @default(cuid())
+  businessId     String
+  /// Per-business sequence, displayed as PT001 (D10 Customer.customId).
+  customerNumber Int
+  name           String
+  nameKey        String
+  /// E.164 (see lib/phone.ts).
+  phone          String?
+  phoneExt       String?
+  email          String?
+  dateOfBirth    DateTime?
+  gender         CustomerGender?
+  notes          String?
+  status         CustomerStatus  @default(ACTIVE)
+  /// `mcp:<operationId>` for MCP-created patients (D10 agentCreationKey).
+  creationKey    String?         @unique
+  createdBy      String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  bookings       Booking[]
+
+  @@unique([businessId, customerNumber])
+  @@index([businessId, nameKey])
+  @@index([businessId, phone])
+}
+
+model Booking {
+  id                 String        @id @default(cuid())
+  businessId         String
+  customerId         String
+  customer           Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  staffId            String?
+  staff              Staff?        @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  serviceId          String?
+  service            Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  startsAt           DateTime
+  endsAt             DateTime
+  status             BookingStatus @default(SCHEDULED)
+  /// Business timezone at booking time.
+  businessTimezone   String
+  reason             String?
+  cancellationReason String?
+  cancelledAt        DateTime?
+  /// Bumped whenever time, staff or re-booking changes (D10 trigger-maintained column).
+  scheduleVersion    Int           @default(0)
+  /// `mcp:<operationId>` or a REST client key; replays never double-book.
+  idempotencyKey     String?       @unique
+  createdBy          String
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([businessId, startsAt, endsAt])
+  @@index([businessId, status, startsAt])
+  @@index([customerId, startsAt])
+  @@index([staffId, startsAt])
+}
+
+/// What the business sells / books (a treatment, haircut, class, consultation, repair…).
+model Service {
+  id              String    @id @default(cuid())
+  businessId      String
+  name            String
+  nameKey         String
+  description     String?
+  durationMinutes Int       @default(30)
+  /// Price in minor units (paise/cents); null = "price on request".
+  priceAmount     Int?
+  currency        String    @default("INR")
+  active          Boolean   @default(true)
+  sortOrder       Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  bookings        Booking[]
+
+  @@unique([businessId, nameKey])
+  @@index([businessId, active, sortOrder])
+}

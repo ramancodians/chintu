@@ -1,0 +1,101 @@
+model BusinessReviewLink {
+  businessId String   @id
+  url        String
+  updatedBy  String
+  updatedAt  DateTime @updatedAt
+}
+
+model BusinessKnowledgeEntry {
+  id          String   @id @default(cuid())
+  businessId  String
+  key         String
+  kind        String
+  title       String
+  content     String
+  visibility  String
+  active      Boolean  @default(true)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([businessId, key])
+  @@index([businessId, active, visibility])
+}
+
+model BusinessKnowledgeRevision {
+  id         String   @id @default(cuid())
+  businessId String
+  entryId    String
+  version    Int
+  snapshot   Json
+  actorId    String
+  createdAt  DateTime @default(now())
+
+  @@unique([entryId, version])
+  @@index([businessId, entryId])
+}
+
+model WebsiteCallToAction {
+  businessId String   @id
+  kind       String
+  label      String
+  phone      String?
+  version    Int      @default(1)
+  updatedAt  DateTime @updatedAt
+}
+
+model WebsiteInquiry {
+  id             String   @id @default(cuid())
+  businessId     String
+  kind           String
+  name           String
+  contact        String
+  message        String
+  serviceId      String?
+  requestedDate  String?
+  source         String
+  campaign       String?
+  fingerprint    String
+  createdAt      DateTime @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([businessId, fingerprint, createdAt])
+}
+
+model GooglePresenceBinding {
+  businessId String   @id
+  account    String
+  location   String
+  version    String
+  updatedAt  DateTime @updatedAt
+}
+
+model GooglePresenceDraft {
+  id           String    @id
+  businessId   String
+  ownerId      String
+  binding      String
+  kind         String
+  payload      Json
+  status       String    @default("PENDING")
+  providerRef  String?
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime
+  completedAt  DateTime?
+
+  @@index([businessId, ownerId, expiresAt])
+}
+
+model GooglePresenceBrowserSession {
+  id          String   @id
+  businessId  String
+  ownerId     String
+  csrf        String
+  returnPath  String
+  stateHash   String?  @unique
+  verifier    String?
+  credential  String?
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}

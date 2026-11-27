@@ -1,0 +1,22 @@
+// AI engine usage log (modules/ai). One row per engine.run(), mirroring the
+// per-run accounting ai.dentnode.com books to its usage ledger.
+// userId/businessId are plain ids (no @relation) so base.prisma stays untouched.
+
+model AiRun {
+  id           String   @id @default(cuid())
+  userId       String
+  businessId   String?
+  /// Caller surface, e.g. "api", "messages", "calling".
+  channel      String
+  model        String
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  costUsd      Float?
+  /// "ok" | "error" | "step_limit"
+  status       String
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([businessId, createdAt])
+}

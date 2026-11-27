@@ -1,0 +1,46 @@
+import type { PrismaClient } from '../../generated/prisma/client';
+import { getIndustry, resolveLabels, type IndustryLabels } from '../../../shared/industries';
+
+export interface SystemPromptBusiness {
+  name: string;
+  industry?: string | null;
+  labels?: unknown;
+}
+
+/** Shown when no business is known (e.g. a user who has not finished onboarding). */
+export const GENERIC_SYSTEM_PROMPT =
+  'You are a helpful assistant for a service business. Be concise, accurate and friendly. ' +
+  'If you do not know something, say so instead of guessing.';
+
+function labelOverrides(value: unknown): Partial<IndustryLabels> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter(([, v]) => typeof v === 'string'),
+  ) as Partial<IndustryLabels>;
+}
+
+/** Default system prompt in the business's own words (industry template labels + overrides). */
+export function buildSystemPrompt(business: SystemPromptBusiness | null | undefined): string {
+  if (!business) return GENERIC_SYSTEM_PROMPT;
+  const industry = getIndustry(business.industry);
+  const labels = resolveLabels(industry.id, labelOverrides(business.labels));
+  const kind = industry.id === 'general' ? 'service business' : industry.name.toLowerCase();
+  return [
+    `You are the assistant for ${business.name}, a ${kind}.`,
+    `Help the team with ${labels.customers.toLowerCase()}, ${labels.bookings.toLowerCase()}, ` +
+      `${labels.services.toLowerCase()}, messages and payments.`,
+    `Use the business's own words: say "${labels.customer.toLowerCase()}" for a customer, ` +
+      `"${labels.staff.toLowerCase()}" for a team member and "${labels.booking.toLowerCase()}" for a booking.`,
+    'Be concise, accurate and friendly. If you do not know something, say so instead of guessing.',
+  ].join(' ');
+}
+
+/** Loads the business and builds its default prompt; falls back to the generic prompt. */
+export async function loadSystemPrompt(prisma: PrismaClient, businessId: string | null | undefined) {
+  if (!businessId) return GENERIC_SYSTEM_PROMPT;
+  const business = await prisma.business.findUnique({
+    where: { id: businessId },
+    select: { name: true, industry: true, labels: true },
+  });
+  return buildSystemPrompt(business);
+}

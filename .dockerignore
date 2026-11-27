@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+**/*.db
+**/*.db-journal
+backend/data
+backend/generated
+**/auth_info*
+**/baileys_auth*
+**/*.log
+.tmp
+coverage

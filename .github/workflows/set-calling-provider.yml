@@ -1,0 +1,60 @@
+name: Set calling provider
+
+# Switch a deployed environment between real Plivo calling and the mock, by setting CALLING_PROVIDER in
+# /srv/d10-lite/.env on the VM and recreating the app container. Only this one setting can be changed.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, production]
+        default: staging
+      provider:
+        description: Calling provider
+        type: choice
+        options: [plivo, mock]
+        default: plivo
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ${{ inputs.environment }}
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Set CALLING_PROVIDER and restart the app
+        env:
+          VM: ${{ vars.GCE_VM }}
+          APP_ENV: ${{ vars.APP_ENV }}
+          PROVIDER: ${{ inputs.provider }}
+          SSH_FLAGS: >-
+            --project ${{ vars.GCP_PROJECT }} --zone ${{ vars.GCP_ZONE }}
+            --tunnel-through-iap --quiet --strict-host-key-checking=no
+        run: |
+          case "$PROVIDER" in plivo|mock) ;; *) echo "::error::Invalid provider"; exit 1;; esac
+          gcloud compute ssh "$VM" $SSH_FLAGS --command "
+            set -euo pipefail
+            cd /srv/d10-lite
+            sudo cp .env .env.bak-\$(date +%Y%m%d%H%M%S)
+            if sudo grep -q '^CALLING_PROVIDER=' .env; then
+              sudo sed -i 's/^CALLING_PROVIDER=.*/CALLING_PROVIDER=$PROVIDER/' .env
+            else
+              echo 'CALLING_PROVIDER=$PROVIDER' | sudo tee -a .env >/dev/null
+            fi
+            sudo grep '^CALLING_PROVIDER=' .env
+            sudo APP_ENV='$APP_ENV' APP_IMAGE=\"\$(cat /srv/d10-lite/APP_IMAGE)\" docker compose --env-file .env up -d --force-recreate app
+            sleep 8
+            sudo APP_ENV='$APP_ENV' APP_IMAGE=\"\$(cat /srv/d10-lite/APP_IMAGE)\" docker compose --env-file .env exec -T app bun scripts/calling-diagnostics.ts --limit 1 | grep -E '\"provider\"|PLIVO|GEMINI'
+          "

@@ -1,0 +1,154 @@
+// Payments module: money a business records or collects from customers.
+//
+// Adapted from labdash-app prisma/schema.prisma (`model Payments`, `enum PAYMENT_TYPES`,
+// `model LabPayment`). Lite has no invoices table yet, so the payer is
+// inlined (payerName/payerPhone) and an invoice is only a free-form `reference`.
+//
+// Cross-module ids (businessId, createdByUserId) are plain String ids without @relation
+// so base.prisma needs no back-relations.
+
+/// How the money was received. Mirrors labdash PAYMENT_TYPES (minus DISCOUNT), plus ONLINE/OTHER.
+enum PaymentMode {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+  CHEQUE
+  ONLINE
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  businessId        String
+  /// Minor units (paise for INR).
+  amount            Int
+  currency          String        @default("INR")
+  mode              PaymentMode
+  status            PaymentStatus @default(PAID)
+  payerName         String
+  payerPhone        String?
+  /// Free-form: invoice number, treatment, etc. (labdash linked an invoice_id here).
+  reference         String?
+  notes             String?
+  /// Sequential per business, e.g. "PAY-12" (labdash receipt_id).
+  receiptNumber     String
+  receiptSeq        Int
+  /// "razorpay" for online links, null for manual entries.
+  provider          String?
+  /// Razorpay payment link id (plink_...).
+  providerOrderId   String?       @unique
+  /// Razorpay payment id (pay_...), set once captured.
+  providerPaymentId String?       @unique
+  paymentLinkUrl    String?
+  createdByUserId   String
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@unique([businessId, receiptNumber])
+  @@unique([businessId, receiptSeq])
+  @@index([businessId, createdAt])
+  @@index([businessId, status])
+  @@index([businessId, mode])
+  @@index([createdByUserId])
+}
+
+/// Per-business receipt sequence. Replaces labdash's `count + 1`, which repeats numbers after a delete.
+model PaymentReceiptCounter {
+  businessId String   @id
+  lastSeq    Int      @default(0)
+  updatedAt  DateTime @updatedAt
+}
+
+/// The business's own paid plan with D10 Lite (not money it collects from customers).
+///
+/// Minimal port of D10 `model PaymentSubscription` (backend/prisma/schema.prisma): only the fields the
+/// paid-term check reads (`paidFrom`/`paidThrough`, as in D10's `hasPaidTerm`) plus the Razorpay link.
+/// Lite has no plan checkout yet, so nothing writes these rows automatically; a row is the record
+/// that a business has paid for the current term.
+model BusinessPlanSubscription {
+  id                     String    @id @default(cuid())
+  businessId             String
+  /// Plan id, e.g. "lite". Free-form until a plan catalogue exists.
+  planId                 String
+  /// CREATED | ACTIVE | CANCELLED. Mirrors D10 PaymentSubscriptionStatus loosely.
+  status                 String    @default("CREATED")
+  razorpaySubscriptionId String?   @unique
+  amountMinor            Int?
+  currency               String?
+  paidFrom               DateTime?
+  paidThrough            DateTime?
+  cancelledAt            DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@index([businessId, paidThrough])
+}
+
+/// A checkout of paid features (shared/features.ts) by the business owner, paid through a Razorpay order.
+model FeatureOrder {
+  id                String    @id @default(cuid())
+  businessId        String
+  userId            String
+  /// JSON array of feature ids bought in this order.
+  features          Json
+  amountMinor       Int
+  currency          String    @default("INR")
+  /// CREATED | PAID | FAILED
+  status            String    @default("CREATED")
+  razorpayOrderId   String    @unique
+  razorpayPaymentId String?   @unique
+  paidAt            DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([businessId, createdAt])
+}
+
+/// A paid feature switched on for a business until `paidThrough`. One row per (business, feature);
+/// each paid order extends the term from max(now, paidThrough).
+model BusinessFeature {
+  id            String   @id @default(cuid())
+  businessId    String
+  featureId     String
+  paidThrough   DateTime
+  lastOrderId   String?
+  /// Set when the owner finished this feature's setup step after checkout (null = still to set up).
+  setupCompletedAt DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([businessId, featureId])
+  @@index([businessId, paidThrough])
+}
+
+/// Calling setup after checkout: business KYC for the carrier (ported from D10's calling compliance form:
+/// legal name + registration certificate + GST certificate) and the number the owner picked. Number rental
+/// happens after KYC approval (LIVE_NUMBER_PURCHASES gates real Plivo purchases).
+model CallingSetupRequest {
+  id                       String    @id @default(cuid())
+  businessId               String    @unique
+  submittedByUserId        String
+  legalBusinessName        String
+  /// CERTIFICATE_OF_INCORPORATION | UDYAM_REGISTRATION
+  registrationDocumentType String
+  /// Server paths under data/kyc/<businessId>/ (never served publicly).
+  registrationFilePath     String
+  registrationFileName     String
+  gstFilePath              String
+  gstFileName              String
+  /// E.164 number chosen from Plivo inventory, if any.
+  requestedNumber          String?
+  /// SUBMITTED | APPROVED | REJECTED
+  status                   String    @default("SUBMITTED")
+  submittedAt              DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+}

@@ -1,0 +1,137 @@
+model BusinessSpecialHours {
+  businessId String
+  localDate  String
+  windows    Json
+  notice     String?
+  updatedBy  String
+  updatedAt  DateTime @updatedAt
+
+  @@id([businessId, localDate])
+}
+
+model OwnerLocation {
+  id          String   @id @default(cuid())
+  businessId  String
+  name        String
+  timezone    String
+  address     String?
+  weeklyHours Json
+  resources   Json
+  updatedAt   DateTime @updatedAt
+
+  @@index([businessId, name])
+}
+
+model OwnerFieldJob {
+  id          String   @id @default(cuid())
+  businessId  String
+  title       String
+  customerId  String
+  bookingId   String?  @unique
+  locationId  String?
+  resourceId  String?
+  staffId     String?
+  address     String?
+  startsAt    DateTime
+  endsAt      DateTime
+  status      String   @default("ASSIGNED")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([businessId, startsAt])
+  @@index([businessId, locationId, resourceId, startsAt])
+  @@index([businessId, staffId, startsAt])
+}
+
+model OwnerOrder {
+  id          String   @id @default(cuid())
+  businessId  String
+  orderNumber String
+  source      String
+  customerId  String?
+  items       Json
+  status      String   @default("NEW")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([businessId, source, orderNumber])
+  @@index([businessId, status, createdAt])
+}
+
+model OwnerStockItem {
+  id           String   @id @default(cuid())
+  businessId   String
+  sku          String
+  name         String
+  quantity     Int
+  reorderLevel Int
+  updatedAt    DateTime @updatedAt
+
+  @@unique([businessId, sku])
+}
+
+model OwnerPurchaseOrder {
+  id         String   @id @default(cuid())
+  businessId String
+  supplier   String
+  items      Json
+  note       String?
+  createdBy  String
+  createdAt  DateTime @default(now())
+
+  @@index([businessId, createdAt])
+}
+
+model OwnerClass {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  locationId String?
+  startsAt   DateTime
+  endsAt     DateTime
+  capacity   Int
+  updatedAt  DateTime @updatedAt
+  attendees  OwnerClassAttendee[]
+
+  @@index([businessId, startsAt])
+}
+
+model OwnerClassAttendee {
+  classId    String
+  class      OwnerClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  customerId String
+  createdAt  DateTime   @default(now())
+
+  @@id([classId, customerId])
+  @@index([customerId])
+}
+
+model OwnerCustomerMembership {
+  id                String   @id @default(cuid())
+  businessId        String
+  customerId        String
+  planName          String
+  startsAt          DateTime
+  endsAt            DateTime
+  includedVisits    Int?
+  updatedAt         DateTime @updatedAt
+
+  @@unique([businessId, customerId, planName])
+  @@index([businessId, endsAt])
+}
+
+model OwnerMarketingAction {
+  id           String   @id @default(cuid())
+  businessId   String
+  channel      String
+  kind         String
+  command      Json
+  status       String
+  externalId   String?
+  evidence     Json?
+  createdBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([businessId, channel, createdAt])
+}

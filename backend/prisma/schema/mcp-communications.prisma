@@ -1,0 +1,176 @@
+// Owner-assistant communication records. Business and cross-module ids remain scoped by services.
+
+model ConversationWork {
+  conversationId    String    @id
+  businessId        String
+  status            String
+  assignedUserId    String?
+  followUpAt        DateTime?
+  basedOnMessageAt  DateTime?
+  version           Int       @default(1)
+  updatedBy         String
+  updatedAt         DateTime  @updatedAt
+
+  @@index([businessId, status, followUpAt])
+}
+
+model ReceptionRule {
+  businessId       String   @id
+  enabled          Boolean  @default(false)
+  mode             String
+  localHours       Json
+  approvedAnswers  Json
+  allowBookings    Boolean  @default(false)
+  fallback         String
+  forwardingPhone  String?
+  version          Int      @default(1)
+  updatedBy        String
+  updatedAt        DateTime @updatedAt
+}
+
+model WaitlistEntry {
+  id          String    @id @default(cuid())
+  businessId  String
+  customerId  String
+  serviceId   String?
+  bookingId   String?
+  fromLocal   String
+  toLocal     String
+  status      String    @default("WAITING")
+  notes       String?
+  version     Int       @default(1)
+  updatedBy   String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([businessId, status, fromLocal, toLocal])
+  @@index([businessId, customerId])
+}
+
+model CommunicationWorkflowRule {
+  id          String   @id @default(cuid())
+  businessId  String
+  name        String
+  trigger     String
+  status      String   @default("DRAFT")
+  settings    Json
+  version     Int      @default(1)
+  updatedBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([businessId, trigger])
+  @@index([businessId, status])
+}
+
+model CommunicationWorkflowRun {
+  id          String    @id @default(cuid())
+  businessId  String
+  ruleId      String
+  eventKey    String
+  status      String
+  detail      String?
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@unique([businessId, ruleId, eventKey])
+  @@index([businessId, createdAt])
+}
+
+model CommunicationPreference {
+  businessId    String
+  customerId    String
+  channel       String
+  purpose       String
+  optedIn       Boolean
+  destination   String?
+  source        String
+  updatedBy     String
+  updatedAt     DateTime @updatedAt
+
+  @@id([businessId, customerId, channel, purpose])
+  @@index([businessId, channel, purpose, optedIn])
+  @@index([businessId, destination, channel, purpose])
+}
+
+model BusinessReviewRequest {
+  businessId   String
+  bookingId    String
+  customerId   String
+  messageId    String?
+  operationId  String   @unique
+  status       String
+  createdAt    DateTime @default(now())
+
+  @@id([businessId, bookingId])
+  @@index([businessId, customerId, createdAt])
+}
+
+model CommunicationCampaign {
+  id                String    @id @default(cuid())
+  businessId        String
+  channel           String
+  accountId         String
+  providerPhoneId   String
+  templateId        String
+  templateName      String
+  templateLanguage  String
+  body              String
+  criteria          String
+  stage             String    @default("QUEUED")
+  createdBy         String
+  operationId       String    @unique
+  createdAt         DateTime  @default(now())
+  pausedAt          DateTime?
+  finishedAt        DateTime?
+  recipients        CommunicationCampaignRecipient[]
+
+  @@index([businessId, createdAt])
+  @@index([stage, createdAt])
+}
+
+model CommunicationCampaignRecipient {
+  id                 String    @id @default(cuid())
+  businessId         String
+  campaignId         String
+  campaign           CommunicationCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customerId         String
+  destination        String
+  status             String    @default("PENDING")
+  providerMessageId  String?   @unique
+  messageId          String?   @unique
+  detail             String?
+  createdAt          DateTime  @default(now())
+  startedAt          DateTime?
+  finishedAt         DateTime?
+
+  @@unique([campaignId, destination])
+  @@index([businessId, campaignId, status])
+  @@index([status, startedAt])
+  @@index([businessId, destination, createdAt])
+}
+
+model CommunicationDelivery {
+  id                  String    @id @default(cuid())
+  businessId          String
+  conversationId      String
+  messageId           String    @unique
+  operationId         String    @unique
+  subjectUserId       String
+  grantId             String
+  clientId            String
+  requiredScopes      Json
+  destination         String
+  route               String
+  bodyHash            String
+  context             Json
+  status              String    @default("QUEUED")
+  providerMessageId   String?   @unique
+  detail              String?
+  createdAt           DateTime  @default(now())
+  startedAt           DateTime?
+  finishedAt          DateTime?
+
+  @@index([status, createdAt])
+  @@index([businessId, destination, bodyHash, status, createdAt])
+}

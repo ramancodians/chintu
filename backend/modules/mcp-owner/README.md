@@ -1,0 +1,21 @@
+# Owner toolkit
+
+The toolkit mounts through the existing D10 Lite registry, so the authenticated browser session and remote `/mcp` see the same tools for the same permissions. Start with `get_owner_briefing` and `list_follow_up_queue`. Use `prepare_*`, review the returned preview, and commit with `commit_operation`. Use `get_operation` to recover an approval receipt and the relevant status tool to track delivery.
+
+## Workflows
+
+- **Inquiry to booking.** Read the source conversation or website inquiry, prepare a lead, then find and book an available time. A website booking request enters the follow-up queue. It becomes a booking only through the normal calendar tools.
+- **Deposit.** Prepare a payment link through the existing payments module. Use `prepare_payment_linkage` to associate the exact payment record with the booking or lead. `get_payment_status` and `get_customer_activity` use those confirmed links. Payments, collections and invoice balances reflect D10 Lite records.
+- **Temporary hours.** The date-specific windows affect both slot discovery and the transaction check when booking. A published site displays upcoming exceptions for 30 days. The preview lists affected bookings for individual rescheduling. Existing dispatch assignments are handled through their own queue.
+- **Dispatch and classes.** A location can have separate dispatch resources and classes. Staff shifts, leave and buffers constrain dispatch assignments. An active job linked to a booking must be completed or cancelled before moving or closing the booking. The customer booking calendar uses business-wide capacity.
+- **Orders, stock and memberships.** Save order status and stock counts from the owner or an existing point of sale. Purchase orders are saved locally. Customer membership tools track terms and allowances, while the class tools track seats and enrollments. Automatic stock reconciliation, recurring charges and visit redemption require integrations.
+
+## Channels and integration boundaries
+
+- **WhatsApp.** Supported matched destinations use an approved queued send and a later `get_message_delivery` receipt. The distinct campaign worker requires Meta setup, approved templates and recipient opt-in. WhatsApp Status prepares content for the owner to publish in WhatsApp. [Communications module](../mcp-communications/README.md)
+- **Google Business Profile.** Owner-signed-in browser actions access managed listing data and submit approved edits. The public Places audit works separately. [Presence module](../mcp-presence/README.md), [Google API policies](https://developers.google.com/my-business/content/policies)
+- **Calling.** The optional Calling Service read bridge provides verified inbound history and permitted existing summaries. Live outbound dialing and AI answering still require a provider runtime. Reception rules can be saved as drafts. [Calling read bridge](../mcp-call-bridge/README.md)
+- **Sales and accounting.** Invoices, quotes, receipts and CSV exports use recorded business transactions. Accounting sync, sending an invoice or quote, and issuing a provider refund require additional integrations. [Sales module](../mcp-sales/README.md)
+- **Facebook and Meta Ads.** The marketing worker is disabled unless `D10_LITE_MARKETING_WORKER=true`. Configure `D10_LITE_MARKETING_GRAPH_VERSION` and the server-only `D10_LITE_MARKETING_CONNECTIONS` JSON array with one entry per business. Each entry contains `businessId`, optional `page` (`id`, `name`, `token`), and optional `ads` (`id`, `name`, `token`, `currency`, `maxDailyBudgetMinor`). Approved actions are queued. The worker verifies the current owner and grant, the exact destination and the previous budget before submitting. Check `get_marketing_channel_summary` for outcomes. Resolve an uncertain result in Meta before preparing a duplicate. [Facebook Page publishing](https://developers.facebook.com/docs/graph-api/reference/page/feed/), [Meta campaign budget API](https://developers.facebook.com/docs/graph-api/reference/adcampaigngroup/)
+
+The migration files add toolkit tables to Lite’s SQLite schema. The checked-in smoke tests use disposable datasets and never send real messages, publish content or modify a provider account.

@@ -1,0 +1,59 @@
+// Business profiler module (modules/business-profiler): a public-data profile of one Google place,
+// gathered from Google Places (New), the business's own website and directory/social listings, merged
+// with per-field provenance. One row per Google place id. businessId / requestedByUserId are plain ids
+// (no @relation) so base.prisma stays untouched.
+
+model BusinessProfile {
+  id                String    @id @default(cuid())
+  /// Google Places (New) place id. Required input; a profile is never built from a free-text name.
+  placeId           String    @unique
+  /// Business.id when the profile belongs to (or was requested for) a d10-lite business.
+  businessId        String?
+  requestedByUserId String?
+  /// PENDING | RUNNING | DONE | FAILED
+  status            String    @default("PENDING")
+  error             String?
+  name              String?
+  /// Industry template id from shared/industries.ts.
+  industry          String?
+  /// Google primary type display name, e.g. "Dental Clinic".
+  category          String?
+  description       String?
+  /// { formatted, line1, locality, city, state, postalCode, country, countryCode }
+  address           Json?
+  lat               Float?
+  lng               Float?
+  phones            Json      @default("[]")
+  emails            Json      @default("[]")
+  website           String?
+  /// { facebook?: url, instagram?: url, linkedin?: url, ... }
+  socials           Json?
+  /// { weekdayText: string[], periods: [] } from Places regularOpeningHours
+  hours             Json?
+  /// [{ name, sourceUrl }]
+  services          Json      @default("[]")
+  /// [{ name, role, sourceUrl }]
+  people            Json      @default("[]")
+  rating            Float?
+  reviewCount       Int?
+  establishedYear   Int?
+  businessStatus    String?
+  googleMapsUrl     String?
+  /// [{ source, url, foundVia, fetched }]
+  listings          Json      @default("[]")
+  /// [{ name, widthPx, heightPx, attribution }] Places photo resource names
+  photos            Json      @default("[]")
+  /// [{ url, kind, fetchedAt, ok, note? }] every URL consulted
+  sources           Json      @default("[]")
+  /// { <field>: { sourceUrl, confidence: high|medium|low } }
+  fieldSources      Json?
+  /// { llm: { used, model?, note? }, webSearch: { available, note? } }
+  meta              Json?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([businessId])
+  @@index([status])
+}

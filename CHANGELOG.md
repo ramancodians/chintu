@@ -1,0 +1,80 @@
+# Changelog
+
+## 2026-11-21
+
+- **AI credit accounting (shadow mode).** New `modules/ai-credits`: per-business credit account, job, movement and
+  supplier-cost ledger (migration `20261121120000_ai_credits`, applied by `prisma migrate deploy` on boot). Assistant,
+  image maker, audio maker and business-linked profile builds record usage; `D10_LITE_AI_CREDIT_MODE=shadow` (default)
+  deducts nothing. REST `GET /api/ai-credits/{balance,activity,estimate,receipts/:jobId}` + MCP tools
+  (`get_ai_credit_balance`, `list_ai_credit_activity`, `estimate_ai_credit_job`, `get_ai_credit_receipt`,
+  `get_my_ai_credit_receipt`). Operator script `backend/scripts/ai-credits.ts`. Docs: `backend/modules/ai-credits/README.md`,
+  `docs/plans/2026-11-21-ai-credit-accounting.md`.
+- **Calling setup: D10 company numbers.** D10-operated workspaces (`D10_LITE_PLIVO_COMPANY_BUSINESS_IDS`) pick and rent
+  a number under GravaTech's Plivo compliance application; independent businesses keep the KYC request flow. Live
+  rentals stay off until `D10_LITE_LIVE_NUMBER_PURCHASES=true` and the compliance id + `PLIVO_APP_ID` are set;
+  releases stay disabled (`LIVE_NUMBER_RELEASES=false`). IVR answer only matches active numbers.
+
+- **Fix: Razorpay netbanking / 3-D Secure popups failed in production.** Helmet's COOP `same-origin` cut the popup's
+  `window.opener`; now `same-origin-allow-popups`.
+
+- **Fix: Razorpay OTP went to the business's public phone.** Feature checkout no longer prefills `contact` with
+  `Business.phone` (the Google listing number, not the payer); Razorpay sent its login OTP there. Email only.
+
+- **Fix: Razorpay checkout blocked in production.** The CSP (`backend/config/security-headers.ts`) now allows
+  `checkout.razorpay.com` (script, frame), `api.razorpay.com` (frame, connect) and `lumberjack.razorpay.com`
+  (connect), as in D10. Local dev has no CSP, so the local end-to-end test did not catch it. Docs:
+  `docs/PAID_FEATURES.md`.
+
+- **Feature setup after checkout (onboarding step 4).** After payment the owner sets up each paid feature one by one
+  (`?step=4&feature=`), replacing the phone-number step: Calling = carrier KYC (legal name, Udyam or incorporation
+  certificate, GST certificate; stored privately in `backend/data/kyc/`) + pick a number from Plivo inventory (saved
+  as a request; nothing is rented while `LIVE_NUMBER_PURCHASES` is off); WhatsApp = WhatsApp Web QR or Meta signup;
+  Website = address + publish; Google Business = owner console sign-in; Social Content = brand kit; Accountant = GSTIN
+  or "not GST registered". "Finish later" leaves a feature pending; the dashboard shows "Finish setting up …".
+- `BusinessFeature.setupCompletedAt`, new `CallingSetupRequest` (migration `feature_setup`); `GET /api/billing/setup`,
+  `POST /api/billing/setup/:feature/complete` (server checks the feature is really connected), `GET/POST
+  /api/calls/setup` (multipart, owner only). New dependency: multer.
+
+- **Feature checkout (onboarding step 3).** "Choose your features" replaces the website step: Calling ₹699, WhatsApp
+  ₹599, Website ₹299, Instagram ₹599 (coming soon, not buyable), Google Business Listing ₹299, Social Content ₹299,
+  Accountant ₹199, each per 30 days. Catalogue + tool mapping in `shared/features.ts`. "Create business & pay" creates
+  the business, opens Razorpay Checkout (orders API) and activates on the verified callback (signature + payment
+  fetched server-side) or the `payment.captured` / `order.paid` webhook; both paths are idempotent. "Continue free"
+  skips payment. New tables `FeatureOrder`, `BusinessFeature` (migration `20261120200731_feature_checkout`).
+- `/api/billing`: `GET /features`, `POST /checkout`, `POST /checkout/verify` (owner only for checkout).
+- **MCP restrictions.** Tools of an unpaid feature are hidden from remote MCP and WebMCP; a direct WebMCP call returns
+  `FEATURE_REQUIRED` with price and `manage_url`. `get_connection_context` returns `features.enabled/locked`. Free core:
+  business, bookings, customers, staff, members, knowledge, assistant.
+- Website publishes when the Website feature is paid (onboarding no longer publishes for free; REST publish returns 402
+  without it). Phone-number purchase needs the Calling feature (or a legacy paid plan row).
+
+- The live deployment is now officially **staging** at `https://34-47-254-169.sslip.io` (VM `d10-lite-vm`, static IP
+  `d10-lite-ip`, both labelled `env=staging,app=d10-lite`). `d10.live` is not used by d10-lite.
+- Domain-agnostic: removed the hardcoded `d10.live` default. The site apex comes from `APP_DOMAIN` → `SITE_HOST` →
+  `APP_URL` host (→ `lvh.me` in dev); the frontend falls back to its own host. A production domain is an env change.
+- `APP_ENV` (development | staging | production), reported by `/api/health`; a quiet "Staging"/"Dev" badge shows in
+  the app and landing headers on non-production deployments.
+- Caddy on-demand TLS now asks `GET /api/internal/tls-ask?domain=`, which approves only the main host and published
+  business sites (was `/api/health`, which approved any name). Caddy returns 404 for `/api/internal/*` publicly.
+- Deploy workflow uses GitHub Environments: `staging` (push to main, environment-scoped variables) and `production`
+  (manual `workflow_dispatch` only, not wired to a VM or domain yet). The health check also asserts `APP_ENV`.
+- Deploy recreates the Caddy container when `deploy/Caddyfile` changes (the single-file bind mount kept serving the
+  old file after `install` replaced it).
+
+- Deploys now run through GitHub Actions (`.github/workflows/deploy.yml`): checks, Docker image in Artifact
+  Registry, IAP SSH to the VM, `docker compose up -d` pinned to the image digest, health check. Auth is Workload
+  Identity Federation (no key files). Removed `scripts/deploy-vm.sh`. Runbook: `docs/runbooks/deploy.md`.
+
+## 2026-11-20
+
+- Deploy: single GCE VM (project d10-live-514321, asia-south1-a) running Docker Compose — the app container
+  (Bun, `prisma migrate deploy` on start, Express serves the built frontend + `/api` + `/mcp` on port 3000) behind
+  Caddy with automatic HTTPS on `<ip>.sslip.io` (and on-demand certs for `<slug>.<host>` business sites).
+  Added `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `deploy/Caddyfile`.
+  All state (SQLite, call audio, images, knowledge base) lives on `/srv/d10-lite/data` on the VM.
+- AI: the engine runs Gemini on Vertex AI when `VERTEX_PROJECT` is set (ADC via the VM's attached service account,
+  no key files); `GEMINI_API_KEY` remains the fallback and is still used by TTS and image-maker.
+- Production hardening: `trust proxy` = 1 behind Caddy; `index.html` is served no-cache (only hashed assets are
+  immutable); CSP allows Google Maps JS / Places for onboarding search.
+- Commits the in-progress modules (mcp-sales, mcp-communications, mcp-presence, mcp-owner, mcp-call-bridge, WhatsApp
+  Meta + Web, audio-maker, image-maker, business-profiler, knowledge-base, phone numbers).
