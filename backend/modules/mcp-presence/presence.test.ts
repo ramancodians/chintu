@@ -1,6 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test';
-import { Database } from 'bun:sqlite';
-import { readFileSync } from 'node:fs';
+import { postgresTestDatabase } from '../../test/postgres';
 import type { McpToolContext } from '../mcp/contracts';
 import { googleLocalPost, googlePatch, googlePerformanceQuery } from './google-client';
 import { escapeHtml } from './google-page';
@@ -9,39 +8,53 @@ import { googleOpeningHours, officialReviewLink } from './local';
 import { presenceMcp } from './index';
 
 describe('approved business knowledge and public presence', () => {
-  test('the presence migration supports inquiry isolation and unique approved revision numbers', () => {
-    const db = new Database(':memory:');
+  test('the presence migration supports inquiry isolation and unique approved revision numbers', async () => {
+    const { prisma, close } = await postgresTestDatabase();
     try {
-      const migration = new URL(
-        '../../prisma/migrations/20261120190200_mcp_presence/migration.sql',
-        import.meta.url,
-      );
-      db.exec(readFileSync(migration, 'utf8'));
-      const inquiry = db.prepare(
-        'INSERT INTO WebsiteInquiry (id, businessId, kind, name, contact, message, source, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      );
-      inquiry.run('a', 'owner-a', 'INQUIRY', 'First', 'first@example.com', 'Hi', 'website', 'fingerprint-a');
-      inquiry.run(
-        'b',
-        'owner-b',
-        'BOOKING_REQUEST',
-        'Second',
-        'second@example.com',
-        'Hello',
-        'website',
-        'fingerprint-b',
-      );
-      const visible = db.prepare('SELECT id FROM WebsiteInquiry WHERE businessId = ?').all('owner-a');
+      await prisma.websiteInquiry.createMany({
+        data: [
+          {
+            id: 'a',
+            businessId: 'owner-a',
+            kind: 'INQUIRY',
+            name: 'First',
+            contact: 'first@example.com',
+            message: 'Hi',
+            source: 'website',
+            fingerprint: 'fingerprint-a',
+          },
+          {
+            id: 'b',
+            businessId: 'owner-b',
+            kind: 'BOOKING_REQUEST',
+            name: 'Second',
+            contact: 'second@example.com',
+            message: 'Hello',
+            source: 'website',
+            fingerprint: 'fingerprint-b',
+          },
+        ],
+      });
+      const visible = await prisma.websiteInquiry.findMany({
+        where: { businessId: 'owner-a' },
+        select: { id: true },
+      });
       expect(visible).toEqual([{ id: 'a' }]);
-      const revision = db.prepare(
-        'INSERT INTO BusinessKnowledgeRevision (id, businessId, entryId, version, snapshot, actorId) VALUES (?, ?, ?, ?, ?, ?)',
-      );
-      revision.run('first', 'owner-a', 'entry-a', 1, JSON.stringify({ content: 'owner-approved' }), 'user-a');
-      expect(() => revision.run('collision', 'owner-a', 'entry-a', 1, '{}', 'user-a')).toThrow(
-        'UNIQUE constraint failed',
-      );
+      const revision = {
+        businessId: 'owner-a',
+        entryId: 'entry-a',
+        version: 1,
+        snapshot: { content: 'owner-approved' },
+        actorId: 'user-a',
+      };
+      await prisma.businessKnowledgeRevision.create({ data: { ...revision, id: 'first' } });
+      expect(
+        await prisma.businessKnowledgeRevision
+          .create({ data: { ...revision, id: 'collision' } })
+          .catch((error: unknown) => error),
+      ).toMatchObject({ code: 'P2002' });
     } finally {
-      db.close();
+      await close();
     }
   });
 

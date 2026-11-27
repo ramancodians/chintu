@@ -1,107 +1,50 @@
-# Deploy
+# Chintu VPS deployment
 
-> The GitHub repository is now `ramancodians/chintu`. Before the next deploy, update the GCP Workload Identity
-> Federation repository restriction and service-account binding shown below. The existing resource names
-> and VM paths are still in use.
+Chintu targets the shared DentNode VPS at `82.112.238.26` with `chintu.co` and `*.chintu.co` behind Cloudflare. The migrated GitHub Environment is `staging`. Keep `APP_ENV=staging` for the existing dataset. The app runs as a singleton and listens on the shared `dentnode-edge` Docker network. Its PostgreSQL service has a dedicated private Docker network with no published port.
 
-## Environments
+## Release
 
-| Environment  | URL                              | VM / IP                                     | Deploys on                 |
-| ------------ | -------------------------------- | ------------------------------------------- | -------------------------- |
-| `staging`    | `https://34-47-254-169.sslip.io` | `d10-lite-vm` / `d10-lite-ip` 34.47.254.169 | every push to `main`       |
-| `production` | _not set yet_                    | _not set yet_                               | manual _Run workflow_ only |
+A successful `CI` push to `main` is required. The deployment workflow checks out that exact commit, publishes `ghcr.io/ramancodians/chintu@sha256:<digest>`, and calls the service-scoped VPS SSH dispatcher with the digest. For the first release, run the workflow with the successful commit SHA and `publish_only=true` to obtain the image digest before database import. After cutover, set the repository variable `CHINTU_VPS_DEPLOY_ENABLED=true` to deploy subsequent successful main pushes automatically.
 
-**Staging** is the only live deployment: one GCE VM `d10-lite-vm` (e2-small, `asia-south1-a`, project
-`d10-live-514321`) on the reserved static IP `d10-lite-ip` (34.47.254.169). Both carry labels
-`env=staging,app=d10-lite`. The sslip.io host is derived from the IP, so keeping `d10-lite-ip` reserved is what
-reserves the hostname; never release it. Caddy terminates HTTPS (Let's Encrypt) and proxies to the app container on
-port 3000. Business sites get on-demand certificates at `<slug>.34-47-254-169.sslip.io`. The app shows a small
-"Staging" badge (`APP_ENV=staging`). `d10.live` belongs to D10 and is not used by Chintu.
+Set `VPS_HOST`, `VPS_PORT`, `VPS_DEPLOY_USER` (`dentnode-chintu-deploy`), `VPS_KNOWN_HOSTS`, `VPS_SSH_PRIVATE_KEY`, and the existing browser Maps key `VITE_GOOGLE_MAPS_API_KEY` in the `staging` environment. The deployer obtains a short-lived GHCR credential from Actions and transmits it on SSH standard input to the existing dispatcher. The server uses separate root-only runtime files for application credentials.
 
-No host is hardcoded. Everything public derives from the VM env: `APP_URL` (CORS origin, CSP, sign-in return URLs,
-MCP issuer via `D10_MCP_BASE_URL` → `APP_URL`), `APP_DOMAIN` → `SITE_HOST` → `APP_URL` host (business-site apex),
-`SITE_HOST` (Caddy), `GOOGLE_SIGN_IN_REDIRECT_URI`, `WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI`. The build gets
-`VITE_APP_DOMAIN` from the environment's `SITE_HOST` variable.
+## Server setup
 
-## How code reaches the VM
+1. Install `deploy/vps/compose.yaml`, `deploy/vps/deploy.sh`, and `deploy/vps/init-db.sh` in `/opt/dentnode/apps/chintu.co`. Keep the scripts root-owned with mode `0755` and the Compose file root-owned. Create root-owned `state/` and `env/` directories at mode `0700`, and persistent `postgres/data/` and `data/` directories. Give the Compose containers access to their respective persistent directories.
+2. Configure root-only `env/release.env`, `env/postgres.env`, `env/migration.env`, and `env/runtime.env` at mode `0600`. Use a verified digest for `docker.io/library/postgres:17-bookworm`. Create independent random passwords for the PostgreSQL admin, migrator, and runtime identities. Set the migrator connection string in `migration.env` and the runtime connection string in `runtime.env`. Use `db:5432/chintu` for both, with URL-encoded credentials and `?schema=public`. PostgreSQL initialization applies these passwords only to an empty data directory.
+3. Preserve existing JWT and WhatsApp encryption secrets when transferring runtime settings directly between authenticated hosts. Replace the SQLite `DATABASE_URL` with the restricted PostgreSQL URL. Configure the `chintu.co` Google OAuth callback, embedded signup redirect, and provider webhooks at their providers. Compose sets `APP_URL`, `APP_DOMAIN`, `SITE_HOST`, and `D10_MCP_BASE_URL` from `SITE_HOST`. The old GCP app's Vertex ADC uses a VM identity. Remove `VERTEX_PROJECT` from the VPS runtime file to use the existing `GEMINI_API_KEY` unless a dedicated VPS Vertex credential has been provisioned.
+4. Review and add `chintu.co` to the deployed shared SSH dispatcher allowlist and `/usr/local/sbin/dentnode-deploy`. Route it to `/opt/dentnode/apps/chintu.co/deploy.sh` and accept only `^ghcr\.io/ramancodians/chintu@sha256:[0-9a-f]{64}$` image references. Create `dentnode-chintu-deploy` with the exact service-scoped dispatcher sudo rule and the included SSH Match settings. Validate effective `sshd` configuration and keep the operator SSH session open while loading it.
+5. Install the Caddy snippet as `/opt/dentnode/platform/caddy/sites/04-chintu.co.caddy`. Place a Cloudflare Origin CA certificate covering both `chintu.co` and `*.chintu.co` in the shared Caddy sites mount as `chintu.co-origin.crt` and its root-only private key as `chintu.co-origin.key`. Validate the complete shared Caddy configuration before reload. Confirm the app, AI, D10, and Calling Service ingress continues passing health checks. The Chintu snippet uses a fixed certificate so the shared D10 on-demand TLS guard stays in place.
+6. Once the `chintu.co` zone is active in Cloudflare, use proxied A records for `@` and `*` pointing to `82.112.238.26` with Full (strict) origin TLS. Verify the edge certificate covers the apex and wildcard. Preserve existing domain records during the nameserver change. [Cloudflare DNS](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/) · [Origin CA certificates](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/)
 
-Every push to `main` runs `.github/workflows/deploy.yml` against the **`staging`** GitHub Environment; a manual
-_Run workflow_ can pick `staging` or `production`. The job first fails fast if any environment variable is missing
-or `APP_ENV` does not match the target, then:
+## Data cutover
 
-1. checkout → `bun install --frozen-lockfile` → `prisma generate` → typecheck → lint → build;
-2. `docker build` and push to `asia-south1-docker.pkg.dev/d10-live-514321/d10-lite/app:<sha>`;
-3. `gcloud compute ssh --tunnel-through-iap` into the VM, copy `docker-compose.yml` + `deploy/Caddyfile` to
-   `/srv/d10-lite`, then `docker compose up -d` with `APP_IMAGE` pinned to the pushed **digest**;
-4. the container runs `prisma migrate deploy` on start, then `bun index.ts`;
-5. the job fails unless `https://<SITE_HOST>/api/health` returns 200 with `"env":"<APP_ENV>"`.
+Source inventory was verified on November 27, 2026. GCE `d10-lite-vm` in project `d10-live-514321`, zone `asia-south1-a`, serves `https://34-47-254-169.sslip.io` from `/srv/d10-lite`. It had 4 users, 2 businesses, and approximately 12 MB of persistent data, including encrypted WhatsApp sessions and keys, MCP grants, calls, payments, sites, and AI credit records. Expect counts to change until the pause. The legacy URL contains its GCP IP and cannot become the new hostname through DNS.
 
-One deploy at a time per environment (`concurrency: deploy-<env>`). The deployed digest is recorded in `/srv/d10-lite/APP_IMAGE`.
+1. Publish the tested image. Pull its digest on the VPS. From the root-owned service directory, set `APP_IMAGE` to that digest and use `docker compose --env-file env/release.env up -d db` to bootstrap PostgreSQL. Wait for database health. Run `docker compose --env-file env/release.env run --rm --no-deps migrate` with the candidate image to create the schema. Confirm applied history includes `20261127223000_postgresql_baseline`.
+2. Rehearse with a consistent SQLite snapshot and the Chintu import procedure against a disposable empty target. Check all copied table counts and representative links, exact money amounts, timestamps, and encrypted state. Record fit and elapsed time. Keep the stage candidate isolated from live workers, provider webhooks, and WhatsApp sessions.
+3. During the agreed pause, stop only the source app container so its jobs and SQLite writers quiesce. Take a final consistent SQLite backup, verify `PRAGMA integrity_check`, and transfer it and the persistent file tree directly over authenticated SSH. Exclude live database/WAL files when copying the persistent application directory to the VPS. The SQLite backup is an import and rollback artifact. Import once into an empty PostgreSQL target. Compare final source and destination counts and verify migration history, media and knowledge artifacts, and roles.
+4. Deploy the candidate digest and verify public `/api/health`, `/api/health/ready`, OAuth, the Android App Links document if enabled, MCP discovery and reconnect, existing published tenant sites and their `/s/<slug>` fallback, and the configured provider callback endpoints. Treat WhatsApp, payment, and calling credentials as live while testing. Existing MCP clients may need to reconnect because the OAuth origin changed.
+5. Keep the GCP VM, reserved IP, credentials, and final SQLite snapshot available for rollback. The old GCP hostname needs an explicit redirect or compatibility plan for its users and providers. Do not resume source workers while the new app is active.
 
-## Auth (no key files anywhere)
+With the candidate image in `APP_IMAGE` and the final snapshot in a root-only directory, import it from
+the VPS application root:
 
-- GitHub → GCP via Workload Identity Federation: pool `github`, OIDC provider `d10-lite`, condition
-  `assertion.repository=='ramancodians/d10-lite' && assertion.ref=='refs/heads/main'`, impersonating
-  `d10-lite-deployer` (binding on `attribute.repository/ramancodians/d10-lite`). GitHub Environments change the OIDC
-  `sub` to `repo:…:environment:<env>` but not `repository`/`ref`, so no WIF change was needed.
-- `d10-lite-deployer`: `artifactregistry.writer` on the `d10-lite` repo, `iap.tunnelResourceAccessor` (project),
-  `compute.osAdminLogin` on the VM only, custom role `d10LiteSshLookup` (compute.instances.get +
-  compute.projects.get, which `gcloud compute ssh` needs), `iam.serviceAccountUser` on `d10-lite-vm` only.
-- `d10-lite-vm` (the VM's attached SA): `aiplatform.user` (Vertex Gemini via ADC) and `artifactregistry.reader` on
-  the repo. The VM uses OS Login.
-- Firewall (tag `d10-lite-web`): 80/443 public; 22 only from IAP `35.235.240.0/20` (a priority-950 deny overrides
-  the project's default public SSH rule for this VM only).
+```bash
+docker compose --env-file env/release.env run --rm --no-deps \
+  -v /absolute/path/to/final-snapshot.db:/migration/source.db:ro \
+  --entrypoint bun migrate scripts/import-sqlite.ts /migration/source.db
+```
 
-## Config
+The importer checks the baseline, destination emptiness, source integrity and table counts, then
+commits the copy as one transaction. Save the count report with the cutover record.
 
-- Environment-scoped variables (Settings → Environments → `staging` / `production`): `GCP_PROJECT`, `GCP_REGION`,
-  `GCP_ZONE`, `GCE_VM`, `GCP_WIF_PROVIDER`, `GCP_DEPLOYER_SA`, `SITE_HOST`, `APP_ENV`. Repo secret:
-  `VITE_GOOGLE_MAPS_API_KEY` (build-time only; an environment secret of the same name overrides it).
-- `APP_ENV` is passed to `docker compose` by the workflow and is also set in the VM `.env` (manual restarts).
-- Runtime secrets live only in `/srv/d10-lite/.env` on the VM (root, chmod 600), never in GitHub. Edit it over
-  `gcloud compute ssh d10-lite-vm --zone asia-south1-a --project d10-live-514321 --tunnel-through-iap`, then
-  `cd /srv/d10-lite && sudo APP_IMAGE=$(cat APP_IMAGE) docker compose --env-file .env up -d` (or re-run the workflow).
-- State: `/srv/d10-lite/data` → `/app/backend/data` (SQLite `d10-lite.db`, `call-audio/`, `images/`, `knowledge/`;
-  WhatsApp Web credentials are encrypted inside SQLite). Caddy certificates in `/srv/d10-lite/caddy`. All on the
-  20 GB persistent boot disk.
+## Operating the VPS service
 
-## One-time VM bootstrap (done 2026-11-21)
+`deploy.sh status` reports image references and container readiness. `deploy.sh rollback` starts the previously healthy app image on the current PostgreSQL database after schema compatibility is confirmed. For a cutover rollback, capture destination writes before switching back to the GCP source. Quiesce the destination workers before restarting the source to prevent duplicate messages, calls, and payment operations. Keep separate backups of PostgreSQL and the app's persistent file tree.
 
-Docker via get.docker.com (startup script), 2 GB swap, `/srv/d10-lite/{data,caddy}`, `/srv/d10-lite/.env`,
-`gcloud auth configure-docker asia-south1-docker.pkg.dev` as root.
+The previous calling Actions workflows used GCP IAP and the old VM's Docker stack. Their capabilities now run over operator SSH on the VPS. The GitHub deployment key can deploy and check status:
 
-## Rollback
-
-Re-run the workflow on an older commit, or on the VM:
-`sudo APP_IMAGE=<older digest> docker compose --env-file .env up -d`. Migrations are forward-only, so check schema
-compatibility first.
-
-## Promote to a production domain later
-
-`production` exists as a GitHub Environment (deployments limited to `main`, `APP_ENV=production`) but has no VM or
-host. A manual run against it fails at "Check environment configuration" until this is done:
-
-1. **VM + IP.** Create (or choose) a VM and reserve a static IP in the target project; label both
-   `env=production,app=d10-lite`. Same bootstrap as staging (Docker, `/srv/d10-lite/{data,caddy}`, root-owned
-   `/srv/d10-lite/.env` chmod 600, firewall tag `d10-lite-web`, IAP-only SSH).
-2. **DNS.** `A <domain> → <ip>` and `A *.<domain> → <ip>` (the wildcard serves business sites). If behind Cloudflare,
-   keep the records DNS-only so Caddy can complete ACME challenges.
-3. **VM env** (`/srv/d10-lite/.env`): `APP_ENV=production`, `APP_URL=https://<domain>`, `APP_DOMAIN=<domain>`,
-   `SITE_HOST=<domain>`, `D10_MCP_BASE_URL=https://<domain>`,
-   `GOOGLE_SIGN_IN_REDIRECT_URI=https://<domain>/api/auth/google/callback`,
-   `WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI=https://<domain>/api/messages/whatsapp/meta/callback`, plus production
-   secrets (do not reuse staging data).
-4. **GitHub `production` environment variables:** `GCP_PROJECT`, `GCP_REGION`, `GCP_ZONE`, `GCE_VM`,
-   `GCP_WIF_PROVIDER`, `GCP_DEPLOYER_SA`, `SITE_HOST=<domain>` (`APP_ENV=production` is already set). Consider
-   required reviewers on the environment.
-5. **WIF.** Prefer a separate deployer SA scoped to the production VM. Bind it to environment-scoped subjects, e.g.
-   `principal://iam.googleapis.com/projects/<n>/locations/global/workloadIdentityPools/github/subject/repo:ramancodians/d10-lite:environment:production`,
-   and keep the provider condition restricted to `ramancodians/chintu`.
-6. **OAuth.** Add `https://<domain>/api/auth/google/callback` (and the JS origin `https://<domain>`) to the Google
-   OAuth client by hand.
-7. **Webhooks.** Meta WhatsApp webhook `https://<domain>/api/messages/whatsapp/webhook` + Embedded Signup redirect;
-   Plivo answer/hangup URLs `https://<domain>/api/calls/webhooks/...`; Razorpay webhook
-   `https://<domain>/api/payments/webhooks/razorpay`.
-8. **Caddy.** Nothing to edit: `deploy/Caddyfile` serves `{$SITE_HOST}` and `*.{$SITE_HOST}` from the VM env.
-9. Run the workflow with `environment: production` and confirm `https://<domain>/api/health` returns
-   `"env":"production"` (no badge).
+- Inspect the active provider with `docker exec chintu-app bun scripts/calling-diagnostics.ts --limit 5`. Handle output as account data.
+- To assign an already rented number, run `docker exec chintu-app bun scripts/assign-number.ts <account-email> <number> --days 30 --dry-run`, verify the proposed change, and repeat without the dry-run flag when approved.
+- To switch calling providers, edit `CALLING_PROVIDER` in root-only `env/runtime.env`. Redeploy the current digest through the root controller and verify provider readiness.

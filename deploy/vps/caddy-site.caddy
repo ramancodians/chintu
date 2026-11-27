@@ -1,0 +1,9 @@
+chintu.co, *.chintu.co {
+	tls /etc/caddy/sites/chintu.co-origin.crt /etc/caddy/sites/chintu.co-origin.key
+	encode zstd gzip
+	@www host www.chintu.co
+	redir @www https://chintu.co{uri} permanent
+	@internal path /api/internal /api/internal/*
+	respond @internal 404
+	reverse_proxy chintu-app:3000
+}

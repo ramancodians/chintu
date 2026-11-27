@@ -42,8 +42,7 @@ export async function getCustomer(db: BusinessDb, businessId: string, customerId
 }
 
 /**
- * Search by name, email, phone digits or customer number (C012 / 12). SQLite LIKE is case-insensitive
- * for ASCII, matching D10's `mode: 'insensitive'`.
+ * Search by name, email, phone digits or customer number (C012 / 12). Name and email are case-insensitive.
  */
 export async function searchCustomers(
   db: BusinessDb,
@@ -53,7 +52,10 @@ export async function searchCustomers(
   const query = options.query?.trim();
   const or: Prisma.CustomerWhereInput[] = [];
   if (query) {
-    or.push({ name: { contains: query } }, { email: { contains: query } });
+    or.push(
+      { name: { contains: query, mode: 'insensitive' } },
+      { email: { contains: query, mode: 'insensitive' } },
+    );
     const digits = query.replace(/\D/g, '');
     if (digits.length >= 3 && /^[\d\s+\-().]+$/.test(query)) {
       or.push({ phone: { contains: digits } });

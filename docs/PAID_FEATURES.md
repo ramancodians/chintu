@@ -111,7 +111,7 @@ Not tested: Google Business setup (no `GOOGLE_BUSINESS_*` locally), completing W
 
 ## Open items
 
-1. **Razorpay webhook** — add `payment.captured` and `order.paid` to the webhook at `https://34-47-254-169.sslip.io/api/payments/webhooks/razorpay`. Until then features activate only through the browser verify call.
+1. **Razorpay webhook** — configure `payment.captured` and `order.paid` at `/api/payments/webhooks/razorpay` on the active deployment origin. Use `https://chintu.co` after the VPS cutover. Until the webhook is configured, features activate through the browser verify call. [VPS deployment runbook](runbooks/deploy.md)
 2. **Google Business** — set `GOOGLE_BUSINESS_CLIENT_ID` / `GOOGLE_BUSINESS_CLIENT_SECRET` on the VM; until then that screen only offers "Finish later".
 3. **Number activation** — obtain an approved GravaTech application and a staging voice app for company-operated workspaces. Self-serve reseller purchase after customer-specific approval still needs its own integration.
 4. **Renewals** — terms just expire after 30 days; no reminder, auto-renew or subscription.

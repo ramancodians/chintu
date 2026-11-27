@@ -27,7 +27,7 @@ auto-published → connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in 
 
 ## Layout
 
-- `backend/` — Bun + Express 5 + Prisma 7 on SQLite (libSQL adapter, `DATABASE_URL=file:./dev.db`). Entry: `backend/index.ts`. Port 3000.
+- `backend/` — Bun + Express 5 + Prisma 7 with PostgreSQL. Entry: `backend/index.ts`. Port 3000.
 - `frontend/` — Vite + React 19 + Tailwind v4 + shadcn/ui + React Query + React Router. Port 6173, proxies `/api`.
 - `packages/core/` (`@chintu/core`) — platform-agnostic API client, types, utils (consumed as TS source).
 - `shared/` — plain TS shared by backend and frontend.

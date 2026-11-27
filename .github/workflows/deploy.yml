@@ -1,152 +1,134 @@
-name: Deploy
+name: Deploy Chintu to DentNode VPS
 
-# Pushes to main deploy to the `staging` GitHub Environment (34-47-254-169.sslip.io).
-# `production` is defined but not wired to a VM or domain yet; it only runs by hand
-# (Run workflow → environment: production) once its environment variables are filled in.
-# All targets come from environment-scoped variables, so a new domain/VM is a settings change, not a code change.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
-      environment:
-        description: Target environment
-        type: choice
-        options: [staging, production]
-        default: staging
+      commit_sha:
+        description: Full main commit SHA with successful push CI
+        required: true
+        type: string
+      publish_only:
+        description: Publish the digest for one-time database preparation
+        default: false
+        type: boolean
 
 concurrency:
-  group: deploy-${{ inputs.environment || 'staging' }}
+  group: chintu-vps
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: read
-  id-token: write
+  packages: write
 
 env:
-  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT }}/d10-lite/app
+  SERVICE_ID: chintu.co
+  IMAGE_NAME: ghcr.io/ramancodians/chintu
 
 jobs:
   deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.CHINTU_VPS_DEPLOY_ENABLED == 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     environment:
-      name: ${{ inputs.environment || 'staging' }}
-      url: https://${{ vars.SITE_HOST }}
+      name: staging
+      url: https://chintu.co
     steps:
-      - name: Check environment configuration
+      - name: Resolve and verify the tested commit
+        id: commit
         env:
-          TARGET: ${{ inputs.environment || 'staging' }}
-          GCP_PROJECT: ${{ vars.GCP_PROJECT }}
-          GCP_REGION: ${{ vars.GCP_REGION }}
-          GCP_ZONE: ${{ vars.GCP_ZONE }}
-          GCE_VM: ${{ vars.GCE_VM }}
-          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
-          GCP_DEPLOYER_SA: ${{ vars.GCP_DEPLOYER_SA }}
-          SITE_HOST: ${{ vars.SITE_HOST }}
-          APP_ENV: ${{ vars.APP_ENV }}
+          GH_TOKEN: ${{ github.token }}
+          CI_SHA: ${{ github.event.workflow_run.head_sha }}
+          MANUAL_SHA: ${{ inputs.commit_sha }}
         run: |
-          missing=""
-          for name in GCP_PROJECT GCP_REGION GCP_ZONE GCE_VM GCP_WIF_PROVIDER GCP_DEPLOYER_SA SITE_HOST APP_ENV; do
-            [ -n "${!name}" ] || missing="$missing $name"
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Environment '$TARGET' is not configured. Missing variables:$missing (see docs/runbooks/deploy.md)"
-            exit 1
-          fi
-          if [ "$APP_ENV" != "$TARGET" ]; then
-            echo "::error::APP_ENV ($APP_ENV) does not match the target environment ($TARGET)"
-            exit 1
-          fi
+          set -euo pipefail
+          sha="${CI_SHA:-$MANUAL_SHA}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          successful="$(gh api --method GET "/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$sha" -f event=push -f status=completed \
+            --jq '[.workflow_runs[] | select(.conclusion == "success" and .head_branch == "main")] | length')"
+          [[ "$successful" -gt 0 ]] || { echo "No successful push CI on main for $sha." >&2; exit 1; }
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
-
-      - uses: oven-sh/setup-bun@v2
+      - name: Check out the tested commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          bun-version: 1.3.11
+          ref: ${{ steps.commit.outputs.sha }}
+          persist-credentials: false
 
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Prisma generate
-        run: bun run db:generate
-
-      - name: Typecheck
-        run: bun run typecheck
-
-      - name: Lint
-        run: bun run lint
-
-      - name: Build
-        run: bun run build
-        env:
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
-          VITE_APP_DOMAIN: ${{ vars.SITE_HOST }}
-
-      - id: auth
-        uses: google-github-actions/auth@v2
+      - name: Log in to GHCR
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: google-github-actions/setup-gcloud@v2
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
 
-      - name: Docker build and push
-        id: image
+      - name: Build and publish the immutable candidate
+        id: build
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE_NAME }}:${{ steps.commit.outputs.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ steps.commit.outputs.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          build-args: |
+            VITE_GOOGLE_MAPS_API_KEY=${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+            VITE_APP_DOMAIN=${{ env.SERVICE_ID }}
+
+      - name: Record published image
         env:
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
-          VITE_APP_DOMAIN: ${{ vars.SITE_HOST }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
-          docker build --build-arg VITE_GOOGLE_MAPS_API_KEY --build-arg VITE_APP_DOMAIN -t "$IMAGE:$GITHUB_SHA" .
-          docker push "$IMAGE:$GITHUB_SHA"
-          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
-          echo "Image: $digest"
-          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s@%s\n' "$IMAGE_NAME" "$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Deploy to VM
+      - name: Deploy through the restricted VPS dispatcher
+        if: ${{ !inputs.publish_only }}
         env:
-          APP_IMAGE: ${{ steps.image.outputs.ref }}
-          APP_ENV: ${{ vars.APP_ENV }}
-          VM: ${{ vars.GCE_VM }}
-          SSH_FLAGS: >-
-            --project ${{ vars.GCP_PROJECT }} --zone ${{ vars.GCP_ZONE }}
-            --tunnel-through-iap --quiet --strict-host-key-checking=no
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_ACTOR: ${{ github.actor }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_DEPLOY_USER: ${{ secrets.VPS_DEPLOY_USER }}
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
-          gcloud compute scp $SSH_FLAGS docker-compose.yml deploy/Caddyfile "$VM:/tmp/"
-          gcloud compute ssh "$VM" $SSH_FLAGS --command "
-            set -euo pipefail
-            sudo install -d /srv/d10-lite/deploy
-            sudo install -m 644 /tmp/docker-compose.yml /srv/d10-lite/docker-compose.yml
-            caddy_changed=0
-            sudo cmp -s /tmp/Caddyfile /srv/d10-lite/deploy/Caddyfile || caddy_changed=1
-            sudo install -m 644 /tmp/Caddyfile /srv/d10-lite/deploy/Caddyfile
-            cd /srv/d10-lite
-            # Old app images pile up per deploy and fill the VM disk ('no space left on device' on pull).
-            # Remove images no container uses (the running app/caddy images stay) and build cache; data is a bind mount.
-            df -h / | tail -1
-            sudo docker image prune -af >/dev/null
-            sudo docker builder prune -af >/dev/null 2>&1 || true
-            df -h / | tail -1
-            sudo APP_ENV='$APP_ENV' APP_IMAGE='$APP_IMAGE' docker compose --env-file .env pull --quiet
-            sudo APP_ENV='$APP_ENV' APP_IMAGE='$APP_IMAGE' docker compose --env-file .env up -d --remove-orphans
-            # install swaps the file's inode, so the single-file bind mount only sees a new Caddyfile after a recreate.
-            if [ \$caddy_changed = 1 ]; then
-              sudo APP_ENV='$APP_ENV' APP_IMAGE='$APP_IMAGE' docker compose --env-file .env up -d --force-recreate caddy
-            fi
-            echo '$APP_IMAGE' | sudo tee /srv/d10-lite/APP_IMAGE >/dev/null
-            sudo docker image prune -af >/dev/null
-            sudo APP_ENV='$APP_ENV' APP_IMAGE='$APP_IMAGE' docker compose --env-file .env ps
-          "
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$VPS_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$VPS_PORT" =~ ^[0-9]{1,5}$ ]]
+          [[ "$VPS_DEPLOY_USER" == 'dentnode-chintu-deploy' ]]
+          test -n "$VPS_SSH_PRIVATE_KEY"
+          test -n "$VPS_KNOWN_HOSTS"
+          umask 077
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh_flags=(-i "$ssh_dir/key" -p "$VPS_PORT" -o BatchMode=yes -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts")
+          printf '%s' "$GHCR_TOKEN" | ssh "${ssh_flags[@]}" "$VPS_DEPLOY_USER@$VPS_HOST" \
+            "deploy-auth $SERVICE_ID $IMAGE_NAME@$IMAGE_DIGEST $GHCR_ACTOR"
+          ssh "${ssh_flags[@]}" "$VPS_DEPLOY_USER@$VPS_HOST" "status $SERVICE_ID"
 
-      - name: Health check
+      - name: Verify public readiness
+        if: ${{ !inputs.publish_only }}
         run: |
-          url="https://${{ vars.SITE_HOST }}/api/health"
-          for i in $(seq 1 30); do
-            body=$(curl -s --fail --max-time 10 "$url" || true)
-            echo "attempt $i: $body"
-            if echo "$body" | grep -q '"env":"${{ vars.APP_ENV }}"'; then exit 0; fi
-            sleep 6
-          done
-          echo "Health check failed: $url"
-          exit 1
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 10 \
+            "https://$SERVICE_ID/api/health/ready" | jq -e '.status == "ready"'

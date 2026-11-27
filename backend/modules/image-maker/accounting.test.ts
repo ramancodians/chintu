@@ -1,16 +1,16 @@
 import { expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { readFile, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import { createPrismaClient } from '../../lib/prisma';
+import { postgresTestDatabase } from '../../test/postgres';
 import { AiCreditService } from '../ai-credits/service';
 import { IMAGE_ENDPOINT, IMAGE_ROOT } from './config';
 import { listImages, makeAccountedImage, saveBrandKit } from './service';
 
 test('image jobs serialize gallery saves, settle usable outputs, and replay before readiness checks', async () => {
   const businessId = `image-test-${randomUUID()}`;
-  const dbName = `file:${businessId}?mode=memory&cache=shared`;
-  const prisma = createPrismaClient(`file:${encodeURIComponent(dbName)}`);
+  const fixture = await postgresTestDatabase();
+  const { prisma } = fixture;
   const galleryDir = path.join(IMAGE_ROOT, businessId);
   const settings = {
     D10_LITE_AI_CREDIT_MODE: 'pilot',
@@ -25,12 +25,6 @@ test('image jobs serialize gallery saves, settle usable outputs, and replay befo
   let loseResponse = false;
   const ledger = new AiCreditService(prisma);
   try {
-    for (const migration of ['20261120094952_init', '20261121120000_ai_credits']) {
-      const source = new URL(`../../prisma/migrations/${migration}/migration.sql`, import.meta.url);
-      for (const statement of (await readFile(source, 'utf8')).split(';')) {
-        if (statement.trim()) await prisma.$executeRawUnsafe(statement);
-      }
-    }
     const owner = await prisma.user.create({
       data: { email: `${businessId}@example.test`, passwordHash: 'fixture' },
     });
@@ -62,7 +56,9 @@ test('image jobs serialize gallery saves, settle usable outputs, and replay befo
         { prompt: 'Summer hours for a bakery', size: '2K' },
         (image) => ({ id: image.id }),
       );
-    await expect(submit('initial-no-brand')).rejects.toMatchObject({ code: 'BRAND_KIT_REQUIRED' });
+    expect(await submit('initial-no-brand').catch((error: unknown) => error)).toMatchObject({
+      code: 'BRAND_KIT_REQUIRED',
+    });
     expect(await prisma.aiCreditJob.count()).toBe(0);
     await saveBrandKit(businessId, { name: 'Bakery', colors: ['#004433'], tone: 'Warm' });
     const [first, second] = await Promise.all([submit('job-first'), submit('job-second')]);
@@ -95,7 +91,7 @@ test('image jobs serialize gallery saves, settle usable outputs, and replay befo
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    await prisma.$disconnect();
+    await fixture.close();
     await rm(galleryDir, { recursive: true, force: true });
   }
 });

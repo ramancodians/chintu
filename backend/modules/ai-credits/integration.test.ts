@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { once } from 'node:events';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import type { Server } from 'node:http';
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { createPrismaClient, type PrismaClient } from '../../lib/prisma';
+import type { PrismaClient } from '../../lib/prisma';
+import { postgresTestDatabase } from '../../test/postgres';
 import { createMockModel, ProviderError } from '../ai/adk';
 import type { AiEngine } from '../ai/engine';
 import * as aiMcp from '../ai/mcp-tools';
@@ -34,6 +34,7 @@ const pilotEnv = {
 };
 const savedEnv = new Map<string, string | undefined>();
 
+let fixture: Awaited<ReturnType<typeof postgresTestDatabase>>;
 let prisma: PrismaClient;
 let server: Server;
 let base: string;
@@ -78,18 +79,8 @@ async function authorizeRemote(tenant: Awaited<ReturnType<typeof createTenant>>)
 }
 
 beforeAll(async () => {
-  const sqliteUri = `file:ai-credit-mcp-${randomUUID()}?mode=memory&cache=shared`;
-  prisma = createPrismaClient(`file:${encodeURIComponent(sqliteUri)}`);
-  const directory = new URL('../../prisma/migrations/', import.meta.url);
-  for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  )) {
-    if (!entry.isDirectory()) continue;
-    const sql = await readFile(new URL(`${entry.name}/migration.sql`, directory), 'utf8');
-    for (const statement of sql.split(';')) {
-      if (statement.trim()) await prisma.$executeRawUnsafe(statement);
-    }
-  }
+  fixture = await postgresTestDatabase();
+  prisma = fixture.prisma;
   owner = await createTenant('pilot-credit-business');
   other = await createTenant('other-credit-business');
   for (const [name, value] of Object.entries({
@@ -162,7 +153,7 @@ afterAll(async () => {
     else process.env[key] = value;
   }
   if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
-  await prisma?.$disconnect();
+  await fixture?.close();
 });
 
 async function remoteTool(name: string, args: JsonObject, tenant = owner) {

@@ -293,7 +293,7 @@ export function createInboxContribution(options: CommunicationsOptions): Require
         handler: async ({ prisma, principal }, input) => {
           const businessId = principal.businessId;
           const phone = normalizePhone(input.query)?.e164;
-          const contains = { contains: input.query };
+          const contains = { contains: input.query, mode: 'insensitive' as const };
           const rows = await prisma.conversation.findMany({
             where: {
               businessId,

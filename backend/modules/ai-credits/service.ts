@@ -195,12 +195,7 @@ function movementCursor(cursor?: string) {
 function writeConflict(error: unknown) {
   if (!(error instanceof Error)) return false;
   const code = 'code' in error ? error.code : null;
-  return (
-    code === 'P2034' ||
-    code === 'P2028' ||
-    code === 'P1008' ||
-    /\bSQLITE_(?:BUSY|LOCKED)\b|database (?:table )?is locked/i.test(error.message)
-  );
+  return code === 'P2034' || code === 'P2028' || code === 'P1008';
 }
 
 function costAttributes(input: CreditCostInput) {
@@ -329,10 +324,11 @@ export class AiCreditService {
       try {
         return await this.prisma.$transaction(
           async (tx) => {
-            // Acquire SQLite's write lock before reading idempotency, jobs, or balances.
+            // Ensure the ledger exists, then serialize writes for this business.
             await tx.$executeRaw`INSERT INTO "AiCreditAccount" ("businessId", "updatedAt")
             SELECT "id", ${new Date()} FROM "Business" WHERE "id" = ${businessId}
             ON CONFLICT ("businessId") DO NOTHING`;
+            await tx.$queryRaw`SELECT 1 FROM "AiCreditAccount" WHERE "businessId" = ${businessId} FOR UPDATE`;
             await requireBusiness(tx, businessId);
             return action(tx);
           },

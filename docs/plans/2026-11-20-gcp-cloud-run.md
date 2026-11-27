@@ -1,6 +1,6 @@
 # Chintu Cloud Run deployment plan
 
-**Status** · Proposed, 20 November 2026
+**Status** · Historical proposal from 20 November 2026. Chintu's target hosting is the shared DentNode VPS. [VPS deployment runbook](../runbooks/deploy.md)
 
 **Goal** · Launch the smallest durable Chintu pilot on GCP. Owners can connect Claude and Codex, capture inquiries, book customers and record payments. Enable live channels as the pilot needs them.
 
