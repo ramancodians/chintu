@@ -47,6 +47,7 @@ export const MCP_SCOPES = {
   'biz:ai:use': 'Run the business AI assistant',
   'biz:organiser:read': 'Read scheduled reminders and tasks (Organiser) and their run log',
   'biz:organiser:write': 'Create, change, pause, delete and run scheduled reminders and tasks (Organiser)',
+  'biz:guardrail:read': 'Read Guardrail Agent safety events and the live safety policy',
 } as const;
 export type McpScope = keyof typeof MCP_SCOPES;
 export const ALL_MCP_SCOPES = Object.keys(MCP_SCOPES) as McpScope[];

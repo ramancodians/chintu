@@ -4,6 +4,7 @@ import type { PrismaClient } from '../../generated/prisma/client';
 import { createAuditLog, type AuditEventInput } from '../audit';
 import { McpDomainError, requireMcpOwner, type JsonObject, type McpPrincipal } from './contracts';
 import { McpOperationService } from './operations';
+import { guardrail, isSideEffectTool, scanUntrusted, UNTRUSTED_NOTICE, type GuardrailVerdict } from '../guardrail';
 import {
   featureRequiredError,
   toolFeatureLocked,
@@ -12,6 +13,15 @@ import {
   type McpRegisteredTool,
   type McpRegistry,
 } from './registry';
+
+/** A Guardrail Agent block as a stable MCP error: the message is the polite reply to show the user. */
+export function guardrailError(verdict: GuardrailVerdict): McpDomainError {
+  return new McpDomainError('GUARDRAIL_BLOCKED', verdict.safe_reply ?? 'Blocked by the Guardrail Agent.', {
+    categories: verdict.categories,
+    reason: verdict.reason,
+    ...(verdict.eventId ? { guardrail_event_id: verdict.eventId } : {}),
+  });
+}
 
 export interface McpPublicError {
   code: string;
@@ -78,7 +88,42 @@ export function createMcpExecutor(prisma: PrismaClient, secret: string, registry
       getOperation: (id) => operations.get(principal, id),
       availableTools: () => listTools(principal).map((item) => item.name),
     };
-    return tool.handler(ctx, args);
+    const actor = {
+      type: principal.clientId === 'webmcp' ? ('user' as const) : ('mcp_client' as const),
+      userId: principal.subjectUserId,
+      agentId: principal.clientId,
+    };
+    const readOnly = tool.annotations?.readOnlyHint ?? !isSideEffectTool(tool.name);
+    // Guardrail stage (b): every side-effect tool (prepare_*, run_*) is checked before its handler runs, so an
+    // abusive call message is refused before any TTS is synthesised. commit_operation is checked in operations.ts.
+    if (!readOnly && tool.name !== 'commit_operation') {
+      const verdict = await guardrail.check({
+        businessId: principal.businessId,
+        actor,
+        stage: 'mcp_prepare',
+        toolName: tool.name,
+        toolArgs: args,
+      });
+      if (verdict.verdict === 'block') throw guardrailError(verdict);
+    }
+    const result = await tool.handler(ctx, args);
+    // Guardrail stage (c): reads that return customer text / transcripts get a data-only notice when they carry
+    // injection-looking text. Content is never dropped.
+    if (readOnly) {
+      const serialized = JSON.stringify(result);
+      if (serialized.length < 400_000 && scanUntrusted(serialized).flagged) {
+        void guardrail.check({
+          businessId: principal.businessId,
+          actor,
+          stage: 'tool_output',
+          toolName: tool.name,
+          content: serialized.slice(0, 4_000),
+          untrusted: true,
+        });
+        return { guardrail_notice: UNTRUSTED_NOTICE, ...result };
+      }
+    }
+    return result;
   }
 
   async function callTool(principal: McpPrincipal, name: string, args: unknown): Promise<McpCallOutcome> {
@@ -120,7 +165,12 @@ export function createMcpExecutor(prisma: PrismaClient, secret: string, registry
       if (safe.code === 'TEMPORARILY_UNAVAILABLE')
         console.error('[mcp] tool failed', { tool: tool?.name, receiptId, code: safe.code });
       errorCode = safe.code;
-      if (safe.code === 'FORBIDDEN' || safe.code === 'FEATURE_REQUIRED' || safe.code === 'TOOL_NOT_FOUND')
+      if (
+        safe.code === 'FORBIDDEN' ||
+        safe.code === 'FEATURE_REQUIRED' ||
+        safe.code === 'TOOL_NOT_FOUND' ||
+        safe.code === 'GUARDRAIL_BLOCKED'
+      )
         outcome = 'denied';
       return { ok: false, receiptId, error: safe };
     } finally {
