@@ -322,6 +322,7 @@ async function executeRun(rt: Runtime, job: ScheduledJob, trigger: 'schedule' | 
         userId: job.createdByUserId,
         businessId: job.businessId,
         channel: 'organiser',
+        actorAgentId: 'organiser',
         messages: [
           {
             role: 'system',

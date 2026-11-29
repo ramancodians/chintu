@@ -2,6 +2,7 @@ import { chintuLanguage, type ChintuLanguage } from '../../../shared/locales';
 import { openRouterModels } from '../../config/ai-models';
 import { receptionCopy } from '../../config/reception-copy';
 import type { createOpenRouterClient } from '../ai/openrouter-client';
+import { wrapUntrusted } from '../guardrail';
 import { phonePcmToMuLaw } from './reception-live-audio';
 import type {
   IntakeResponse,
@@ -302,7 +303,10 @@ export function createReceptionConversation(options: Options) {
         unansweredLanguage = undefined;
         intakeSpeech = (await options.intake.respond(transcript, readIntake(observed), signal)) ?? undefined;
       } else if (transcript) {
-        const userMessage: Message = { role: 'user', content: transcript };
+        // Guardrail stage (d): each caller turn is data; injection-looking speech is wrapped before the model sees it.
+        const callerTurn = wrapUntrusted(transcript);
+        if (callerTurn.flagged) console.warn('[guardrail] call_turn flagged', callerTurn.categories.join(','));
+        const userMessage: Message = { role: 'user', content: callerTurn.text };
         language = selectedLanguage ?? observed ?? language ?? chintuLanguage(options.intake?.language());
         sessionLanguage = language;
         const messages: Message[] = [
@@ -414,7 +418,7 @@ export function createReceptionConversation(options: Options) {
       if (!pcm.length) throw new Error('Speech provider returned no conversation audio');
       const audio = phonePcmToMuLaw(pcm);
       if (transcript && !intakeSpeech) {
-        history.push({ role: 'user', content: transcript });
+        history.push({ role: 'user', content: wrapUntrusted(transcript).text });
         unansweredTranscript = '';
         unansweredLanguage = undefined;
       }

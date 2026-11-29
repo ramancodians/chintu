@@ -29,6 +29,7 @@ import {
   organiserAssistantTools,
 } from '../modules/organiser';
 import { buildRunInstruction } from '../modules/organiser/prompt';
+import { GUARDRAIL_CONFIG, GUARDRAIL_SYSTEM_PROMPT } from '../modules/guardrail';
 import type { McpModuleContribution } from '../modules/mcp/contracts';
 import {
   ASK_KEYPAD_DESCRIPTION,
@@ -257,6 +258,34 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
           'onCallEnd: reception-live finish() (logs [silence-killer] call_summary)',
         ],
         instructions: [],
+      },
+      {
+        id: 'guardrail',
+        name: 'Guardrail Agent',
+        type: 'ai-agent',
+        module: 'guardrail',
+        model: GUARDRAIL_CONFIG.llm.model,
+        maxSteps: 1,
+        summary: readmeSummary('guardrail'),
+        tools: (contributions.guardrail?.mcpTools ?? []).map(({ name, description }) => ({
+          name,
+          description: `[MCP] ${description}`,
+        })),
+        layers: [
+          'Layer 1 rules (guardrail/rules.ts, no LLM): injection phrases; abuse/profanity/threat/sexual lists (English + Hindi/Hinglish, Devanagari + romanized); impersonation/scam; off-topic personal use; known-recipient check (owner, verified member phones, business line, staff, customers, leads, inbound contacts); per-business + per-recipient rate limits; quiet hours 09:00–21:00 IST.',
+          `Layer 2 classifier (guardrail/classifier.ts): ${GUARDRAIL_CONFIG.llm.model} via OpenRouter, provider sort=price, JSON verdict, ${GUARDRAIL_CONFIG.llm.timeoutMs} ms timeout. Runs on agent input (in parallel with the model) and side-effect actions when rules are inconclusive.`,
+          'Failure policy: reads fail open; outbound calls/messages to unknown recipients fail closed.',
+        ],
+        hookPoints: [
+          'ai/engine.ts run(): agent_input check in parallel with runAgent; a block aborts the model and returns safe_reply',
+          'ai/adk.ts BusinessTool.execute(): side-effect tools await the verdict (tool_call); tool output scanned for injection (tool_output)',
+          'mcp/executor.ts run(): every non-read MCP tool (prepare_*, run_*) checked before its handler (mcp_prepare); read results scanned (tool_output)',
+          'mcp/operations.ts commit(): outbound actions re-checked with rules right before execution (mcp_commit)',
+          'calling/service.ts startOutboundCall(): purpose + recipient before TTS/dial (outbound_call)',
+          'messages/service.ts sendOutbound(): automated WhatsApp/SMS sends (outbound_message)',
+          'calling/reception-conversation.ts: each caller turn wrapped as data when injection is detected (call_turn)',
+        ],
+        instructions: [{ label: 'GUARDRAIL_SYSTEM_PROMPT (classifier)', text: GUARDRAIL_SYSTEM_PROMPT }],
       },
       {
         id: 'ai-answering',

@@ -111,6 +111,8 @@ import {
   startIvrFormLog,
 } from './modules/ivr-agent';
 import { createOrganiserRouter, organiserAssistantTools, startOrganiser } from './modules/organiser';
+import { configureGuardrail, guardrail } from './modules/guardrail';
+import * as guardrailMcp from './modules/guardrail/mcp-tools';
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -131,6 +133,8 @@ async function main() {
   await prisma.$connect();
   await prisma.$queryRaw`SELECT 1`;
   const audit = createAuditLog(prisma);
+  // Guardrail Agent: one shared instance; every module reaches it through `guardrail.check`.
+  configureGuardrail(prisma);
   console.log('[database] connection ready');
 
   const app = express();
@@ -205,7 +209,19 @@ async function main() {
       console.warn('[chintu:whatsapp] invalid_handoff_configuration');
     }
   }
-  const messages = new MessagesService(prisma, { adapters: { WHATSAPP: whatsApp.adapter } });
+  const messages = new MessagesService(prisma, {
+    adapters: { WHATSAPP: whatsApp.adapter },
+    guardOutbound: async ({ businessId, to, body, author }) => {
+      const verdict = await guardrail.check({
+        businessId,
+        actor: { type: 'agent', agentId: `messages:${author.toLowerCase()}` },
+        stage: 'outbound_message',
+        content: body,
+        recipient: { phone: to, channel: 'message' },
+      });
+      return verdict.verdict === 'block' ? (verdict.safe_reply ?? verdict.reason) : null;
+    },
+  });
   whatsApp.web.setSink(messages);
   const messageSendTool = messagesMcp.mcpTools.find((tool) => tool.name === 'prepare_message_send');
   const messageSendOperation = messagesMcp.mcpOperations.find(
@@ -259,6 +275,17 @@ async function main() {
     callerIdForBusiness: async (businessId) => {
       const number = await prisma.businessPhoneNumber.findUnique({ where: { businessId } });
       return number?.status === 'ACTIVE' ? number.phoneNumber : null;
+    },
+    // Guardrail stage (d): purpose + recipient checked before TTS and dialling (REST /api/calls and agents).
+    guardOutbound: async ({ businessId, actorUserId, to, message, displayName }) => {
+      const verdict = await guardrail.check({
+        businessId,
+        actor: actorUserId ? { type: 'user', userId: actorUserId } : { type: 'agent', agentId: 'calling' },
+        stage: 'outbound_call',
+        content: [displayName, message].filter(Boolean).join('\n'),
+        recipient: { phone: to, channel: 'call' },
+      });
+      return verdict.verdict === 'block' ? (verdict.safe_reply ?? verdict.reason) : null;
     },
   });
   // The MCP call tools must use this same service (business caller ID + Gemini messages), not a bare fallback.
@@ -428,6 +455,7 @@ async function main() {
     'mcp-owner': ownerMcp,
     organiser: organiserMcp,
     'ivr-agent': ivrAgentMcp,
+    guardrail: guardrailMcp,
   };
   mountMcp(app, prisma, jwtSecret, {
     contributions: Object.values(mcpContributions),
