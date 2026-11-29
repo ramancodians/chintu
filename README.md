@@ -42,6 +42,12 @@ Chintu asks to record and share a transcript and summary in the caller's languag
 
 An eligible recording queues automatic transcription and summarization through OpenRouter after hangup. The local admin call detail can play the recording and display its saved transcript and summary. A verified owner can read call media with `GET /api/business/reception-calls/:businessId/:callId/media` or stream the WAV from the corresponding `/recording` endpoint. The owner-scoped `get_business_reception_call_summary` tool returns the summary and explicit follow-ups with the receipt ID. It keeps the transcript out of Hermes conversation history.
 
+### Book appointments by phone
+
+Voice booking is off by default. A verified workspace owner can opt in using `PUT /api/business/reception-booking/:businessId/policy` with `{ "enabled": true, "serviceIds": ["…"] }`. Choose active services in the workspace and configure business hours. The existing reception rule also controls whether business calls reach Chintu.
+
+A caller can ask to book, choose a service and available time, and give their name. Chintu reads back the exact service, local time, name, and permission to use the number they are calling from. The caller's explicit yes after the carrier acknowledges playback confirms one booking. Chintu checks availability again at commit and offers fresh times if the slot was taken. The booking appears in the existing calendar. Appointment times use the workspace timezone and a 12-hour clock, with IST as the default.
+
 ## Manage production from the local admin
 
 Open [Chintu admin](http://localhost:6173/admin). The **Production data** badge identifies the preview connected to live PostgreSQL over SSH. The admin reads reception history, eligible recordings, saved transcripts and Markdown knowledge from the VPS. It requires no local database.

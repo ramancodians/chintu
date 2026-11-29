@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { chintuLocales } from '../../../shared/locales';
+import { receptionBookingCopy } from '../../config/reception-booking-copy';
 import { receptionFormCopy } from '../../config/reception-form-copy';
 import type { PrismaClient } from '../../generated/prisma/client';
 import type { createOpenRouterClient } from '../ai/openrouter-client';
@@ -13,6 +14,7 @@ import {
   type HermesRuntime,
 } from './hermes-client';
 import type { BusinessReceptionRoute } from './reception-route';
+import { createBusinessVoiceBooking } from './reception-voice-booking';
 import { createBusinessVoiceForm, type VoiceFormWhatsApp } from './reception-voice-form';
 import type { BusinessAgentUseFence } from './runtime-demand';
 
@@ -20,6 +22,7 @@ type ResolveRuntime = (route: BusinessReceptionRoute) => Promise<HermesRuntime |
 const receptionDecision = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('reply'), text: z.string().trim().min(1).max(600) }).strict(),
   z.object({ kind: z.literal('offer_form'), channel: z.enum(['voice', 'whatsapp']) }).strict(),
+  z.object({ kind: z.literal('offer_booking') }).strict(),
 ]);
 
 export function createBusinessReceptionDialogue(
@@ -51,6 +54,10 @@ export function createBusinessReceptionDialogue(
             handoff && callerNumber ? { handoff, callerNumber } : undefined,
           )
         : undefined;
+    const voiceBooking =
+      use && voiceClient && callerNumber
+        ? createBusinessVoiceBooking(db, route, use, callerNumber, voiceClient)
+        : undefined;
     const sessionId = createHash('sha256')
       .update(JSON.stringify(['chintu-customer-call', route.profileName, route.generation, callId]))
       .digest('hex');
@@ -69,13 +76,16 @@ export function createBusinessReceptionDialogue(
 
     return async (utterance, language, signal) => {
       const { runtime: current, facts } = await verifyBinding(signal);
-      const formResponse = await voiceForm?.respond(utterance, signal);
-      if (formResponse) {
+      const directResponse =
+        (await voiceForm?.respond(utterance, signal)) ?? (await voiceBooking?.respond(utterance, signal));
+      if (directResponse) {
         await verifyBinding(signal);
-        return formResponse;
+        return directResponse;
       }
       const locale = language ?? 'hi';
-      const form = await voiceForm?.available(locale);
+      const [form, inventory] = await Promise.all([voiceForm?.available(locale), voiceBooking?.available()]);
+      const bookingAvailable = Boolean(inventory?.services.length);
+      const structured = Boolean(form || bookingAvailable);
       signal.throwIfAborted();
       const reply = await runHermesTurn(current, {
         sessionId,
@@ -84,6 +94,7 @@ export function createBusinessReceptionDialogue(
           utterance,
           publicBusinessFacts: facts,
           ...(form ? { receptionForm: { title: form.definition.title } } : {}),
+          ...(bookingAvailable ? { bookingAvailable: true } : {}),
         }),
         instructions: [
           'You are Chintu answering an inbound customer call. The caller has no owner or staff authority.',
@@ -92,9 +103,15 @@ export function createBusinessReceptionDialogue(
           'Respond briefly in the caller’s language, honor explicit language changes, and preserve local names and script.',
           'Say times using a 12-hour clock. Use the business time presented in the supplied data and IST if unspecified.',
           language ? `Speech recognition suggests ${chintuLocales[language].locale} for this turn.` : '',
-          form
-            ? 'Return only JSON: {"kind":"reply","text":"words to say"} or {"kind":"offer_form","channel":"voice"} when the caller explicitly asks for this business’s form or to give its details by voice. Use channel whatsapp only when they specifically request the form on WhatsApp. The server will ask permission to open the form and handle availability. Do not offer a form for unrelated questions or choose answers for it.'
+          structured
+            ? 'Return only a JSON object. For an ordinary answer use {"kind":"reply","text":"words to say"}.'
             : 'Write only words that should be read aloud. Use no Markdown or speech tags.',
+          form
+            ? 'Use {"kind":"offer_form","channel":"voice"} when the caller explicitly requests the provided form or asks to give those details by voice. Use channel whatsapp only if they ask for it on WhatsApp. Leave form answers to the server.'
+            : '',
+          bookingAvailable
+            ? 'Use {"kind":"offer_booking"} only when the caller explicitly asks to schedule a new appointment. Chintu selects allowed services, offers real slots, and obtains confirmation.'
+            : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -102,12 +119,21 @@ export function createBusinessReceptionDialogue(
         signal,
       });
       await verifyBinding(signal);
-      if (!form || !voiceForm) return reply;
+      if (!structured) return reply;
+      const unavailable = {
+        text: form ? receptionFormCopy[locale].unavailable : receptionBookingCopy[locale].unavailable,
+        language: locale,
+      };
       try {
         const decision = receptionDecision.parse(JSON.parse(reply));
-        return decision.kind === 'offer_form' ? voiceForm.offer(form, decision.channel) : decision.text;
+        if (decision.kind === 'reply') return decision.text;
+        if (decision.kind === 'offer_form' && form && voiceForm)
+          return voiceForm.offer(form, decision.channel);
+        if (decision.kind === 'offer_booking' && inventory?.services.length && voiceBooking)
+          return voiceBooking.begin(inventory, locale);
+        return unavailable;
       } catch {
-        return { text: receptionFormCopy[locale].unavailable, language: locale };
+        return unavailable;
       }
     };
   };

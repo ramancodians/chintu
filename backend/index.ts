@@ -37,6 +37,7 @@ import {
   createBusinessReceptionPostCallRouter,
 } from './modules/business-agents/post-call-router';
 import { startBusinessReceptionPostCallWorker } from './modules/business-agents/post-call-worker';
+import { createBusinessReceptionBookingRouter } from './modules/business-agents/reception-booking-router';
 import { startBusinessAgentPilotWorker } from './modules/business-agents/pilot-runtime-worker';
 import { createBusinessReceptionDialogue } from './modules/business-agents/reception-dialogue';
 import { createBusinessReceptionFormRouter } from './modules/business-agents/reception-form-router';
@@ -427,6 +428,11 @@ async function main() {
     '/api/business/reception-forms',
     generalLimiter,
     createBusinessReceptionFormRouter(prisma, jwtSecret, businessFormWhatsApp),
+  );
+  app.use(
+    '/api/business/reception-booking',
+    generalLimiter,
+    createBusinessReceptionBookingRouter(prisma, jwtSecret),
   );
   // Business profile, onboarding (industry template), hours, services, staff, customers and bookings.
   app.use(

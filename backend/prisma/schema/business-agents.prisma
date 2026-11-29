@@ -22,6 +22,8 @@ model BusinessAgent {
   lastRequestedAt DateTime?
   recordingPolicy BusinessReceptionRecordingPolicy?
   postCalls       BusinessReceptionPostCall[]
+  bookingPolicy   BusinessReceptionBookingPolicy?
+  receptionBookings BusinessReceptionBookingOperation[]
   receptionForms  BusinessReceptionFormRevision[]
   uses            BusinessAgentUse[]
   createdAt       DateTime            @default(now())
@@ -60,6 +62,7 @@ model BusinessAgentUse {
   updatedAt          DateTime               @updatedAt
   receptionForm      BusinessReceptionFormIntake?
   postCall           BusinessReceptionPostCall?
+  receptionBooking   BusinessReceptionBookingOperation?
 
   @@unique([kind, requestKey])
   @@index([businessId, generation, runtimeLeaseToken, status, expiresAt], map: "BusinessAgentUse_runtime_use_expiry_idx")
@@ -241,4 +244,40 @@ model BusinessReceptionPostCall {
 
   @@index([businessId, createdAt], map: "BusinessReceptionPostCall_tenant_created_idx")
   @@index([jobStatus, nextAttemptAt, jobLeaseExpiresAt], map: "BusinessReceptionPostCall_job_due_idx")
+}
+
+model BusinessReceptionBookingPolicy {
+  businessId  String   @id
+  agent       BusinessAgent @relation(fields: [businessId], references: [businessId], onDelete: Cascade)
+  ownerUserId String
+  serviceIds  String[] @default([])
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt
+}
+
+enum BusinessReceptionBookingStatus {
+  PREPARED
+  CANCELLED
+  BOOKED
+}
+
+model BusinessReceptionBookingOperation {
+  useId           String @id
+  callUse         BusinessAgentUse @relation(fields: [useId], references: [id], onDelete: Cascade)
+  businessId      String
+  agent           BusinessAgent @relation(fields: [businessId], references: [businessId], onDelete: Cascade)
+  operationId     String @unique
+  callBindingHash String
+  policyVersion   Int
+  serviceId       String
+  serviceName     String
+  durationMinutes Int
+  startsAt        DateTime
+  endsAt          DateTime
+  timezone        String
+  customerName    String?
+  status          BusinessReceptionBookingStatus @default(PREPARED)
+  bookingId       String? @unique
+  expiresAt       DateTime
+  updatedAt       DateTime @updatedAt
 }

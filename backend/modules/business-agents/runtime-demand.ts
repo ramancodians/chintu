@@ -195,7 +195,12 @@ export async function releaseBusinessAgentUse(db: DemandDb, use: BusinessAgentUs
         where: { ...filter, status: { in: ['RESERVED', 'ACTIVE'] } },
         data: { status: 'COMPLETED', expiresAt: null },
       });
-      return count === 1;
+      if (count !== 1) return false;
+      await tx.businessReceptionBookingOperation.updateMany({
+        where: { useId: use.id, businessId: use.businessId, status: 'PREPARED' },
+        data: { status: 'CANCELLED', customerName: null },
+      });
+      return true;
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
   );
