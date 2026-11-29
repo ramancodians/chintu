@@ -2,7 +2,7 @@
  * Merge gathered evidence into one profile.
  * 1. Deterministic baseline: Google Places owns name, address, geo, phone, hours, rating, status, maps URL;
  *    the website supplies emails, extra phones, socials, established year and the meta description.
- * 2. Optional LLM pass (Gemini via modules/ai on Google ADK, when GEMINI_API_KEY is set): writes the description and extracts
+ * 2. Optional OpenRouter pass via modules/ai: writes the description and extracts
  *    services and people from the fetched page text only. Every item must cite one of the fetched URLs or it is
  *    dropped, and the LLM can never override the Places-owned fields. Missing stays null.
  */
@@ -186,7 +186,7 @@ export interface LlmMergeResult {
 /** Applies the LLM pass to `profile` in place. Never throws: on failure the baseline stands. */
 export async function llmEnrich(profile: MergedProfile, e: Evidence): Promise<LlmMergeResult> {
   const model = createModelFromEnv();
-  if (model.name === 'mock') return { used: false, note: 'GEMINI_API_KEY not set; deterministic merge only' };
+  if (model.name === 'mock') return { used: false, note: 'OPENROUTER_API_KEY not set; deterministic merge only' };
   const docs = evidenceDocuments(e);
   if (docs.length < 2) return { used: false, note: 'No page text beyond Google Places' };
   const urls = new Set(docs.map((d) => d.url));

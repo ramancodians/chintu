@@ -145,6 +145,7 @@ export function createWhatsAppOnboardingService(input: {
 
   /** Decrypted send credentials for the business's connected number, or null. */
   async function credentialsFor(businessId: string): Promise<WhatsAppAccountCredentials | null> {
+    if (!(await prisma.business.findUnique({ where: { id: businessId }, select: { id: true } }))) return null;
     const account = await prisma.whatsAppAccount.findFirst({
       where: { businessId, status: 'CONNECTED' },
       orderBy: { connectedAt: 'desc' },
@@ -164,7 +165,12 @@ export function createWhatsAppOnboardingService(input: {
       where: { phoneNumberId, status: 'CONNECTED' },
       select: { businessId: true },
     });
-    return account?.businessId ?? null;
+    if (!account) return null;
+    const business = await prisma.business.findUnique({
+      where: { id: account.businessId },
+      select: { id: true },
+    });
+    return business?.id ?? null;
   }
 
   return { connect, status, disconnect, credentialsFor, businessForPhoneNumberId };

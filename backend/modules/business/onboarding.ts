@@ -11,6 +11,7 @@ import {
   type TemplateHoursWindow,
   type TemplateService,
 } from '../../../shared/industries';
+import { formatWallClockMinute } from '../../../shared/india-time';
 import type { PrismaClient } from '../../lib/prisma';
 import { getAppDomain, isClaimableSlug, siteUrlFor } from '../website/tenant';
 import { BusinessError, type BusinessDb } from './errors';
@@ -65,22 +66,14 @@ export function websiteUrlFor(slug: string, env: NodeJS.ProcessEnv = process.env
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-function clock(minute: number) {
-  const h24 = Math.floor(minute / 60) % 24;
-  const m = minute % 60;
-  const suffix = h24 < 12 ? 'am' : 'pm';
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
-}
-
-/** Group consecutive days with identical windows: [{ days: 'Mon – Sat', time: '10:00 am – 7:00 pm' }]. */
+/** Group consecutive days with identical windows, using AM/PM labels for each local time. */
 export function describeWeeklyHours(windows: TemplateHoursWindow[]) {
   const byDay = new Map<number, string>();
   for (let day = 1; day <= 7; day += 1) {
     const time = windows
       .filter((w) => w.isoWeekday === day)
       .sort((a, b) => a.startMinute - b.startMinute)
-      .map((w) => `${clock(w.startMinute)} – ${clock(w.endMinute)}`)
+      .map((w) => `${formatWallClockMinute(w.startMinute)} – ${formatWallClockMinute(w.endMinute)}`)
       .join(', ');
     if (time) byDay.set(day, time);
   }

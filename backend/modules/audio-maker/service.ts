@@ -1,10 +1,11 @@
 /**
- * audio-maker: pre-created call audio (Gemini TTS) and the business's IVR menu.
+ * audio-maker: pre-created call audio through OpenRouter and the business's IVR menu.
  * - Clips are content-addressed (text + voice + style + model), so the same prompt is generated once and reused.
- * - The audio-maker agent (Google ADK via modules/ai) writes prompt scripts from a brief, creates the clips and saves
+ * - The audio-maker agent writes prompt scripts from a brief, creates the clips and saves
  *   an IVR *draft*. Only an explicit activation (owner, REST or MCP commit) makes a menu live on calls.
  */
 import { createHash, randomUUID } from 'node:crypto';
+import { chintuLanguages, chintuLocales } from '../../../shared/locales';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { createAiEngine, ProviderError, type AiRunResult, type ToolDefinition } from '../ai';
 import { isUncertainAiHttpStatus, recordAiSupplierCost } from '../ai-credits/metering';
@@ -15,7 +16,6 @@ import {
   MAX_CLIP_CHARS,
   MAX_CLIPS_PER_BUSINESS,
   TTS_MODEL,
-  ttsCostUsd,
   VOICES,
 } from './config';
 import { audioStore, type ClipRecord, type IvrMenu, type IvrState } from './store';
@@ -65,6 +65,7 @@ export interface IvrMenuInput {
 }
 
 const DIGITS = /^[0-9*#]$/;
+const LEGACY_CLIP_MODEL = 'gemini-3.8-flash-tts';
 
 /** Public URL the telephony provider fetches. Clip ids are content hashes, so URLs are not guessable. */
 export function clipUrl(businessId: string, clipId: string): string {
@@ -86,39 +87,42 @@ function clipSpec(input: MakeClipInput) {
     throw new AudioMakerError(400, `Unknown voice. Use one of: ${Object.keys(VOICES).join(', ')}.`);
   const style = input.style?.trim() || DEFAULT_STYLE;
 
-  const id = createHash('sha256')
-    .update(`${TTS_MODEL}\n${voice}\n${style}\n${text}`)
-    .digest('hex')
-    .slice(0, 24);
-  return { id, text, voice, style };
+  const clipId = (model: string) =>
+    createHash('sha256').update(`${model}\n${voice}\n${style}\n${text}`).digest('hex').slice(0, 24);
+  return { id: clipId(TTS_MODEL), legacyId: clipId(LEGACY_CLIP_MODEL), text, voice, style };
 }
 
-async function readReusableClip(businessId: string, id: string) {
-  const existing = await audioStore.getClip(businessId, id);
-  return existing && (await audioStore.readWav(businessId, id)) ? view(businessId, existing) : null;
+async function readReusableClip(businessId: string, { id, legacyId }: ReturnType<typeof clipSpec>) {
+  const clips = await audioStore.listClips(businessId);
+  for (const candidateId of [id, legacyId]) {
+    const existing = clips.find((clip) => clip.id === candidateId);
+    if (existing && (await audioStore.readWav(businessId, candidateId))) return view(businessId, existing);
+  }
+  return null;
 }
 
 export function findReusableClip(businessId: string, input: MakeClipInput) {
-  return readReusableClip(businessId, clipSpec(input).id);
+  return readReusableClip(businessId, clipSpec(input));
 }
 
 export function makeClip(businessId: string, input: MakeClipInput) {
   return serializeClipWrite(businessId, async (): Promise<{ clip: ClipView; reused: boolean }> => {
-    const { id, text, voice, style } = clipSpec(input);
-    const existing = await readReusableClip(businessId, id);
+    const spec = clipSpec(input);
+    const { id, text, voice, style } = spec;
+    const existing = await readReusableClip(businessId, spec);
     if (existing) return { clip: existing, reused: true };
 
     const clips = await audioStore.listClips(businessId);
     if (clips.length >= MAX_CLIPS_PER_BUSINESS)
       throw new AudioMakerError(409, 'Clip limit reached. Delete unused clips first.');
-    if (!ttsConfigured()) throw new AudioMakerError(503, 'Gemini TTS is not configured (GEMINI_API_KEY).');
+    if (!ttsConfigured()) throw new AudioMakerError(503, 'Speech generation is not configured (OPENROUTER_API_KEY).');
 
     let result;
     const evidence = {
       attemptKey: randomUUID(),
-      provider: 'google-gemini',
+      provider: 'openrouter',
       payer: 'd10' as const,
-      source: 'tts-generation',
+      source: 'openrouter_audio_speech',
       model: TTS_MODEL,
     };
     try {
@@ -134,14 +138,9 @@ export function makeClip(businessId: string, input: MakeClipInput) {
         );
       throw err;
     }
-    const costUsd = ttsCostUsd(result.inputTokens, result.outputTokens);
-    const costMicros = Math.round(costUsd * 1_000_000);
     await recordAiSupplierCost({
       ...evidence,
-      status: costMicros > 0 ? 'estimated' : 'unknown',
-      ...(costMicros > 0 ? { currency: 'USD', costMicros } : {}),
-      inputTokens: result.inputTokens,
-      outputTokens: result.outputTokens,
+      status: 'unknown',
       units: result.durationMs,
     });
     const record: ClipRecord = {
@@ -152,7 +151,7 @@ export function makeClip(businessId: string, input: MakeClipInput) {
       style,
       durationMs: result.durationMs,
       bytes: result.wav.length,
-      costUsd,
+      costUsd: null,
       createdAt: new Date().toISOString(),
     };
     await audioStore.saveClip(businessId, record, result.wav);
@@ -269,7 +268,7 @@ function agentTools(
     {
       name: 'make_call_audio',
       description:
-        'Generate (or reuse) one pre-recorded phone prompt with Gemini TTS and return its clip id, duration and URL.',
+        'Generate or reuse one prerecorded phone prompt and return its clip ID, duration, and URL.',
       parameters: {
         type: 'object',
         properties: {
@@ -364,9 +363,10 @@ async function agentSystemPrompt(prisma: PrismaClient, businessId: string): Prom
     'clear and natural for a phone line (one idea per clip, under ~20 seconds). For an IVR, create a greeting that',
     'names the business and reads every option ("For bookings, press 1…"), one clip per option, a fallback',
     '("Sorry, I did not get that…") and a goodbye, then call save_ivr_draft with those clip ids.',
-    'Write in the language the brief asks for; if none is given, use simple Hinglish (Devanagari Hindi with common',
-    'English words) suitable for Indian callers. Never invent prices, timings or phone numbers that are not in the',
-    'brief or business details. Reuse existing clips when the text is already right (list_call_audio).',
+    `Supported prompt locales: ${chintuLanguages.map((code) => chintuLocales[code].locale).join(', ')}.`,
+    'Write in the requested language and script, or follow the brief’s language when clear.',
+    'When neither is clear, use simple Hinglish. Preserve proper names and code-switching.',
+    'Use only prices, timings, and phone numbers supplied by the brief or business. Reuse suitable existing clips.',
     'The phone line can only play clips: after an option clip plays, the goodbye plays and the call ends. Calls are',
     'never connected, transferred or put on hold, so never say "connecting you", "please hold" or "transferring";',
     'give the information or the next step (e.g. a WhatsApp number or website) instead, if the brief provides one.',

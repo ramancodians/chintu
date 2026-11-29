@@ -10,11 +10,17 @@ import { setDefaultResultOrder } from 'node:dns';
 import { createPrismaClient } from './lib/prisma';
 import { isE164 } from './lib/phone';
 import { getAppEnv } from './config/app-env';
+import { chintuLanguage } from '../shared/locales';
+import { chintuWhatsAppLocaleRoutes } from './config/chintu-whatsapp-locales';
 import { contentSecurityPolicyDirectives } from './config/security-headers';
 import { cloudflareSafeStatus } from './middleware/cloudflare-safe-status';
 import { createHealthRouter } from './routes/health';
+import { createLocalAdminRouter, localAdminToken } from './routes/local-admin';
 import { createAuthRouter } from './routes/auth';
 import { createAiEngine, createAiRouter } from './modules/ai';
+import { createLocalAdminBusinessMutations } from './modules/admin/business-deletion';
+import { createLocalAdminUserMutations } from './modules/admin/mutations';
+import { createAuditLog } from './modules/audit';
 import { createAiCreditMcp } from './modules/ai-credits/mcp-tools';
 import { createAiCreditPricePolicy } from './modules/ai-credits/pricing';
 import { createAiCreditRouter } from './modules/ai-credits/router';
@@ -22,6 +28,7 @@ import { AiCreditService } from './modules/ai-credits/service';
 import {
   createChintuDetailsReplyHandler,
   createChintuWhatsAppHandoff,
+  createD10WhatsAppFlowReplyRouter,
   createMessagesRouter,
   createWhatsAppProviders,
   createWhatsAppRouter,
@@ -47,6 +54,7 @@ import {
 import { createImageMakerRouter, createImagePublicRouter } from './modules/image-maker';
 import { resolveMcpConfig } from './modules/mcp/config';
 import { createReceptionLive, receptionReplyXml } from './modules/calling/reception-live';
+import { getPreferredCallerLanguage } from './modules/calling/caller-language';
 import {
   createReceptionRecording,
   createReceptionRecordingRouter,
@@ -83,6 +91,7 @@ import { mountMcp } from './modules/mcp';
 import * as businessMcp from './modules/business/mcp-tools';
 import * as messagesMcp from './modules/messages/mcp-tools';
 import * as callingMcp from './modules/calling/mcp-tools';
+import { createReceptionTranscriptionMcp } from './modules/calling/reception-transcription-mcp';
 import * as paymentsMcp from './modules/payments/mcp-tools';
 import * as websiteMcp from './modules/website/mcp-tools';
 import * as membersMcp from './modules/members/mcp-tools';
@@ -110,9 +119,12 @@ async function main() {
   const prisma = createPrismaClient(databaseUrl);
   await prisma.$connect();
   await prisma.$queryRaw`SELECT 1`;
+  const audit = createAuditLog(prisma);
   console.log('[database] connection ready');
 
   const app = express();
+  app.locals.userSessionExists = async (userId: string) =>
+    Boolean(await prisma.user.findUnique({ where: { id: userId }, select: { id: true } }));
   const isProduction = process.env.NODE_ENV === 'production';
   const appUrl = process.env.APP_URL;
   const corsOrigin = isProduction && appUrl ? appUrl : true;
@@ -164,7 +176,7 @@ async function main() {
   const whatsApp = createWhatsAppProviders(prisma);
   const handoffConfig = {
     businessId: process.env.CHINTU_WHATSAPP_BUSINESS_ID?.trim() ?? '',
-    phoneNumberId: process.env.CHINTU_WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '',
+    phoneNumberId: whatsApp.d10?.phoneNumberId ?? process.env.CHINTU_WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '',
     flowId: process.env.CHINTU_WHATSAPP_FLOW_ID?.trim() ?? '',
     templateName: process.env.CHINTU_WHATSAPP_TEMPLATE_NAME?.trim() ?? '',
     templateLanguage: process.env.CHINTU_WHATSAPP_TEMPLATE_LANGUAGE?.trim() || 'en_US',
@@ -173,7 +185,11 @@ async function main() {
   let chintuWhatsApp: ReturnType<typeof createChintuWhatsAppHandoff> | undefined;
   if (isProduction && getAppEnv() === 'production' && Object.values(handoffConfig).every(Boolean)) {
     try {
-      chintuWhatsApp = createChintuWhatsAppHandoff(prisma, whatsApp.meta, handoffConfig);
+      chintuWhatsApp = createChintuWhatsAppHandoff(prisma, whatsApp.meta, {
+        ...handoffConfig,
+        d10: whatsApp.d10,
+        localeRoutes: chintuWhatsAppLocaleRoutes,
+      });
     } catch {
       console.warn('[chintu:whatsapp] invalid_handoff_configuration');
     }
@@ -197,6 +213,20 @@ async function main() {
   };
   const onFlowReply =
     chintuWhatsApp && createChintuDetailsReplyHandler(prisma, chintuWhatsApp.findDetailsFormRequest);
+  const d10WhatsAppKey = process.env.CHINTU_D10_WHATSAPP_KEY?.trim();
+  if (d10WhatsAppKey && whatsApp.d10 && chintuWhatsApp && onFlowReply) {
+    app.use(
+      '/api/internal/d10/whatsapp/flow-reply',
+      createD10WhatsAppFlowReplyRouter({
+        key: d10WhatsAppKey,
+        businessId: whatsApp.d10.businessId,
+        businessExists: async () =>
+          Boolean(await prisma.business.findUnique({ where: { id: handoffConfig.businessId }, select: { id: true } })),
+        findRequest: chintuWhatsApp.findDetailsFormRequest,
+        receive: onFlowReply,
+      }),
+    );
+  }
   app.use('/api/messages/whatsapp/webhook', createWhatsAppWebhookRouter(whatsApp, messages, onFlowReply));
   app.use(express.json({ limit: '5mb' }));
 
@@ -220,6 +250,23 @@ async function main() {
   // Business profiler → knowledge base: a finished profile (re)writes the business's `Business Profile.md`.
   const profiler = getBusinessProfiler(prisma);
   const knowledgeBase = configureKnowledgeBase(prisma, profiler);
+  const adminToken = localAdminToken(databaseEndpoint);
+  if (adminToken) {
+    app.use(
+      '/api/local-admin',
+      generalLimiter,
+      createLocalAdminRouter(prisma, knowledgeBase, adminToken, callingReadBridge?.getCallSummary, {
+        audit,
+        mutations: {
+          users: createLocalAdminUserMutations(prisma),
+          businesses: createLocalAdminBusinessMutations(prisma, {
+            protectedBusinessIds: [process.env.CHINTU_WHATSAPP_BUSINESS_ID?.trim() ?? ''],
+          }),
+          notes: true,
+        },
+      }),
+    );
+  }
   profiler.onDone(async ({ businessId }) => {
     if (businessId) await knowledgeBase.syncBusinessProfile(businessId);
   });
@@ -262,6 +309,16 @@ async function main() {
       createReceptionRecordingRouter(receptionRecording, receptionReply),
     );
   }
+  if (receptionLive) {
+    app.get('/api/calls/ivr/reception-greeting/:token', generalLimiter, (req, res) => {
+      const audio = receptionLive.getOpeningAudio(String(req.params.token));
+      if (!audio) {
+        res.status(404).end();
+        return;
+      }
+      res.set('Cache-Control', 'private, no-store').type('audio/wav').send(audio);
+    });
+  }
   app.use(
     '/api/calls/ivr',
     generalLimiter,
@@ -270,7 +327,12 @@ async function main() {
       publicBaseUrl,
       receptionNumber,
       receptionGreeting: receptionLive?.openingGreeting,
-      receptionNotice: receptionLive ? receptionRecording?.noticeXml : undefined,
+      receptionNotice: receptionLive && receptionRecording
+        ? async (callId, greetedByIvr, callerNumber) => {
+            const preferred = await getPreferredCallerLanguage(callerNumber).catch(() => null);
+            return receptionRecording.noticeXml(callId, greetedByIvr, chintuLanguage(preferred));
+          }
+        : undefined,
       receptionReply,
     }),
   );
@@ -319,9 +381,9 @@ async function main() {
   app.use('/api/knowledge-base', generalLimiter, createKnowledgeBaseRouter(jwtSecret, knowledgeBase));
   // audio-maker (Gemini TTS call prompts + IVR) and image-maker (Nano Banana, on-brand). Public file routes serve
   // prompts to the telephony provider and images to pages; ids are unguessable.
-  app.use('/api/audio', generalLimiter, createAudioPublicRouter());
+  app.use('/api/audio', generalLimiter, createAudioPublicRouter(prisma));
   app.use('/api/audio-maker', generalLimiter, createAudioMakerRouter(prisma, jwtSecret));
-  app.use('/api/images', generalLimiter, createImagePublicRouter());
+  app.use('/api/images', generalLimiter, createImagePublicRouter(prisma));
   app.use('/api/image-maker', generalLimiter, createImageMakerRouter(prisma, jwtSecret));
 
   // MCP is the main surface ("Business MCP in 5 minutes"): remote MCP at /mcp (OAuth) + WebMCP session API,
@@ -331,6 +393,7 @@ async function main() {
       businessMcp,
       guardDirectMessageContribution(messagesMcp, communicationsOptions),
       callingMcp,
+      createReceptionTranscriptionMcp(),
       paymentsMcp,
       websiteMcp,
       membersMcp,
@@ -377,9 +440,10 @@ async function main() {
     if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
   });
 
-  const server = app.listen(port, '0.0.0.0', () => {
+  const listenHost = adminToken ? '127.0.0.1' : '0.0.0.0';
+  const server = app.listen(port, listenHost, () => {
     console.log(
-      `[server] listening on 0.0.0.0:${port} cors=${JSON.stringify(corsOrigin)} database=postgresql`,
+      `[server] listening on ${listenHost}:${port} cors=${JSON.stringify(corsOrigin)} database=postgresql`,
     );
   });
   receptionLive?.attach(server);
@@ -401,6 +465,7 @@ async function main() {
     ]);
     await whatsApp.web.shutdown();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    await audit.flush();
     await prisma.$disconnect();
   };
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {

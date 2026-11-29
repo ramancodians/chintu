@@ -60,7 +60,13 @@ function parseList<T>(schema: z.ZodType<T>, value: unknown): T[] {
 }
 
 export const parseServices = (value: unknown) => parseList(ServiceItem, value);
-export const parseHours = (value: unknown) => parseList(HoursItem, value);
+export const parseHours = (value: unknown) =>
+  parseList(HoursItem, value).map((item) => ({
+    ...item,
+    time: item.time.replace(/(\b\d{1,2}:\d{2}[ \t]*)(am|pm)\b/gi, (_match, time: string, period: string) =>
+      time + period.toUpperCase(),
+    ),
+  }));
 export const parseGallery = (value: unknown) => parseList(GalleryItem, value);
 
 /** Business.labels JSON → per-business label overrides (string values only). */

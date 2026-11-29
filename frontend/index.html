@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN" dir="ltr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Chintu</title>
+    <script type="module" src="./landing-locales.ts"></script>
     <style>
       body {
         margin: 0;
@@ -23,6 +24,8 @@
       .contact-actions {
         display: grid;
         gap: 0.625rem;
+        width: max-content;
+        max-width: min(100%, 24rem);
       }
 
       .call-link,
@@ -55,14 +58,38 @@
       }
 
       .call-link:focus-visible,
-      .contact-link:focus-visible {
+      .contact-link:focus-visible,
+      .locale-picker select:focus-visible {
         outline: 2px solid #183c32;
         outline-offset: 4px;
       }
 
-      .call-link span {
+      .call-link bdi {
         font-size: 0.875rem;
         font-weight: 400;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .locale-picker:not([hidden]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.25rem;
+        color: #2a453c;
+        font-size: 0.875rem;
+      }
+
+      .locale-picker select {
+        max-width: 100%;
+        min-height: 2.5rem;
+        padding-inline: 0.5rem;
+        border: 1px solid #b9c9c1;
+        border-radius: 0.45rem;
+        background: #fff;
+        color: #183c32;
+        font: inherit;
       }
     </style>
   </head>
@@ -70,10 +97,16 @@
     <main>
       <div class="contact-actions">
         <a class="call-link" href="tel:+912269874569">
-          Call Chintu
-          <span>+91 22 6987 4569</span>
+          <span id="call-label">Call Chintu</span>
+          <bdi dir="ltr">+91 22 6987 4569</bdi>
         </a>
-        <a class="contact-link" href="/chintu-ai.vcf" download="chintu-ai.vcf">Contact Chintu</a>
+        <a class="contact-link" id="contact-label" href="/chintu-ai.vcf" download="chintu-ai.vcf"
+          >Contact Chintu</a
+        >
+        <label class="locale-picker" id="locale-picker" hidden>
+          <span id="language-label">Language</span>
+          <select id="landing-language"></select>
+        </label>
       </div>
     </main>
   </body>

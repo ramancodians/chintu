@@ -25,7 +25,11 @@ export interface IvrRouterOptions {
   /** Dedicated Chintu number in E.164 format, with no business assignment. */
   receptionNumber?: string;
   receptionGreeting?: (callId: string, callerNumber: string) => Promise<string | undefined>;
-  receptionNotice?: (callId: string, greetedByIvr: boolean) => Promise<string | undefined>;
+  receptionNotice?: (
+    callId: string,
+    greetedByIvr: boolean,
+    callerNumber: string,
+  ) => Promise<string | undefined>;
   receptionReply?: (callId: string, callerNumber: string, greetedByIvr?: boolean) => string | Promise<string>;
 }
 
@@ -64,13 +68,15 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
     const value = (req.body as Record<string, unknown> | undefined)?.[name] ?? req.query[name];
     return typeof value === 'string' ? value.trim() : '';
   };
+  const businessExists = (id: string) => prisma.business.findUnique({ where: { id }, select: { id: true } });
 
   router.post('/answer', async (req: Request, res: Response) => {
     const to = field(req, 'To').replace(/^(?!\+)/, '+');
-    const number = await prisma.businessPhoneNumber.findUnique({
+    const rental = await prisma.businessPhoneNumber.findUnique({
       where: { phoneNumber: to },
       select: { businessId: true, status: true },
     });
+    const number = rental && (await businessExists(rental.businessId)) ? rental : null;
     if (!number && to === options.receptionNumber) {
       res.set('Cache-Control', 'no-store');
       const callUuid = field(req, 'CallUUID');
@@ -99,12 +105,14 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
         console.warn('[chintu:reception] Could not load the returning caller greeting');
         return undefined;
       });
-      const notice = await options.receptionNotice?.(callUuid, Boolean(opening)).catch((error: unknown) => {
-        console.error(
-          '[chintu:reception] Could not prepare recording notice',
-          error instanceof Error ? error.name : 'unknown',
-        );
-      });
+      const notice = await options
+        .receptionNotice?.(callUuid, Boolean(opening), caller)
+        .catch((error: unknown) => {
+          console.error(
+            '[chintu:reception] Could not prepare recording notice',
+            error instanceof Error ? error.name : 'unknown',
+          );
+        });
       const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-hi-v1.wav`;
       const reply =
         notice ??
@@ -135,7 +143,10 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
   router.post('/digits/:businessId', async (req: Request, res: Response) => {
     const businessId = String(req.params.businessId);
     const digit = field(req, 'Digits').slice(0, 1);
-    const ivr = /^[A-Za-z0-9_-]{1,64}$/.test(businessId) ? await options.liveIvr(businessId) : null;
+    const ivr =
+      /^[A-Za-z0-9_-]{1,64}$/.test(businessId) && (await businessExists(businessId))
+        ? await options.liveIvr(businessId)
+        : null;
     if (!ivr) {
       xml(res, '<Hangup/>');
       return;

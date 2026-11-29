@@ -1,0 +1,100 @@
+# Chintu
+
+Chintu is a business automation platform with live phone reception, voice signup, WhatsApp intake, business knowledge, and agent tools over MCP.
+
+## Manage production from the local admin
+
+Open [Chintu admin](http://localhost:6173/admin). The **Production data** badge identifies the preview connected to live PostgreSQL over SSH. The admin reads reception history, eligible recordings, saved transcripts and Markdown knowledge from the VPS. It requires no local database.
+
+Admins can edit names, confirm deletion of users with no owned businesses, and create or edit Markdown notes in a business vault. Each business has a required owner in PostgreSQL. Generated Obsidian profile, Bases and template files are managed by Chintu. The note editor checks the saved version to prevent stale edits.
+
+The business view offers **Delete business** and shows active billing, integrations and other linked records. **Force delete business** lets an admin override those blockers. It requires typing the exact business ID and acknowledging the override. The owner account stays in place. Memberships and primary-business links clear, while the vault, billing, provider, call and audit history retain their original business ID. Chintu checks that the business still exists before serving public assets or starting new provider work.
+
+The **Audit log** records admin reads and writes, MCP calls and assistant tool calls as they occur. The async collector stores action, result, timing and internal IDs. It excludes tool payloads, note contents and credentials.
+
+Run `pwsh -File .tmp/start-prod-admin.ps1` in the current Windows checkout to reconnect using the configured `dn-prod` SSH alias. The `chintu-admin-inspector` container stays on Chintu’s private database network without published ports. Its [standalone admin API](backend/scripts/run-local-prod-admin.ts) uses separate scoped reader and manager roles. Only the knowledge directory is mounted writable. The production preview serves saved transcripts and reserves capability actions and new transcription for the development stack.
+
+## Local engineering setup
+
+1. Install Bun and start a local PostgreSQL instance with a development database.
+2. Copy `backend/.env.example` to `backend/.env`. Set `DATABASE_URL` and a random `JWT_SECRET`. If you use an API port other than `3000`, export its value as `CHINTU_CAPABILITY_API_PORT` for the preview.
+3. Run these commands from the repository root.
+
+   ```sh
+   bun install --frozen-lockfile
+   bun run db:generate
+   bun run --cwd backend db:deploy
+   bun run dev
+   ```
+
+The browser preview is at [localhost:6173](http://localhost:6173). The API readiness endpoint is `/api/health/ready` on the API port. To enable the admin in this development stack, export the same random `CHINTU_LOCAL_ADMIN_TOKEN` to both processes before starting. The development stack requires a loopback PostgreSQL connection for admin. See [backend environment options](backend/.env.example).
+
+In the current Windows engineering checkout, `.tmp/start-capability-local.ps1` starts the seeded local stack. The script and its fixtures are checkout-local.
+
+## Debugging tools
+
+| Surface                                        | How to use it                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Admin](http://localhost:6173/admin)           | Inspect users, businesses, call logs, eligible recordings, saved transcripts and knowledge. The seeded local stack also includes a [sample user](http://localhost:6173/admin#user=cmx1m41qt0000ogewb0d3wq8w) and a [sample vault graph](http://localhost:6173/admin#business=chintu-local-capability&view=graph). |
+| [Capability](http://localhost:6173/capability) | Choose **Use local test workspace**, then **Transcribe a recording**. In the seeded workspace, use finalized recording UUID `f5af52ec-5e69-4edb-94cb-5f7909971841`.                                                                                                                                     |
+| [Form gallery](http://localhost:6173/ui)       | Try 11 shared form examples and 7 Flow-only controls with a linked WhatsApp Flow simulator and the real compiled JSON.                                                                                                                                                                                  |
+| Agent MCP                                      | The OAuth `/mcp` endpoint and Capability session use the same tool registry. Agents can invoke `transcribe_call_recording` with a finalized reception call UUID when authorized.                                                                                                                        |
+
+Configure `OPENROUTER_API_KEY` and bind transcription to one operator-owned workspace in [AI model settings](backend/config/ai-models.ts). The owner needs both communications-read and AI-use scopes. The tool sends eligible audio to OpenRouter’s speech-to-text endpoint and summarizes the returned transcript through OpenRouter. It returns the transcript, summary, outcome and explicit follow-ups. It skips missing, unfinished and declined recordings.
+
+In the admin, expand a call to load its recording and view its saved transcript. **Transcribe recording** generates a private transcript for eligible local audio when OpenRouter is configured. A consent-checked Calling Service binding can supply an existing workspace transcript. Provider-only recordings need a playback source. The local demo includes a synthetic recording and saved transcript.
+
+Chintu displays times in IST with AM/PM by default. An explicitly configured workspace timezone still applies to its scheduling. API timestamps retain their ISO formats.
+
+## D10 WhatsApp sender
+
+Chintu can use the D10 Dental platform sender for its configured operator workspace. The D10 service holds the Meta credential and authenticates Chintu with `CHINTU_D10_WHATSAPP_KEY`. Businesses can still link their own WhatsApp Web or WhatsApp Business number.
+
+For voice intake, Chintu sends the approved Details Flow only after the caller agrees. D10 checks the published Flow, the exact approved template and the signed Chintu receipt endpoint before dispatch. Chintu matches replies against the saved caller number, provider message ID and Flow token before recording the submission. A free-text follow-up requires a verified Chintu conversation in the D10 service window.
+
+The sender is **D10 Dental (+91 81230 61347)**. The English template `chintu_details_v1` was submitted to Meta with the published Details Flow. Dispatch stays unavailable while approval or bridge configuration is pending. Each additional language needs its own published Flow and approved template.
+
+## AI model access
+
+The assistant, business profile, reception, and recording summary use task-specific model settings in [the AI config](backend/config/ai-models.ts). The OpenRouter client uses a single runtime key. The assistant and recording summary accept an optional `model_level`. The authenticated `GET /api/ai/model-levels` endpoint and the MCP tool `list_ai_model_levels` show the choices permitted by the current workspace's paid term. The local synthetic workspace has an AI Pro term for testing.
+
+| Plan                | Available levels            |
+| ------------------- | --------------------------- |
+| Base and AI Starter | Fast                        |
+| AI Plus             | Fast and Balanced           |
+| AI Pro              | Fast, Balanced and Advanced |
+
+Separate checkout pricing for these AI plans remains to be set. The current public phone line is pinned to the deployed Gemini release. The new OpenRouter reception path uses an utterance transcription request, a dialogue request, and a speech request.
+
+## Indian languages
+
+The [engineering instructions](AGENTS.md) require Indian-language coverage for product work. The [shared locale registry](shared/locales.ts) lists Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia, Assamese, Urdu, and Indian English. The localized landing and Chintu Details form include all 13 choices. Urdu switches the landing to right-to-left. Translated form copy keeps field and option IDs stable.
+
+The [localized Details preview](http://localhost:6173/ui?example=details&lang=ur) shows the form and the exact compiled Flow JSON. The OpenRouter call path supports explicit language selection for the current call and an explicit request to save it for future calls. The recording transcription tool accepts a known `language` hint.
+
+Production still needs approved WhatsApp Flow and template assets for each routable language. Meta's current template locale list omits Assamese and Odia. Those form translations are available in code and cannot yet be selected for an automatic template send. Full localization also requires translation of the engineering screens and verification of recording disclosures and real phone playback. [Meta template languages](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/supported-languages)
+
+## D10 WhatsApp sender
+
+D10’s platform number ending in 1347 is the designated shared sender once a user-owned Chintu workspace is assigned. The server bridge uses the private VPS Docker network. D10 holds the Meta token and verifies the approved Flow, recipient consent and send receipt. Chintu verifies the signed reply and matches it to the original send and caller’s intake before saving the answers. Businesses can still connect their own WhatsApp account.
+
+The English Chintu Details Flow `2565594507286489` is published on D10’s WhatsApp account. Meta approved English utility template `chintu_details_v1` with ID `27170816325948980`. The Chintu reply endpoint is live. Automatic starts require both bridge services and an approved template for the selected language. [Meta template publishing](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/)
+
+After the test reset, the configured sender workspace was gone. Its binding was cleared in both services. A signed request scoped to the deleted workspace returned HTTP 422. Both bridge services are deployed and healthy. The D10 gateway confirmed sending is disabled until a user-owned workspace is assigned. [D10 VPS deployment](https://github.com/ramancodians/d10/actions/runs/46287144150)
+
+## Current findings
+
+The final local suite passed 149 tests. Backend type checking and the production frontend build passed.
+
+- Production reception uses Gemini speech recognition, dialogue and speech synthesis. Voice signup confirms the caller’s name and location, and a returning caller can be greeted before the recording notice. Signed callback and saved-profile checks passed.
+- A test WhatsApp message through the linked sender was received. Automatic signup Flow delivery requires a connected Meta Cloud sender, published Flow and an approved template.
+- The local admin is connected to production. The check returned 4 users and 2 businesses, and the test caller’s reception history had 16 calls and 5 available recordings. WAV playback passed. The inspected calls had no saved transcripts.
+- Production applied `20261129200000_audit_events` and `20261129201000_restrict_business_owner_delete`. Both migrations are recorded as successful. PostgreSQL requires a valid owner for every business and blocks owner deletion. Production admin reads and denied requests appeared in the audit table. Name editing, non-owner deletion, and both owner guards passed with isolated fixtures.
+- The force-delete control is live in the local production-backed admin. Exact-ID confirmation, billing override and async audit passed. The production audit recorded successful force deletion of the test business and a separate successful deletion of its former owner.
+- The Chintu WhatsApp Web test sender is disconnected and its stored keys and credentials were cleared. The existing conversation history and optional WhatsApp linking are available.
+- The local admin API and UI checks passed with synthetic records. The sample vault shows four notes, six link references, and one unresolved target. The gallery checks covered linked inputs, dynamic options, visibility, validation, and submission.
+- OpenRouter returned a transcript and summary from a synthetic recording, and the speech endpoint returned phone-pipeline audio. The live checks used synthetic calls. Production callers and recordings were outside the tests.
+- A signed simulated Plivo stream using the real OpenRouter models confirmed spoken name and location, saved the test profile, and greeted the caller by name on its second connection.
+- The Fast, Balanced, and Advanced models each returned an OpenRouter response. Synthesized samples in all 13 locales yielded 24 kHz speech, resampled to 8 kHz for transcription tests. Scribe v2 preserved the expected script on 11 automatic checks. Explicit Punjabi and Urdu hints returned the expected scripts, and an Assamese hint corrected the name spelling. Native-speaker playback and first-call language detection still need verification.
+
+[Calling architecture](docs/architecture/chintu-calling.md) · [Backend setup](backend/README.md) · [Deployment runbook](docs/runbooks/deploy.md)

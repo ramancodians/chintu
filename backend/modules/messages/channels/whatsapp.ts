@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../../../lib/prisma';
+import { createD10WhatsAppSender, D10WhatsAppSendUnconfirmed, type D10WhatsAppSender } from './d10-whatsapp';
 import type { ChannelAdapter, ChannelSendResult, OutboundChannelMessage } from './types';
 import { whatsAppEncryptionKey } from './whatsapp-crypto';
 import { MetaWhatsAppClient } from './whatsapp-meta';
@@ -44,6 +45,7 @@ export class WhatsAppChannelAdapter implements ChannelAdapter {
     private readonly web: WhatsAppWebService,
     private readonly meta: WhatsAppOnboardingService,
     private readonly metaClient: () => MetaWhatsAppClient,
+    private readonly d10?: D10WhatsAppSender,
   ) {}
 
   async send(message: OutboundChannelMessage): Promise<ChannelSendResult> {
@@ -67,6 +69,19 @@ export class WhatsAppChannelAdapter implements ChannelAdapter {
       return { providerMessageId: result.providerMessageId };
     }
     if (webReady) return this.sendWeb(message);
+    if (this.d10?.businessId === message.businessId) {
+      const result = await this.d10.send({
+        kind: 'text',
+        requestId: message.messageId,
+        to: message.to,
+        body: message.body,
+      });
+      if (result.status === 'accepted') return { providerMessageId: result.providerMessageId };
+      if (result.status === 'unknown') throw new D10WhatsAppSendUnconfirmed();
+      throw new Error(
+        'The D10 WhatsApp sender could not send this message. A recent reply is required for text.',
+      );
+    }
     throw new Error('WhatsApp is not connected. Connect WhatsApp Business or WhatsApp Web first.');
   }
 
@@ -79,6 +94,7 @@ export interface WhatsAppProviders {
   config: WhatsAppMetaConfig;
   web: WhatsAppWebService;
   meta: WhatsAppOnboardingService;
+  d10?: D10WhatsAppSender;
   adapter: WhatsAppChannelAdapter;
 }
 
@@ -109,5 +125,6 @@ export function createWhatsAppProviders(
   });
   let client: MetaWhatsAppClient | undefined;
   const metaClient = () => (client ??= new MetaWhatsAppClient({ graphApiVersion: config.graphApiVersion }));
-  return { config, web, meta, adapter: new WhatsAppChannelAdapter(prisma, web, meta, metaClient) };
+  const d10 = createD10WhatsAppSender();
+  return { config, web, meta, d10, adapter: new WhatsAppChannelAdapter(prisma, web, meta, metaClient, d10) };
 }

@@ -68,7 +68,9 @@ test('confirms each detail, resumes after an incomplete call, and asks explicit 
     });
     expect(second.greeting().en).toContain('Which city or area');
     expect(second.greeting().en).toContain('Hello, Raman.');
-    expect(second.greeting(true).en).toBe('I’m Chintu, your AI assistant. Which city or area are you calling from?');
+    expect(second.greeting(true).en).toBe(
+      'I’m Chintu, your AI assistant. Which city or area are you calling from?',
+    );
     expect((await answer(second, 'I am in Pune', 'provide', 'Pune'))?.en).toContain('I heard Pune');
     expect((await answer(second, 'No', 'no'))?.en).toContain('Which city or area');
     expect((await answer(second, 'Bengaluru', 'provide'))?.en).toContain('I heard Bengaluru');
@@ -86,7 +88,9 @@ test('confirms each detail, resumes after an incomplete call, and asks explicit 
       handoff: { status: 'queued', callId },
     });
     expect(JSON.stringify(profile)).not.toContain(caller);
-    expect(delivered).toEqual([{ callerNumber: caller, callId, intakeId: profile!.intakeId }]);
+    expect(delivered).toEqual([
+      { callerNumber: caller, callId, intakeId: profile!.intakeId, language: 'en' },
+    ]);
 
     const returning = await openReceptionIntake({ ...options, callId: randomUUID(), store: reopened });
     expect(returning.greeting().en).toContain('Hello, Raman.');
@@ -121,6 +125,32 @@ test('anonymous calls can continue after intake and never store a profile or sen
     expect(await answer(intake, 'Send me the form', 'yes')).toBeNull();
     expect(queued).toEqual([]);
     expect(await readdir(directory)).toEqual([]);
+  } finally {
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
+test('uses the played permission prompt language after a code-switched yes', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'chintu-reception-language-'));
+  const store = createReceptionProfileStore(directory);
+  const calls: Parameters<QueueReceptionDetailsForm>[0][] = [];
+  try {
+    await store.update(caller, (current) => ({ ...current, name: 'Raman', location: 'Chennai' }));
+    const intake = await openReceptionIntake({
+      callerNumber: caller,
+      callId: randomUUID(),
+      languages: ['ta', 'en'],
+      language: 'ta',
+      store,
+      queueDetailsForm: async (details) => {
+        calls.push(details);
+        return 'queued';
+      },
+    });
+    expect(played(intake, intake.greeting())?.language).toBe('ta');
+    await intake.respond('Yes', async () => ({ action: 'yes', evidence: 'Yes', language: 'en' }), signal);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.language).toBe('ta');
   } finally {
     await rm(directory, { force: true, recursive: true });
   }
@@ -194,7 +224,7 @@ test('consent is claimed once and an uncertain send is not retried on a later ca
     expect((await answer(concurrent, 'Yes', 'yes'))?.en).toContain('couldn’t confirm');
     release.resolve('unknown');
     expect((await pending)?.en).toContain('couldn’t confirm');
-    expect(requests).toEqual([{ callerNumber: caller, callId, intakeId: profile.intakeId }]);
+    expect(requests).toEqual([{ callerNumber: caller, callId, intakeId: profile.intakeId, language: 'en' }]);
     const restarted = createReceptionProfileStore(directory);
     const returning = await openReceptionIntake({ ...options, callId: randomUUID(), store: restarted });
     expect(await restarted.get(caller)).toMatchObject({ handoff: { status: 'unknown' } });

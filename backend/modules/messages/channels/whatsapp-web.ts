@@ -109,6 +109,9 @@ export class WhatsAppWebService {
 
   async start(businessId: string): Promise<WhatsAppWebStatus> {
     if (!this.encryptionKey) throw new Error('WHATSAPP_ENCRYPTION_KEY is not configured');
+    if (!(await this.workspaceAvailable(businessId))) {
+      return { status: 'disconnected', qrDataUrl: null, connectedAt: null, error: null };
+    }
     const existing = this.sessions.get(businessId);
     if (existing?.connecting) return this.snapshot(existing);
     if (existing?.status === 'awaiting_scan' || existing?.status === 'connected')
@@ -166,6 +169,7 @@ export class WhatsAppWebService {
 
   /** Send a text through the linked device. Returns the namespaced provider message id. */
   async sendText(businessId: string, to: string, text: string): Promise<string> {
+    if (!(await this.workspaceAvailable(businessId))) throw new Error('The business is no longer available.');
     const session = this.sessions.get(businessId);
     if (session?.status !== 'connected' || !session.socket?.user)
       throw new Error('The WhatsApp linked device is not connected. Reconnect it and try again.');
@@ -194,9 +198,26 @@ export class WhatsAppWebService {
     };
   }
 
+  private async workspaceAvailable(businessId: string): Promise<boolean> {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { id: true },
+    });
+    if (business) return true;
+    const session = this.sessions.get(businessId);
+    if (session) {
+      session.stopped = true;
+      if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
+      this.sessions.delete(businessId);
+      session.socket?.end(new Error('Chintu business removed'));
+    }
+    return false;
+  }
+
   private async connect(businessId: string, session: Session): Promise<void> {
     session.connecting = true;
     try {
+      if (!(await this.workspaceAvailable(businessId))) return;
       const { state, saveCreds } = await usePrismaBaileysAuthState(
         this.prisma,
         businessId,
@@ -212,13 +233,15 @@ export class WhatsAppWebService {
       this.bind(businessId, socket);
       socket.ev.on('creds.update', () => {
         if (!session.stopped && session.socket === socket)
-          void saveCreds().catch(() => console.error('[whatsapp-web] credential persistence failed'));
+          void this.workspaceAvailable(businessId)
+            .then((available) => (available ? saveCreds() : undefined))
+            .catch(() => console.error('[whatsapp-web] credential persistence failed'));
       });
       socket.ev.on('connection.update', (update) => {
         if (session.socket === socket)
-          void this.handleUpdate(businessId, session, update).catch(() =>
-            console.error('[whatsapp-web] connection state persistence failed'),
-          );
+          void this.workspaceAvailable(businessId)
+            .then((available) => (available ? this.handleUpdate(businessId, session, update) : undefined))
+            .catch(() => console.error('[whatsapp-web] connection state persistence failed'));
       });
     } catch (error) {
       session.status = 'error';
@@ -233,7 +256,9 @@ export class WhatsAppWebService {
   private bind(businessId: string, socket: Socket) {
     const queue = (work: () => Promise<unknown>) => {
       this.pending = this.pending
-        .then(work)
+        .then(async () => {
+          if (await this.workspaceAvailable(businessId)) await work();
+        })
         .then(() => undefined)
         .catch((error) => console.error('[whatsapp-web] inbox persistence failed', error));
     };

@@ -1,8 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { chintuLanguage, chintuLanguages, type ChintuLanguage } from '../../../shared/locales';
+import {
+  isMetaTemplateLanguage,
+  metaTemplateLanguages,
+  type ChintuWhatsAppLocaleRoutes,
+} from '../../config/chintu-whatsapp-locales';
 import type { Prisma } from '../../generated/prisma/client';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import type { PrismaClient } from '../../lib/prisma';
+import type { D10WhatsAppSender } from './channels/d10-whatsapp';
 import { toWhatsAppRecipient } from './channels/whatsapp-meta';
 import type { WhatsAppProviders } from './channels/whatsapp';
 import { WhatsAppFlowError, WhatsAppFlowManager } from './whatsapp-flows';
@@ -25,6 +32,7 @@ const handoffInput = z.object({
   callerNumber: z.string().min(1).max(64),
   callId: z.string().min(1).max(128),
   intakeId: z.string().min(1).max(128),
+  language: z.enum(chintuLanguages).optional(),
 });
 const token = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
 const jobSchema = z.object({
@@ -34,6 +42,7 @@ const jobSchema = z.object({
   intakeId: handoffInput.shape.intakeId,
   flowToken: token,
   routeKey: z.string(),
+  language: handoffInput.shape.language,
   phoneNumberId: providerId,
   attempts: z.number().int().nonnegative(),
   nextAttempt: z.number().int().nonnegative(),
@@ -67,7 +76,15 @@ type Credentials = NonNullable<Awaited<ReturnType<MetaAccounts['credentialsFor']
 
 type Config = z.input<typeof configSchema> & {
   http?: (url: URL, options: RequestInit) => Promise<Response>;
+  localeRoutes?: ChintuWhatsAppLocaleRoutes;
+  d10?: D10WhatsAppSender;
 };
+
+type RouteConfig = z.output<typeof configSchema>;
+
+function bindRoute(config: RouteConfig, usesD10: boolean) {
+  return { config, key: digest(JSON.stringify(usesD10 ? ['d10', config] : config)) };
+}
 
 function statusFor(row: JobRow, job: Job): HandoffResult {
   if (job.phase === 'unknown' || job.phase === 'dispatching') return 'unknown';
@@ -112,8 +129,27 @@ function approvedFlowTemplate(raw: unknown, config: z.output<typeof configSchema
 /** Uses the existing Message table as a durable outbox and Meta's wamid for delivery status webhooks. */
 export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAccounts, options: Config) {
   const config = configSchema.parse(options);
+  const d10 = options.d10;
+  if (d10 && (d10.businessId !== config.businessId || d10.phoneNumberId !== config.phoneNumberId)) {
+    throw new Error('The D10 WhatsApp sender does not match the Chintu handoff route.');
+  }
   const http = options.http ?? fetch;
-  const routeKey = digest(JSON.stringify(config));
+  const legacy = bindRoute(config, Boolean(d10));
+  const legacyLanguage = chintuLanguage(config.templateLanguage.split('_')[0]);
+  const localized = new Map<ChintuLanguage, ReturnType<typeof bindRoute>>();
+  for (const [language, assets] of Object.entries(options.localeRoutes ?? {})) {
+    const code = chintuLanguage(language);
+    const route = configSchema.parse({ ...config, ...assets });
+    if (
+      !code ||
+      code !== language ||
+      !isMetaTemplateLanguage(code) ||
+      !metaTemplateLanguages[code].some((languageCode) => languageCode === route.templateLanguage)
+    ) {
+      throw new Error('Invalid Chintu WhatsApp language route.');
+    }
+    localized.set(code, bindRoute(route, Boolean(d10)));
+  }
   const scope = {
     businessId: config.businessId,
     channel: 'WHATSAPP' as const,
@@ -121,6 +157,19 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
   let timer: ReturnType<typeof setInterval> | undefined;
   let active: Promise<void> | undefined;
   let closed = false;
+
+  function routeFor(language: ChintuLanguage | undefined, pinnedKey?: string) {
+    if (!language) return !pinnedKey || legacy.key === pinnedKey ? legacy : undefined;
+    if (!isMetaTemplateLanguage(language)) return;
+    const route = localized.get(language);
+    if (route && (!pinnedKey || route.key === pinnedKey)) return route;
+    if (
+      language === legacyLanguage &&
+      (!pinnedKey || legacy.key === pinnedKey) &&
+      metaTemplateLanguages[language].some((languageCode) => languageCode === config.templateLanguage)
+    )
+      return legacy;
+  }
 
   function graphUrl(path: string) {
     return new URL(`https://graph.facebook.com/${config.graphApiVersion}/${path}`);
@@ -146,7 +195,12 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
       : null;
   }
 
-  async function checkAssets(credentials: Credentials) {
+  async function checkAssets(credentials: Credentials | null, route: RouteConfig) {
+    if (d10) {
+      const { flowId, templateName, templateLanguage } = route;
+      return d10.checkForm({ flowId, templateName, templateLanguage });
+    }
+    if (!credentials) return;
     const manager = new WhatsAppFlowManager({
       wabaId: credentials.wabaId,
       accessToken: credentials.accessToken,
@@ -154,12 +208,12 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
       http,
     });
     const url = graphUrl(`${credentials.wabaId}/message_templates`);
-    url.searchParams.set('name', config.templateName);
-    url.searchParams.set('language', config.templateLanguage);
+    url.searchParams.set('name', route.templateName);
+    url.searchParams.set('language', route.templateLanguage);
     url.searchParams.set('fields', 'name,language,status,components');
     url.searchParams.set('limit', '25');
     const [flow, response] = await Promise.all([
-      manager.get(config.flowId),
+      manager.get(route.flowId),
       http(url, {
         headers: { Authorization: `Bearer ${credentials.accessToken}` },
         redirect: 'error',
@@ -169,7 +223,7 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
     if (flow.status !== 'PUBLISHED') return;
     if (response.status === 429 || response.status >= 500) throw new Error('template_check_unavailable');
     if (!response.ok) return;
-    return approvedFlowTemplate(await response.json(), config);
+    return approvedFlowTemplate(await response.json(), route);
   }
 
   function updatePending(row: JobRow, data: Prisma.MessageUpdateManyMutationInput) {
@@ -193,17 +247,25 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
     });
   }
 
+  const businessExists = () =>
+    prisma.business.findUnique({ where: { id: config.businessId }, select: { id: true } });
+
   async function send(row: JobRow, job: Job) {
-    if (job.routeKey !== routeKey || Date.now() - row.createdAt.getTime() >= maxAgeMs) {
+    const route = routeFor(job.language, job.routeKey)?.config;
+    if (!route || Date.now() - row.createdAt.getTime() >= maxAgeMs) {
       await reject(row, job, 'form_handoff_expired_or_reconfigured');
       return;
     }
     if (job.nextAttempt > Date.now()) return;
+    if (!(await businessExists())) {
+      await reject(row, job, 'form_handoff_business_removed');
+      return;
+    }
     let credentials: Credentials | null;
     let body: string | undefined;
     try {
-      credentials = await accountCredentials();
-      body = credentials ? await checkAssets(credentials) : undefined;
+      credentials = d10 ? null : await accountCredentials();
+      body = await checkAssets(credentials, route);
     } catch (error) {
       if (
         (error instanceof WhatsAppFlowError && [400, 404].includes(error.status)) ||
@@ -217,8 +279,12 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
       }
       return;
     }
-    if (!credentials || !body) {
+    if (!body) {
       await reject(row, job, 'form_handoff_sender_or_asset_unavailable');
+      return;
+    }
+    if (!(await businessExists())) {
+      await reject(row, job, 'form_handoff_business_removed');
       return;
     }
     // Persist the claim before the external POST. A crash after the claim is an unknown send
@@ -228,39 +294,54 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
     let receipt: string | undefined;
     let rejection: string | undefined;
     try {
-      const response = await http(graphUrl(`${credentials.phoneNumberId}/messages`), {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${credentials.accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          recipient_type: 'individual',
-          to: toWhatsAppRecipient(row.conversation.contactPhone),
-          type: 'template',
-          template: {
-            name: config.templateName,
-            language: { code: config.templateLanguage },
-            components: [
-              {
-                type: 'button',
-                sub_type: 'flow',
-                index: '0',
-                parameters: [{ type: 'action', action: { flow_token: job.flowToken } }],
-              },
-            ],
-          },
-        }),
-        redirect: 'error',
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (response.ok) {
-        const parsed = sendResponse.safeParse(await response.json());
-        if (parsed.success) receipt = parsed.data.messages[0].id;
-      } else if (
-        response.status >= 400 &&
-        response.status < 500 &&
-        ![408, 409, 425].includes(response.status)
-      ) {
-        rejection = `meta_http_${response.status}`;
+      if (d10) {
+        const outcome = await d10.send({
+          kind: 'flow',
+          requestId: row.id,
+          to: row.conversation.contactPhone,
+          flowId: route.flowId,
+          templateName: route.templateName,
+          templateLanguage: route.templateLanguage,
+          flowToken: job.flowToken,
+          consent: 'voice_confirmed',
+        });
+        if (outcome.status === 'accepted') receipt = outcome.providerMessageId;
+        if (outcome.status === 'rejected') rejection = 'd10_form_rejected';
+      } else if (credentials) {
+        const response = await http(graphUrl(`${credentials.phoneNumberId}/messages`), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${credentials.accessToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: toWhatsAppRecipient(row.conversation.contactPhone),
+            type: 'template',
+            template: {
+              name: route.templateName,
+              language: { code: route.templateLanguage },
+              components: [
+                {
+                  type: 'button',
+                  sub_type: 'flow',
+                  index: '0',
+                  parameters: [{ type: 'action', action: { flow_token: job.flowToken } }],
+                },
+              ],
+            },
+          }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (response.ok) {
+          const parsed = sendResponse.safeParse(await response.json());
+          if (parsed.success) receipt = parsed.data.messages[0].id;
+        } else if (
+          response.status >= 400 &&
+          response.status < 500 &&
+          ![408, 409, 425].includes(response.status)
+        ) {
+          rejection = `meta_http_${response.status}`;
+        }
       }
     } catch {
       // Transport failure is ambiguous. Persist the outcome without retrying the POST.
@@ -338,9 +419,10 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
   async function queueDetailsForm(input: z.input<typeof handoffInput>): Promise<HandoffResult> {
     const value = handoffInput.safeParse(input);
     if (!value.success) return 'unavailable';
-    const { callerNumber, callId, intakeId } = value.data;
+    const { callerNumber, callId, intakeId, language } = value.data;
     const phone = normalizePlivoCallerNumber(callerNumber);
-    if (!phone) return 'unavailable';
+    const route = routeFor(language);
+    if (!phone || !route || !(await businessExists())) return 'unavailable';
     const id = `chintu_details_${digest(JSON.stringify([config.businessId, intakeId]))}`;
     const existing = await prisma.message.findUnique({ where: { id }, include: { conversation: true } });
     if (existing) {
@@ -348,11 +430,18 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
       return job.success &&
         existing.conversation.businessId === config.businessId &&
         existing.conversation.contactPhone === phone &&
-        job.data.intakeId === intakeId
+        job.data.intakeId === intakeId &&
+        (!language || routeFor(language, job.data.routeKey))
         ? statusFor(existing, job.data)
         : 'unavailable';
     }
-    if (!(await accountCredentials())) return 'unavailable';
+    const credentials = d10 ? null : await accountCredentials();
+    if (!d10 && !credentials) return 'unavailable';
+    const body =
+      language || d10
+        ? await checkAssets(credentials, route.config).catch(() => undefined)
+        : 'Chintu details form';
+    if (!body) return 'unavailable';
     const job: Job = {
       kind: jobKind,
       phase: 'pending',
@@ -360,7 +449,8 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
       intakeId,
       phoneNumberId: config.phoneNumberId,
       flowToken: randomBytes(24).toString('base64url'),
-      routeKey,
+      routeKey: route.key,
+      ...(language && { language }),
       attempts: 0,
       nextAttempt: 0,
     };
@@ -378,7 +468,7 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
           author: 'SYSTEM',
           direction: 'OUTBOUND',
           status: 'QUEUED',
-          body: 'Chintu details form',
+          body,
           metadata: job,
         },
         skipDuplicates: true,
@@ -393,7 +483,9 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
       }
       const row = await tx.message.findUniqueOrThrow({ where: { id }, include: { conversation: true } });
       const saved = jobSchema.safeParse(row.metadata);
-      return row.conversationId === conversation.id && saved.success
+      return row.conversationId === conversation.id &&
+        saved.success &&
+        (!language || routeFor(language, saved.data.routeKey))
         ? statusFor(row, saved.data)
         : 'unavailable';
     });
@@ -405,6 +497,7 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
     businessId: string;
     phoneNumberId: string;
     callerNumber: string;
+    inReplyToProviderMessageId?: string;
     flowToken: string;
   }): Promise<{ messageId: string; conversationId: string; intakeId: string } | null> {
     const phone = normalizePlivoCallerNumber(input.callerNumber);
@@ -418,6 +511,9 @@ export function createChintuWhatsAppHandoff(prisma: PrismaClient, meta: MetaAcco
     const row = await prisma.message.findFirst({
       where: {
         direction: 'OUTBOUND',
+        ...(input.inReplyToProviderMessageId && {
+          providerMessageId: input.inReplyToProviderMessageId,
+        }),
         conversation: { ...scope, contactPhone: phone },
         AND: [
           { metadata: { path: ['kind'], equals: jobKind } },

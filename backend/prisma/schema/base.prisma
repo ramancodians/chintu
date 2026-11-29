@@ -59,7 +59,7 @@ model Business {
   labels             Json?
   onboardedAt        DateTime?
   userId             String
-  user               User                 @relation("BusinessOwner", fields: [userId], references: [id], onDelete: Cascade)
+  user               User                 @relation("BusinessOwner", fields: [userId], references: [id], onDelete: Restrict)
   primaryFor         User?                @relation("PrimaryBusiness")
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt

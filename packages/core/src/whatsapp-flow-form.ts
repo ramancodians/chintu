@@ -22,6 +22,16 @@ import {
 
 export const WHATSAPP_FORM_SCREEN = 'FORM';
 
+export interface WhatsAppFormCopy {
+  readonly submit: string;
+  readonly wholeNumberHint: string;
+}
+
+const defaultCopy: WhatsAppFormCopy = {
+  submit: 'Submit',
+  wholeNumberHint: 'Enter a whole number.',
+};
+
 function choicesKey(fieldId: string): string {
   return `choices_${fieldId}`;
 }
@@ -34,7 +44,7 @@ function whatsappChoices(choices: readonly FormChoice[], formField: FormField) {
   return choices.map(({ id, label, enabled = true }) => ({ id, title: label, enabled }));
 }
 
-function component(formField: FormField): FlowComponent {
+function component(formField: FormField, copy: WhatsAppFormCopy): FlowComponent {
   const { id, label, required } = formField;
   switch (formField.kind) {
     case 'text':
@@ -48,7 +58,7 @@ function component(formField: FormField): FlowComponent {
     case 'number':
       return ui.textInput(id, label, {
         'input-type': 'number',
-        'helper-text': 'Enter a whole number.',
+        'helper-text': copy.wholeNumberHint,
         pattern: '^[0-9]+$',
         required,
       });
@@ -74,11 +84,24 @@ function component(formField: FormField): FlowComponent {
 }
 
 /** Compile the typed form to a Flow JSON asset for the existing draft upload route. */
-export function compileWhatsAppForm(definition: FormDefinition): FlowJson {
+export function compileWhatsAppForm(
+  definition: FormDefinition,
+  copy: WhatsAppFormCopy = defaultCopy,
+): FlowJson {
   defineForm(definition);
   const description = definition.description?.trim();
   if (definition.title.length > 80 || (description && description.length > 4096)) {
     throw new Error('WhatsApp allows an 80-character heading and a 4096-character description.');
+  }
+  if (
+    !copy.submit.trim() ||
+    copy.submit.length > 35 ||
+    !copy.wholeNumberHint.trim() ||
+    copy.wholeNumberHint.length > 80
+  ) {
+    throw new Error(
+      'WhatsApp form copy requires a submit label up to 35 characters and a number hint up to 80.',
+    );
   }
   const labelLimits: Partial<Record<FormField['kind'], number>> = {
     select: 20,
@@ -113,7 +136,7 @@ export function compileWhatsAppForm(definition: FormDefinition): FlowJson {
         };
       }
     }
-    const input = component(formField);
+    const input = component(formField, copy);
     if (!visibleWhen) return input;
     const parentGate = conditions.get(visibleWhen.fieldId);
     const expected = typeof visibleWhen.equals === 'string' ? `'${visibleWhen.equals}'` : 'true';
@@ -128,7 +151,7 @@ export function compileWhatsAppForm(definition: FormDefinition): FlowJson {
     ...(description ? [ui.body(description)] : []),
     ...inputs,
     ui.footer(
-      'Submit',
+      copy.submit,
       action.complete(Object.fromEntries(definition.fields.map(({ id }) => [id, field(id)]))),
     ),
   ];

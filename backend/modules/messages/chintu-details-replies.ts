@@ -4,8 +4,13 @@ import { isE164 } from '../../lib/phone';
 import type { PrismaClient } from '../../lib/prisma';
 import type { WhatsAppFlowReply } from './whatsapp-router';
 
-type FindDetailsFormRequest = (
-  input: Pick<WhatsAppFlowReply, 'businessId' | 'phoneNumberId' | 'callerNumber'> & { flowToken: string },
+export type FindDetailsFormRequest = (
+  input: Pick<
+    WhatsAppFlowReply,
+    'businessId' | 'phoneNumberId' | 'callerNumber' | 'inReplyToProviderMessageId'
+  > & {
+    flowToken: string;
+  },
 ) => Promise<{ conversationId: string; intakeId: string } | null>;
 
 export function createChintuDetailsReplyHandler(prisma: PrismaClient, findRequest: FindDetailsFormRequest) {
@@ -27,6 +32,7 @@ export function createChintuDetailsReplyHandler(prisma: PrismaClient, findReques
       businessId: reply.businessId,
       phoneNumberId: reply.phoneNumberId,
       callerNumber: reply.callerNumber,
+      inReplyToProviderMessageId: reply.inReplyToProviderMessageId,
       flowToken,
     });
     if (!request) return false;

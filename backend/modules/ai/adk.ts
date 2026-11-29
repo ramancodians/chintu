@@ -1,13 +1,11 @@
 /**
- * Google ADK (`@google/adk`) glue: model selection, the business-tool adapter, one-shot agent runs and errors.
- * Every model call in chintu goes through `runAgent()` here: an `LlmAgent` on a fresh in-memory session, so the
- * process keeps no conversation state between runs (callers pass history in, as before).
+ * Agent runtime, tool adapter and sanitized provider errors. OpenRouter runs use
+ * a bounded tool loop. The ADK runner remains available for offline test models.
  */
 import {
   BaseLlm,
   BaseTool,
   createEvent,
-  Gemini,
   InMemoryRunner,
   isFinalResponse,
   isLlmCallsLimitExceededError,
@@ -30,8 +28,10 @@ import {
   type GroundingMetadata,
 } from '@google/genai';
 import { randomUUID } from 'node:crypto';
+import { aiAgents, openRouterModels, type AiModelLevel } from '../../config/ai-models';
 import { getAiCreditMeter, recordAiSupplierCost } from '../ai-credits/metering';
-import { computeCostUsd, DEFAULT_MODEL, MODEL_TIMEOUT_MS, THINKING_LEVEL } from './config';
+import { computeCostUsd, MODEL_TIMEOUT_MS, THINKING_LEVEL } from './config';
+import { createOpenRouterClient, openRouterApiKey } from './openrouter-client';
 import type { ToolContext, ToolDefinition } from './types';
 
 setLogLevel(LogLevel.WARN);
@@ -62,39 +62,24 @@ export function toProviderError(err: unknown): ProviderError {
 
 // ── models ──────────────────────────────────────────────────────────────────
 
-export interface ModelHandle {
-  /** `vertex-gemini` (Vertex AI, ADC), `gemini` (Gemini API key) or `mock` (offline). */
-  readonly name: 'vertex-gemini' | 'gemini' | 'mock';
-  readonly model: string;
-  readonly llm: BaseLlm;
-}
+export type ModelHandle =
+  | { readonly name: 'vertex-gemini' | 'gemini' | 'mock'; readonly model: string; readonly llm: BaseLlm }
+  | { readonly name: 'openrouter'; readonly model: string; readonly client: ReturnType<typeof createOpenRouterClient> };
 
-/**
- * Gemini on Vertex AI when VERTEX_PROJECT is set (auth = Application Default Credentials, e.g. the VM's attached
- * service account; no key files), else Gemini API when GEMINI_API_KEY is set, else the offline mock. Both are read
- * from these Chintu-specific names and passed explicitly, so a machine-wide GOOGLE_API_KEY / GOOGLE_CLOUD_PROJECT
- * is never picked up.
- */
-export function createModelFromEnv(env: Record<string, string | undefined> = process.env): ModelHandle {
-  const model = env.AI_MODEL?.trim() || DEFAULT_MODEL;
-  const project = env.VERTEX_PROJECT?.trim();
-  if (project) {
-    // Gemini 3.x on Vertex is served from the global endpoint.
-    return {
-      name: 'vertex-gemini',
-      model,
-      llm: new Gemini({ model, vertexai: true, project, location: 'global' }),
-    };
-  }
-  const apiKey = env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return createMockModel();
-  return { name: 'gemini', model, llm: new Gemini({ model, apiKey, vertexai: false }) };
+export function createModelFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  level: AiModelLevel = aiAgents.assistant.level,
+): ModelHandle {
+  const apiKey = openRouterApiKey(env);
+  return apiKey
+    ? { name: 'openrouter', model: openRouterModels.text[level], client: createOpenRouterClient({ apiKey }) }
+    : createMockModel();
 }
 
 const approxTokens = (text: string) => Math.ceil(text.length / 4);
 
 /**
- * Offline, deterministic ADK model used when GEMINI_API_KEY is unset.
+ * Offline, deterministic ADK model used when OPENROUTER_API_KEY is unset.
  * - If the last user message is `/tool <name> [json-args]` and that tool is offered, it emits one tool call,
  *   then summarises the tool result on the next step.
  * - Otherwise it echoes the last user message.
@@ -150,7 +135,7 @@ class MockLlm extends BaseLlm {
   }
 }
 
-export function createMockModel(): ModelHandle {
+export function createMockModel(): { name: 'mock'; model: string; llm: BaseLlm } {
   return { name: 'mock', model: 'mock-echo', llm: new MockLlm() };
 }
 
@@ -231,7 +216,7 @@ export class BusinessTool extends BaseTool {
   constructor(
     private readonly definition: ToolDefinition<any>,
     private readonly ctx: ToolContext,
-    private readonly onCall: (record: ToolCallRecord) => void,
+    private readonly onCall: (record: ToolCallRecord, durationMs: number) => void,
   ) {
     super({ name: definition.name, description: definition.description });
   }
@@ -246,7 +231,11 @@ export class BusinessTool extends BaseTool {
   }
 
   async runAsync({ args, toolContext }: RunAsyncToolRequest): Promise<unknown> {
-    const id = toolContext?.functionCallId || `call_${Date.now().toString(36)}`;
+    return this.execute(args, toolContext?.functionCallId || `call_${Date.now().toString(36)}`);
+  }
+
+  async execute(args: Record<string, unknown>, id: string): Promise<unknown> {
+    const started = Date.now();
     const record: ToolCallRecord = { id, name: this.name, arguments: args ?? {}, status: 'ok' };
     try {
       if (!args || typeof args !== 'object' || Array.isArray(args))
@@ -255,13 +244,13 @@ export class BusinessTool extends BaseTool {
         throw new Error('The model attempted to supply trusted context');
       const result = await this.definition.handler(this.ctx, args);
       record.result = result;
-      this.onCall(record);
       return result && typeof result === 'object' && !Array.isArray(result) ? result : { result };
     } catch (err) {
       record.status = 'error';
       record.error = err instanceof Error ? err.message : 'Tool failed';
-      this.onCall(record);
       return { error: record.error };
+    } finally {
+      this.onCall(record, Date.now() - started);
     }
   }
 }
@@ -276,6 +265,7 @@ export interface AgentRunRequest {
   history?: Content[];
   newMessage: Content;
   tools?: BaseTool[];
+  onToolRejected?: (name: string | undefined, code: 'INVALID_ARGUMENT' | 'TOOL_NOT_FOUND') => void;
   maxLlmCalls: number;
   maxOutputTokens?: number;
   signal?: AbortSignal;
@@ -290,6 +280,128 @@ export interface AgentRunOutput {
   costUsd?: number;
   groundingMetadata: GroundingMetadata[];
   limitReached: boolean;
+}
+
+interface RouterToolCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
+
+interface RouterChatReply {
+  id?: string;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
+  choices?: Array<{
+    finish_reason?: string;
+    message?: { content?: string | null; tool_calls?: RouterToolCall[]; reasoning_details?: unknown };
+  }>;
+}
+
+async function runOpenRouterAgent(
+  request: AgentRunRequest,
+  model: Extract<ModelHandle, { name: 'openrouter' }>,
+): Promise<AgentRunOutput> {
+  const tools = (request.tools ?? []).filter((tool) => tool instanceof BusinessTool);
+  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+  const declarations = tools.map((tool) => {
+    const functionDeclaration = tool._getDeclaration();
+    return {
+      type: 'function',
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: functionDeclaration.parametersJsonSchema ?? { type: 'object', properties: {} },
+      },
+    };
+  });
+  const messages: Record<string, unknown>[] = [
+    ...(request.instruction ? [{ role: 'system', content: request.instruction }] : []),
+    ...[...(request.history ?? []), request.newMessage].map((content) => ({
+      role: content.role === 'model' ? 'assistant' : 'user',
+      content: (content.parts ?? []).map((part) => part.text ?? '').join(''),
+    })),
+  ];
+  const out: AgentRunOutput = {
+    text: '', llmCalls: 0, inputTokens: 0, outputTokens: 0, groundingMetadata: [], limitReached: false,
+  };
+  const deadline = AbortSignal.timeout(request.timeoutMs ?? MODEL_TIMEOUT_MS);
+  const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
+  const runId = randomUUID();
+  let costComplete = true;
+  let costUsd = 0;
+  for (let step = 0; step < request.maxLlmCalls; step++) {
+    let reply: RouterChatReply;
+    try {
+      const response = await model.client.post('chat/completions', {
+        model: model.model,
+        messages,
+        ...(request.maxOutputTokens ? { max_tokens: request.maxOutputTokens } : {}),
+        ...(declarations.length ? { tools: declarations, provider: { require_parameters: true } } : {}),
+      }, { signal });
+      if (!response.ok) throw new ProviderError('Model request failed', 'provider_http_error', response.status);
+      reply = await response.json() as RouterChatReply;
+    } catch (error) {
+      await recordAiSupplierCost({
+        attemptKey: `${runId}:${step}:unresolved`,
+        provider: 'openrouter', model: model.model, payer: 'd10', source: 'model-request-error', status: 'unknown',
+      });
+      throw toProviderError(error);
+    }
+    out.llmCalls++;
+    const inputTokens = reply.usage?.prompt_tokens ?? 0;
+    const outputTokens = reply.usage?.completion_tokens ?? 0;
+    out.inputTokens += inputTokens;
+    out.outputTokens += outputTokens;
+    const cost = reply.usage?.cost;
+    const reported = typeof cost === 'number' && Number.isFinite(cost) && cost >= 0;
+    if (reported) costUsd += cost;
+    else costComplete = false;
+    await recordAiSupplierCost({
+      attemptKey: `${runId}:${step}`,
+      provider: 'openrouter',
+      model: model.model,
+      payer: 'd10',
+      source: 'model-usage',
+      status: reported ? 'reported' : 'unknown',
+      ...(reported ? { costMicros: Math.round(cost * 1_000_000), currency: 'USD' } : {}),
+      inputTokens,
+      outputTokens,
+    });
+    const choice = reply.choices?.[0];
+    const message = choice?.message;
+    if (!message) throw new ProviderError('Model returned no usable content', 'model_error');
+    const calls = message.tool_calls ?? [];
+    if (!calls.length) {
+      if (typeof message.content !== 'string' || !message.content.trim()) {
+        throw new ProviderError('Model returned no usable content', 'model_error');
+      }
+      out.text = message.content;
+      if (costComplete) out.costUsd = costUsd;
+      return out;
+    }
+    if (calls.length > 16 || new Set(calls.map((call) => call.id)).size !== calls.length) {
+      throw new ProviderError('Model returned invalid tool calls', 'model_error');
+    }
+    messages.push({ ...message, role: 'assistant' });
+    for (const call of calls) {
+      const tool = byName.get(call.function?.name);
+      let args: Record<string, unknown>;
+      try {
+        args = JSON.parse(call.function?.arguments ?? '');
+      } catch {
+        request.onToolRejected?.(tool?.name, 'INVALID_ARGUMENT');
+        messages.push({ role: 'tool', tool_call_id: call.id, content: '{"error":"Invalid tool parameters"}' });
+        continue;
+      }
+      signal.throwIfAborted();
+      if (!tool) request.onToolRejected?.(undefined, 'TOOL_NOT_FOUND');
+      const result = tool ? await tool.execute(args, call.id) : { error: 'Tool unavailable' };
+      messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
+    }
+  }
+  out.limitReached = true;
+  if (costComplete) out.costUsd = costUsd;
+  return out;
 }
 
 /** Finish reasons that mean "no usable answer" when nothing else came back. */
@@ -315,6 +427,13 @@ const textOfEvent = (event: Event) =>
  */
 export async function runAgent(request: AgentRunRequest): Promise<AgentRunOutput> {
   const { model } = request;
+  if (model.name === 'openrouter') {
+    try {
+      return await runOpenRouterAgent(request, model);
+    } catch (error) {
+      throw toProviderError(error);
+    }
+  }
   const meter = model.name === 'mock' ? null : getAiCreditMeter();
   const attempt = meter ? randomUUID() : null;
   const provider = model.name === 'vertex-gemini' ? 'google-vertex-ai' : 'google-gemini';

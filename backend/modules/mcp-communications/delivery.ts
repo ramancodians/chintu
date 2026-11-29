@@ -404,6 +404,17 @@ async function dispatch(
   }
   if (credentials)
     return sendBoundMetaText(options.graphApiVersion, credentials, row.destination, body, options.fetchMeta);
+  if (row.route.startsWith('d10:')) {
+    const d10 = options.whatsApp.d10;
+    if (d10?.businessId !== row.businessId || row.route !== `d10:${d10.phoneNumberId}`) {
+      return { status: 'REJECTED', detail: 'approved_sending_account_changed' };
+    }
+    const result = await d10.send({ kind: 'text', requestId: row.messageId, to: row.destination, body });
+    if (result.status === 'accepted')
+      return { status: 'ACCEPTED', providerMessageId: result.providerMessageId };
+    if (result.status === 'rejected') return { status: 'REJECTED', detail: 'd10_whatsapp_send_rejected' };
+    return { status: 'UNCERTAIN', detail: 'd10_whatsapp_receipt_unconfirmed' };
+  }
   const web = await options.whatsApp.web.status(row.businessId);
   if (
     web.status !== 'connected' ||

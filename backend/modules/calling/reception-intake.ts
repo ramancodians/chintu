@@ -1,3 +1,4 @@
+import { chintuLanguage, type ChintuLanguage } from '../../../shared/locales';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import type { DetailsFormStatus, createReceptionProfileStore } from './reception-profile';
 
@@ -5,6 +6,7 @@ export type QueueReceptionDetailsForm = (input: {
   callerNumber: string;
   callId: string;
   intakeId: string;
+  language?: ChintuLanguage;
 }) => Promise<DetailsFormStatus>;
 
 type Stage = 'name' | 'confirmName' | 'location' | 'confirmLocation' | 'permission' | 'done';
@@ -31,6 +33,7 @@ export interface IntakeSpeech {
   hi: string;
   language: string;
   confirmation?: ConfirmationStage;
+  confirmationValue?: string;
 }
 
 interface Options {
@@ -121,6 +124,7 @@ export async function openReceptionIntake(options: Options) {
   let stage: Stage;
   let candidate: string | undefined;
   let playedConfirmation: ConfirmationStage | undefined;
+  let permissionLanguage: ChintuLanguage | undefined;
   let language = options.language ?? 'hi';
 
   function prompt(en: string, hi: string): IntakeSpeech {
@@ -146,6 +150,7 @@ export async function openReceptionIntake(options: Options) {
         return {
           ...prompt(`I heard ${candidate}. Is that your name?`, `मैंने ${candidate} सुना। क्या यही आपका नाम है?`),
           confirmation: stage,
+          confirmationValue: candidate,
         };
       case 'location':
         return prompt('Which city or area are you calling from?', 'आप किस शहर या इलाके से फ़ोन कर रहे हैं?');
@@ -156,8 +161,10 @@ export async function openReceptionIntake(options: Options) {
             `मैंने ${candidate} सुना। क्या आप वहीं से फ़ोन कर रहे हैं?`,
           ),
           confirmation: stage,
+          confirmationValue: candidate,
         };
       case 'permission':
+        permissionLanguage = chintuLanguage(language);
         return {
           ...prompt(
             'May I send a short details form on WhatsApp to the number you are calling from? Please say yes or no.',
@@ -225,9 +232,12 @@ export async function openReceptionIntake(options: Options) {
       return profile.handoff?.status === 'claimed' ? 'unknown' : (profile.handoff?.status ?? 'unavailable');
 
     const intakeId = profile.intakeId;
-    const outcome = await queueDetailsForm({ callerNumber, callId, intakeId }).catch(
-      () => 'unknown' as const,
-    );
+    const outcome = await queueDetailsForm({
+      callerNumber,
+      callId,
+      intakeId,
+      ...(permissionLanguage && { language: permissionLanguage }),
+    }).catch(() => 'unknown' as const);
     await store.update(callerNumber, (current) => {
       const handoff = current.handoff;
       return handoff?.status === 'claimed' && handoff.callId === callId

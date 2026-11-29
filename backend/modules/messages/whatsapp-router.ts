@@ -282,6 +282,7 @@ export interface WhatsAppFlowReply {
   phoneNumberId: string;
   callerNumber: string;
   providerMessageId: string;
+  inReplyToProviderMessageId?: string;
   receivedAt: Date;
   responseJson: string;
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import type { Request } from 'express';
+import { INDIA_TIME_ZONE } from '../../../shared/india-time';
 import { activeFeatureIds } from '../payments/features';
 import { ALL_MCP_SCOPES, MCP_SCOPES, type McpDb, type McpPrincipal, type McpScope } from './contracts';
 
@@ -30,7 +31,7 @@ export const defaultResolveTimezone: ResolveTimezone = async (db, businessId) =>
     where: { id: businessId },
     select: { user: { select: { timezone: true } } },
   });
-  return business?.user.timezone || 'Asia/Kolkata';
+  return business?.user.timezone || INDIA_TIME_ZONE;
 };
 
 /** Account rights, independent of the permissions a particular OAuth client requested. */

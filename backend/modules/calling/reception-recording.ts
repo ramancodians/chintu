@@ -1,15 +1,19 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open as openFile, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import express, { Router, type Request } from 'express';
+import { chintuLanguage, chintuLanguages, type ChintuLanguage } from '../../../shared/locales';
 import { AUDIO_ROOT } from '../audio-maker/config';
 
 export const RECEPTION_RECORDING_ROUTE = '/api/calls/reception-recording';
 const NOTICE_NAME = 'recording-notice-hi-kn-v1.wav';
+const receptionNoticeAssetName = (locale: ChintuLanguage) => `recording-notice-${locale}-v1.wav`;
+const noticeNames = new Set([NOTICE_NAME, ...chintuLanguages.map(receptionNoticeAssetName)]);
 const callIdPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const optOutDigit = '2';
 const sampleRate = 8000;
 const maxFrames = sampleRate * 60 * 10;
+const RECEPTION_RECORDING_ROOT = path.resolve(import.meta.dir, '../../data/reception-recordings');
 
 type Status =
   | 'notice_pending'
@@ -28,8 +32,71 @@ interface RecordingState {
   createdAt: string;
   updatedAt: string;
   greetedByIvr?: boolean;
+  noticeName?: string;
   durationMs?: number;
   truncated?: boolean;
+}
+
+async function readRecordingState(directory: string, callId: string): Promise<RecordingState | undefined> {
+  try {
+    return JSON.parse(await readFile(path.join(directory, `${callId}.json`), 'utf8')) as RecordingState;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return;
+  }
+}
+
+export async function readReceptionRecordingStatus(rawId: string) {
+  if (!callIdPattern.test(rawId)) return;
+  const state = await readRecordingState(RECEPTION_RECORDING_ROOT, rawId.toLowerCase());
+  if (state) {
+    const { status, createdAt, updatedAt, durationMs, greetedByIvr } = state;
+    return { status, createdAt, updatedAt, durationMs, greetedByIvr };
+  }
+}
+
+/** Read finalized private audio only when the recorder still considers it eligible. */
+export async function readFinalizedReceptionRecording(rawId: string, directory = RECEPTION_RECORDING_ROOT) {
+  if (!callIdPattern.test(rawId)) return;
+  const callId = rawId.toLowerCase();
+  try {
+    const state = await readRecordingState(directory, callId);
+    if (state?.status !== 'recorded' || state.callId !== callId) return;
+    const file = path.join(directory, `${callId}.wav`);
+    const original = await lstat(file);
+    if (!original.isFile() || original.size <= 44 || original.size > 44 + maxFrames * 4) return;
+    const isSameFile = (current: typeof original) =>
+      current.isFile() &&
+      current.ino === original.ino &&
+      current.dev === original.dev &&
+      current.size === original.size &&
+      current.mtimeMs === original.mtimeMs;
+    const handle = await openFile(file, 'r');
+    let wav: Buffer;
+    try {
+      if (!isSameFile(await handle.stat())) return;
+      wav = await handle.readFile();
+    } finally {
+      await handle.close();
+    }
+    const isCurrent = async () => {
+      try {
+        const latest = await readRecordingState(directory, callId);
+        return latest?.status === 'recorded' &&
+          latest.callId === callId &&
+          latest.updatedAt === state.updatedAt &&
+          isSameFile(await lstat(file));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        return false;
+      }
+    };
+    if (wav.length !== original.size || !(await isCurrent())) return;
+    return { wav, truncated: state.truncated === true, isCurrent };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return;
+  }
 }
 
 export interface ReceptionStreamRecorder {
@@ -101,7 +168,7 @@ const timestamp = () => new Date().toISOString();
 export function createReceptionRecording({
   publicBaseUrl,
   env = process.env,
-  directory = path.resolve(import.meta.dir, '../../data/reception-recordings'),
+  directory = RECEPTION_RECORDING_ROOT,
   noticeFile = path.join(AUDIO_ROOT, 'chintu-reception', 'clips', NOTICE_NAME),
   now = () => performance.now(),
 }: Options) {
@@ -126,44 +193,77 @@ export function createReceptionRecording({
 
   const statePath = (callId: string) => path.join(directory, `${callId}.json`);
   const audioPath = (callId: string) => path.join(directory, `${callId}.wav`);
+  const removeRecordingMedia = (callId: string) => Promise.all([
+    rm(audioPath(callId), { force: true }),
+    rm(path.join(directory, `${callId}.transcript.json`), { force: true }),
+  ]);
 
-  async function readState(callId: string): Promise<RecordingState | undefined> {
-    try {
-      return JSON.parse(await readFile(statePath(callId), 'utf8')) as RecordingState;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-  }
+  const readState = (callId: string) => readRecordingState(directory, callId);
 
   async function saveState(state: RecordingState) {
     await writePrivate(statePath(state.callId), JSON.stringify(state));
   }
 
-  async function noticeXml(rawId: string, greetedByIvr = false): Promise<string | undefined> {
+  async function noticeAvailable(name: string) {
+    if (!noticeNames.has(name)) return false;
+    const file = name === NOTICE_NAME ? noticeFile : path.join(path.dirname(noticeFile), name);
+    try {
+      const handle = await openFile(file, 'r');
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile() || stat.size <= 44) return false;
+        const header = Buffer.alloc(12);
+        const { bytesRead } = await handle.read(header, 0, header.length, 0);
+        return (
+          bytesRead === header.length &&
+          header.toString('ascii', 0, 4) === 'RIFF' &&
+          header.toString('ascii', 8, 12) === 'WAVE'
+        );
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  async function noticeXml(
+    rawId: string,
+    greetedByIvr = false,
+    preferredLocale?: ChintuLanguage,
+  ): Promise<string | undefined> {
     if (!callIdPattern.test(rawId)) return;
     const callId = rawId.toLowerCase();
-    const ready = await serial(callId, async () => {
+    const noticeName = await serial(callId, async () => {
       const previous = await readState(callId);
-      if (previous) return previous.status === 'notice_pending';
-      const audio = await readFile(noticeFile).catch(() => undefined);
-      const available =
-        audio &&
-        audio.length > 44 &&
-        audio.toString('ascii', 0, 4) === 'RIFF' &&
-        audio.toString('ascii', 8, 12) === 'WAVE';
+      if (previous) {
+        if (previous.status !== 'notice_pending') return;
+        const pinned = previous.noticeName ?? NOTICE_NAME;
+        if (await noticeAvailable(pinned)) return pinned;
+        await saveState({ ...previous, status: 'notice_unavailable', updatedAt: timestamp() });
+        return;
+      }
+      const locale = chintuLanguage(preferredLocale);
+      const localized = locale && receptionNoticeAssetName(locale);
+      let chosen: string | undefined;
+      if (localized && (await noticeAvailable(localized))) chosen = localized;
+      else if ((!locale || locale === 'hi' || locale === 'kn') && (await noticeAvailable(NOTICE_NAME))) {
+        chosen = NOTICE_NAME;
+      }
       const time = timestamp();
       await saveState({
         callId,
-        status: available ? 'notice_pending' : 'notice_unavailable',
+        status: chosen ? 'notice_pending' : 'notice_unavailable',
         greetedByIvr,
+        noticeName: chosen,
         createdAt: time,
         updatedAt: time,
       });
-      return available;
+      return chosen;
     });
-    if (!ready) return;
+    if (!noticeName) return;
     const action = `${origin}${RECEPTION_RECORDING_ROUTE}/continue/${callId}`;
-    const notice = `${origin}/api/audio/chintu-reception/${NOTICE_NAME}`;
+    const notice = `${origin}/api/audio/chintu-reception/${noticeName}`;
     return `<GetDigits action="${action}" method="POST" numDigits="1" timeout="2" retries="1" validDigits="${optOutDigit}" finishOnKey="none"><Play>${notice}</Play></GetDigits><Redirect method="POST">${action}</Redirect>`;
   }
 
@@ -176,10 +276,11 @@ export function createReceptionRecording({
       const canRecord = ['notice_pending', 'ready', 'capturing', 'recorded'].includes(state.status);
       // An opt-out wins if Plivo's continuation and keypad callbacks cross.
       if (digit && canRecord) {
-        await rm(audioPath(callId), { force: true });
         await saveState({ ...state, status: 'declined', updatedAt: timestamp() });
+        await removeRecordingMedia(callId);
       } else if (state.status === 'notice_pending') {
-        await saveState({ ...state, status: 'ready', updatedAt: timestamp() });
+        const available = await noticeAvailable(state.noticeName ?? NOTICE_NAME);
+        await saveState({ ...state, status: available ? 'ready' : 'notice_unavailable', updatedAt: timestamp() });
       }
       return { greetedByIvr: state.greetedByIvr === true };
     });
@@ -260,8 +361,8 @@ export function createReceptionRecording({
         stopped = true;
         discard();
         await serial(callId, async () => {
-          await rm(audioPath(callId), { force: true });
           await saveState({ ...initial, status: 'declined', updatedAt: timestamp() });
+          await removeRecordingMedia(callId);
         });
       },
       async finish() {
