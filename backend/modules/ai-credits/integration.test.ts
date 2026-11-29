@@ -100,7 +100,7 @@ beforeAll(async () => {
   });
 
   const engine: AiEngine = {
-    model: { ...createMockModel(), name: 'gemini', model: 'gemini-fixture-model' },
+    model: { ...createMockModel(), name: 'openrouter', model: 'openrouter-fixture-model' },
     tools: createDefaultToolRegistry(),
     async run(input) {
       expect(input.businessId).toBe(owner.businessId);

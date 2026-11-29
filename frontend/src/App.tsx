@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { rememberAuthReturn } from '@/lib/auth-return';
 import AuthCallback from '@/pages/AuthCallback';
 import Home from '@/pages/Home';
+import DevAgents from '@/pages/DevAgents';
 import Landing from '@/pages/Landing';
 import { PaymentsPage } from '@/features/payments/routes';
 import { WhatsAppPage } from '@/features/whatsapp/routes';
@@ -68,6 +69,7 @@ export default function App() {
               }
             />
             <Route path="/auth/callback" element={<AuthCallback />} />
+            {import.meta.env.DEV && <Route path="/agents" element={<DevAgents />} />}
             {mcpConsentRoute}
             <Route
               path="/onboarding"

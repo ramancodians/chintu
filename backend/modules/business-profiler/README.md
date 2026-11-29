@@ -24,22 +24,20 @@ never fails the job.
    services, team or contact pages. Extracts the meta description, `mailto:`/`tel:` links, emails and phones in the text,
    social and directory links, "since/established YYYY", and JSON-LD. It also keeps trimmed page text for the merge.
 3. **Listings** (`sources/directories.ts`, `sources/web-search.ts`):
-   - Listing URLs come from links on the website, plus **Gemini Grounding with Google Search** (an ADK agent with the built-in
-     `GOOGLE_SEARCH` tool) when `GEMINI_API_KEY` is set (disable with `BUSINESS_PROFILER_WEB_SEARCH=false`). Only URLs in the response's grounding
-     metadata (`groundingChunks[].web.uri`) are kept, so the model cannot invent a listing URL. Those URIs are Google
-     redirect links; each is resolved by reading its `Location` header once (SSRF-checked, 5 s, target not fetched),
-     and unresolvable ones are dropped. The grounded text segments citing a chunk are kept as weak evidence. Search is
-     its own agent run, apart from the business function tools. The Gemini API free tier has no Search grounding. Billing: 5,000 grounding
-     queries/month free across Gemini 3/4, then $14 per 1,000 (not included in `costUsd`).
+   - Listing URLs come from links on the website, plus **OpenRouter web search** (`plugins: [{ id: 'web', engine:
+     'exa', max_results: 5 }]` on the shared agent model, DeepSeek v4.1 Flash) when `OPENROUTER_API_KEY` is set
+     (disable with `BUSINESS_PROFILER_WEB_SEARCH=false`). Only URLs returned as `url_citation` annotations are kept, so
+     the model cannot invent a listing URL; the citation content is kept as weak evidence. Search is its own single
+     call, apart from the business function tools. `costUsd` is OpenRouter's reported cost (tokens + web plugin).
    - Up to 5 directory listing pages (Practo, Justdial, IndiaMART, …) are fetched to collect their title, description
      and JSON-LD. Social pages are recorded but not fetched, because they need a login.
    - Directory **search** pages and Google Search are never scraped. Justdial returns an empty body, IndiaMART a bot
      shell, and Practo a 403 (checked 2026-11-20).
 4. **Merge** (`merge.ts`): a deterministic baseline comes first. Google Places owns name, address, geo, primary phone,
    hours, rating, status and Maps URL. The website adds emails, extra phones, socials, the established year and the
-   meta description. Next, an optional LLM pass runs through `modules/ai` `createProviderFromEnv` (Gemini via Google ADK). It writes the
+   meta description. Next, an optional LLM pass runs through `modules/ai` `createModelFromEnv` (DeepSeek v4.1 Flash via OpenRouter on Google ADK). It writes the
    description and extracts services and people from the fetched documents **only**. Every item must cite a fetched URL
-   or it is dropped. Places-owned fields are never overridden. Missing fields stay null. With no `GEMINI_API_KEY`, only the
+   or it is dropped. Places-owned fields are never overridden. Missing fields stay null. With no `OPENROUTER_API_KEY`, only the
    baseline is used, and `meta.llm.note` says so.
 
 `fieldSources` maps each field to `{ sourceUrl, confidence: high|medium|low }`. Per-item provenance for contacts uses the
@@ -68,4 +66,4 @@ with `ok` and a `note`.
 ## Env
 
 `GOOGLE_PLACES_API_KEY` (required) and `BUSINESS_PROFILER_WEB_SEARCH` (optional). The AI module's settings
-(`GEMINI_API_KEY`, optional `AI_MODEL`) are reused for the LLM merge and the search.
+(`OPENROUTER_API_KEY`, optional `AI_MODEL`) are reused for the LLM merge and the search.

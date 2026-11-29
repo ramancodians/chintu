@@ -27,4 +27,5 @@ On-brand images with **Nano Banana** (`gemini-nano-banana-2.1`, Gemini API Inter
 
 ## Env
 
-None of its own: uses `GEMINI_API_KEY`.
+None of its own: uses `GEMINI_API_KEY` for synthesis. The agent loop's reasoning LLM is the shared `modules/ai`
+model (DeepSeek v4.1 Flash via OpenRouter, `OPENROUTER_API_KEY`; offline mock without it).

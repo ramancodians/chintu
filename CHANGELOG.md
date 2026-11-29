@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-11-29
+
+- **Agent LLM moved to DeepSeek v4.1 Flash via OpenRouter (cheapest provider).** Raman's decision overrides the old
+  "Google only" AI rule. New ADK `OpenRouterLlm` in `backend/modules/ai/adk.ts` calls OpenRouter's OpenAI-compatible
+  `/api/v1/chat/completions` with plain `fetch` (no SDK), translating ADK contents/system/function declarations to
+  `messages` + `tools` and `tool_calls` back to functionCall parts. Model `deepseek/deepseek-v4.1-flash` (`AI_MODEL`
+  override kept), routing `provider: { sort: 'price', require_parameters: true }`, `usage: { include: true }` so
+  `ai-credits` meters OpenRouter's reported `usage.cost` (fallback `MODEL_PRICES` at Baidu's $0.0507 / $0.2028 per 1M).
+  Env `OPENROUTER_API_KEY`; unset = offline mock. Assistant, Organiser, Audio Maker and Image Maker agent loops and
+  the Business Profiler merge all use it. Business-profiler web search switched from Gemini Google Search grounding to
+  the OpenRouter web plugin (Exa, 5 results; citations from `url_citation` annotations). Gemini (`GEMINI_API_KEY`)
+  stays only for TTS clip synthesis and Nano Banana image generation. Vertex (`VERTEX_PROJECT`) path removed.
+  Live check: a `get_current_time` round trip ran on Baidu, 2 calls, ~$0.000064.
+
+- **Organiser agent (reminders + scheduled agent tasks).** New `backend/modules/organiser`: per-business scheduled jobs
+  (max 5 active+paused, enforced server-side under a Postgres advisory lock). Schedules follow the Hermes agent's cron
+  design: `30m`/`2h`/`1d` (once), `every 2h` (interval), 5-field cron in the business timezone, or a local timestamp.
+  Each fire runs one Gemini assistant turn on the stored prompt (AI credits via `runAssistantWithCredits`), writes a
+  `ScheduledJobRun` row and delivers the output as an INTERNAL message to the creator (`[SILENT]` skips delivery).
+  Trigger layer is BullMQ on `REDIS_URL` (delayed job for once, `upsertJobScheduler` for interval/cron); Postgres stays
+  the source of truth and active jobs are re-synced on boot; no Redis = warning, backend still boots. REST
+  `/api/organiser/jobs`, MCP tools `list_scheduled_jobs`, `get_scheduled_job`, `prepare_scheduled_job`,
+  `prepare_scheduled_job_update`, `prepare_scheduled_job_deletion`, `run_scheduled_job_now` (scopes
+  `biz:organiser:read|write`), Assistant tools `organiser_*` via `registerDefaultTools`, and an Organiser card on
+  `/agents`. Migration `20261129220000_organiser` (applied by `prisma migrate deploy` on the next deploy).
+
+- **Dev-only agents catalog (`/agents`).** `GET /api/dev/agents` (mounted only when `NODE_ENV !== 'production'`,
+  `backend/routes/dev-agents.ts`) lists every AI agent (Assistant, Audio Maker, Image Maker, Business Profiler, MCP
+  server instructions, AI call-answering stub) with model, step limit, internal tools and the exact system prompts,
+  plus every MCP toolkit from the real `mountMcp` contributions (tool name, description, scope, read/prepare,
+  owner-only, paid feature) and each module README's first paragraph. Prompts are rendered from exported builders
+  (`buildAudioMakerPrompt`, `buildImageMakerPrompt`, `PROFILER_SYSTEM_PROMPT`, `buildListingSearchPrompt`, MCP
+  `INSTRUCTIONS`); runtime behaviour unchanged. Frontend page `frontend/src/pages/DevAgents.tsx`, route registered
+  only under `import.meta.env.DEV`, with search and copy buttons.
+
 ## 2026-11-21
 
 - **AI credit accounting (shadow mode).** New `modules/ai-credits`: per-business credit account, job, movement and

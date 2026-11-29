@@ -356,6 +356,11 @@ async function agentSystemPrompt(prisma: PrismaClient, businessId: string): Prom
     where: { id: businessId },
     select: { name: true, industry: true, phone: true },
   });
+  return buildAudioMakerPrompt(business);
+}
+
+/** Pure prompt builder (also shown on the dev /agents page). */
+export function buildAudioMakerPrompt(business: { name: string; industry: string | null } | null): string {
   return [
     `You are audio-maker, the voice-prompt producer for ${business?.name ?? 'this business'}${
       business?.industry ? ` (${business.industry})` : ''
@@ -372,6 +377,11 @@ async function agentSystemPrompt(prisma: PrismaClient, businessId: string): Prom
     'give the information or the next step (e.g. a WhatsApp number or website) instead, if the brief provides one.',
     'Finish with a short summary of what you created.',
   ].join(' ');
+}
+
+/** Agent-internal tools (name + description only), for the dev /agents page. */
+export function describeAudioMakerAgentTools() {
+  return agentTools(1, () => {}, () => {}).map(({ name, description }) => ({ name, description }));
 }
 
 export async function runAudioMakerAgent(

@@ -34,5 +34,6 @@ ElevenLabs); built for chintu's Google-only stack.
 
 ## Env
 
-None of its own: uses `GEMINI_API_KEY`. Public URLs use the API origin from `modules/mcp/config.ts`
+None of its own: uses `GEMINI_API_KEY` for synthesis. The agent loop's reasoning LLM is the shared `modules/ai`
+model (DeepSeek v4.1 Flash via OpenRouter, `OPENROUTER_API_KEY`; offline mock without it). Public URLs use the API origin from `modules/mcp/config.ts`
 (`D10_MCP_BASE_URL` / `APP_URL`), which must be reachable by Plivo in production.

@@ -7,7 +7,6 @@ import {
   BaseLlm,
   BaseTool,
   createEvent,
-  Gemini,
   InMemoryRunner,
   isFinalResponse,
   isLlmCallsLimitExceededError,
@@ -22,16 +21,22 @@ import {
   type RunAsyncToolRequest,
 } from '@google/adk';
 import {
-  ApiError,
   FinishReason,
-  ThinkingLevel,
   type Content,
   type FunctionDeclaration,
+  type GenerateContentResponseUsageMetadata,
   type GroundingMetadata,
+  type Part,
 } from '@google/genai';
 import { randomUUID } from 'node:crypto';
 import { getAiCreditMeter, recordAiSupplierCost } from '../ai-credits/metering';
-import { computeCostUsd, DEFAULT_MODEL, MODEL_TIMEOUT_MS, THINKING_LEVEL } from './config';
+import {
+  computeCostUsd,
+  DEFAULT_MODEL,
+  MODEL_TIMEOUT_MS,
+  OPENROUTER_CHAT_URL,
+  OPENROUTER_PROVIDER_ROUTING,
+} from './config';
 import type { ToolContext, ToolDefinition } from './types';
 
 setLogLevel(LogLevel.WARN);
@@ -53,8 +58,6 @@ export class ProviderError extends Error {
 
 export function toProviderError(err: unknown): ProviderError {
   if (err instanceof ProviderError) return err;
-  if (err instanceof ApiError)
-    return new ProviderError('Model request failed', 'provider_http_error', err.status);
   if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'))
     return new ProviderError('Model request timed out', 'timeout');
   return new ProviderError('Model request failed', 'transport_error');
@@ -63,38 +66,269 @@ export function toProviderError(err: unknown): ProviderError {
 // ── models ──────────────────────────────────────────────────────────────────
 
 export interface ModelHandle {
-  /** `vertex-gemini` (Vertex AI, ADC), `gemini` (Gemini API key) or `mock` (offline). */
-  readonly name: 'vertex-gemini' | 'gemini' | 'mock';
+  /** `openrouter` (DeepSeek via OpenRouter, OPENROUTER_API_KEY) or `mock` (offline). */
+  readonly name: 'openrouter' | 'mock';
   readonly model: string;
   readonly llm: BaseLlm;
 }
 
+export function openRouterApiKey(env: Record<string, string | undefined> = process.env): string | undefined {
+  return env.OPENROUTER_API_KEY?.trim() || undefined;
+}
+
 /**
- * Gemini on Vertex AI when VERTEX_PROJECT is set (auth = Application Default Credentials, e.g. the VM's attached
- * service account; no key files), else Gemini API when GEMINI_API_KEY is set, else the offline mock. Both are read
- * from these Chintu-specific names and passed explicitly, so a machine-wide GOOGLE_API_KEY / GOOGLE_CLOUD_PROJECT
- * is never picked up.
+ * OpenRouter (DeepSeek v4.1 Flash by default, cheapest tool-capable provider) when OPENROUTER_API_KEY is set, else
+ * the offline mock. Gemini is not an agent LLM any more (it only does TTS and image generation in their modules).
  */
 export function createModelFromEnv(env: Record<string, string | undefined> = process.env): ModelHandle {
   const model = env.AI_MODEL?.trim() || DEFAULT_MODEL;
-  const project = env.VERTEX_PROJECT?.trim();
-  if (project) {
-    // Gemini 3.x on Vertex is served from the global endpoint.
-    return {
-      name: 'vertex-gemini',
-      model,
-      llm: new Gemini({ model, vertexai: true, project, location: 'global' }),
-    };
-  }
-  const apiKey = env.GEMINI_API_KEY?.trim();
+  const apiKey = openRouterApiKey(env);
   if (!apiKey) return createMockModel();
-  return { name: 'gemini', model, llm: new Gemini({ model, apiKey, vertexai: false }) };
+  return { name: 'openrouter', model, llm: new OpenRouterLlm(model, apiKey) };
+}
+
+// ── OpenRouter ──────────────────────────────────────────────────────────────
+
+export interface OpenRouterUsage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  /** USD actually charged (returned because we send `usage: { include: true }`). */
+  cost?: number;
+  prompt_tokens_details?: { cached_tokens?: number };
+  completion_tokens_details?: { reasoning_tokens?: number };
+}
+
+interface OpenAiToolCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
+
+export interface OpenRouterMessage {
+  role: string;
+  content?: string | null;
+  tool_calls?: OpenAiToolCall[];
+  tool_call_id?: string;
+  reasoning?: string | null;
+  reasoning_details?: unknown[];
+  annotations?: Array<{
+    type: string;
+    url_citation?: { url: string; title?: string; content?: string; start_index?: number; end_index?: number };
+  }>;
+}
+
+export interface OpenRouterChatResponse {
+  id?: string;
+  /** Upstream provider OpenRouter routed to (e.g. "Baidu"). */
+  provider?: string;
+  model?: string;
+  choices?: Array<{ finish_reason?: string | null; message?: OpenRouterMessage }>;
+  usage?: OpenRouterUsage;
+  error?: { code?: number | string; message?: string };
+}
+
+/**
+ * One OpenRouter chat completion with plain fetch. Always sends the cheapest-provider routing and asks for the real
+ * cost back. Throws a sanitized ProviderError (never the provider body).
+ */
+export async function openRouterChat(
+  apiKey: string,
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<OpenRouterChatResponse> {
+  const res = await fetch(OPENROUTER_CHAT_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'Chintu' },
+    body: JSON.stringify({ provider: OPENROUTER_PROVIDER_ROUTING, usage: { include: true }, ...body }),
+    signal,
+  });
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new ProviderError('Model request failed', 'provider_http_error', res.status);
+  }
+  const json = (await res.json()) as OpenRouterChatResponse;
+  if (json.error) {
+    const code = Number(json.error.code);
+    throw new ProviderError('Model request failed', 'provider_http_error', Number.isFinite(code) ? code : 502);
+  }
+  return json;
+}
+
+export function openRouterUsageMetadata(usage: OpenRouterUsage | undefined): GenerateContentResponseUsageMetadata {
+  const reasoning = usage?.completion_tokens_details?.reasoning_tokens ?? 0;
+  return {
+    promptTokenCount: usage?.prompt_tokens ?? 0,
+    cachedContentTokenCount: usage?.prompt_tokens_details?.cached_tokens ?? 0,
+    candidatesTokenCount: Math.max(0, (usage?.completion_tokens ?? 0) - reasoning),
+    thoughtsTokenCount: reasoning,
+  };
+}
+
+/** Gemini `Schema` (uppercase types) → JSON Schema; `parametersJsonSchema` is already JSON Schema. */
+function lowerSchemaTypes(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(lowerSchemaTypes);
+  if (!schema || typeof schema !== 'object') return schema;
+  return Object.fromEntries(
+    Object.entries(schema as Record<string, unknown>).map(([k, v]) => [
+      k,
+      k === 'type' && typeof v === 'string' ? v.toLowerCase() : lowerSchemaTypes(v),
+    ]),
+  );
+}
+
+const textOfParts = (parts: Part[]) =>
+  parts
+    .filter((p) => typeof p.text === 'string' && !p.thought)
+    .map((p) => p.text)
+    .join('');
+
+function systemText(instruction: unknown): string {
+  if (!instruction) return '';
+  if (typeof instruction === 'string') return instruction;
+  if (Array.isArray(instruction))
+    return instruction.map((p) => (typeof p === 'string' ? p : ((p as Part).text ?? ''))).join('\n');
+  return textOfParts(((instruction as Content).parts ?? []) as Part[]);
+}
+
+/** ADK request (contents, system instruction, function declarations) → OpenAI chat `messages` + `tools`. */
+export function toOpenAiChat(request: LlmRequest): { messages: unknown[]; tools: unknown[] } {
+  const messages: unknown[] = [];
+  const system = systemText(request.config?.systemInstruction);
+  if (system) messages.push({ role: 'system', content: system });
+  for (const content of request.contents ?? []) {
+    const parts = content.parts ?? [];
+    if (content.role === 'model') {
+      const text = textOfParts(parts);
+      const toolCalls: OpenAiToolCall[] = parts
+        .filter((p) => p.functionCall)
+        .map((p, i) => ({
+          id: p.functionCall!.id || `call_${i}`,
+          type: 'function',
+          function: { name: p.functionCall!.name ?? '', arguments: JSON.stringify(p.functionCall!.args ?? {}) },
+        }));
+      if (!text && !toolCalls.length) continue;
+      const message: Record<string, unknown> = { role: 'assistant', content: text || null };
+      if (toolCalls.length) message.tool_calls = toolCalls;
+      // Reasoning details travel in a thought part's signature so tool turns can hand them back unchanged.
+      const signature = parts.find((p) => p.thought && p.thoughtSignature)?.thoughtSignature;
+      if (signature) {
+        try {
+          message.reasoning_details = JSON.parse(signature);
+        } catch {
+          /* not ours */
+        }
+      }
+      messages.push(message);
+    } else {
+      for (const p of parts) {
+        if (!p.functionResponse) continue;
+        messages.push({
+          role: 'tool',
+          tool_call_id: p.functionResponse.id ?? '',
+          content: JSON.stringify(p.functionResponse.response ?? null),
+        });
+      }
+      const text = textOfParts(parts);
+      if (text) messages.push({ role: 'user', content: text });
+    }
+  }
+  const declarations = ((request.config?.tools ?? []) as unknown[]).flatMap(
+    (t) => (t as { functionDeclarations?: FunctionDeclaration[] }).functionDeclarations ?? [],
+  );
+  const tools = declarations
+    .filter((d) => d.name)
+    .map((d) => ({
+      type: 'function',
+      function: {
+        name: d.name,
+        description: d.description ?? '',
+        parameters: d.parametersJsonSchema ??
+          (d.parameters ? lowerSchemaTypes(d.parameters) : undefined) ?? { type: 'object', properties: {} },
+      },
+    }));
+  return { messages, tools };
+}
+
+const FINISH: Record<string, FinishReason> = {
+  stop: FinishReason.STOP,
+  tool_calls: FinishReason.STOP,
+  length: FinishReason.MAX_TOKENS,
+  content_filter: FinishReason.SAFETY,
+};
+
+/** OpenAI chat response (text + tool_calls) → ADK LlmResponse with functionCall parts and usageMetadata. */
+export function fromOpenAiChat(json: OpenRouterChatResponse): LlmResponse {
+  const choice = json.choices?.[0];
+  const message = choice?.message;
+  const parts: Part[] = [];
+  if (message?.reasoning_details?.length)
+    parts.push({
+      text: message.reasoning ?? '',
+      thought: true,
+      thoughtSignature: JSON.stringify(message.reasoning_details),
+    });
+  if (message?.content) parts.push({ text: message.content });
+  for (const call of message?.tool_calls ?? []) {
+    let args: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(call.function.arguments || '{}');
+      args = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : { value: parsed };
+    } catch {
+      args = {};
+    }
+    parts.push({ functionCall: { id: call.id, name: call.function.name, args } });
+  }
+  const finish = choice?.finish_reason ?? undefined;
+  return {
+    content: { role: 'model', parts },
+    usageMetadata: openRouterUsageMetadata(json.usage),
+    finishReason: finish ? (FINISH[finish] ?? FinishReason.OTHER) : FinishReason.STOP,
+    turnComplete: true,
+    customMetadata: {
+      ...(typeof json.usage?.cost === 'number' ? { costUsd: json.usage.cost } : {}),
+      ...(json.provider ? { upstreamProvider: json.provider } : {}),
+    },
+  };
+}
+
+/** ADK model on OpenRouter's OpenAI-compatible chat completions API (plain fetch, no SDK). */
+export class OpenRouterLlm extends BaseLlm {
+  constructor(
+    model: string,
+    private readonly apiKey: string,
+  ) {
+    super({ model });
+  }
+
+  async *generateContentAsync(
+    request: LlmRequest,
+    _stream?: boolean,
+    abortSignal?: AbortSignal,
+  ): AsyncGenerator<LlmResponse, void> {
+    const { messages, tools } = toOpenAiChat(request);
+    const maxTokens = request.config?.maxOutputTokens;
+    const json = await openRouterChat(
+      this.apiKey,
+      {
+        model: this.model,
+        messages,
+        ...(tools.length ? { tools, tool_choice: 'auto' } : {}),
+        ...(maxTokens ? { max_tokens: maxTokens } : {}),
+      },
+      abortSignal,
+    );
+    yield fromOpenAiChat(json);
+  }
+
+  async connect(): Promise<BaseLlmConnection> {
+    throw new Error('OpenRouter models do not support live connections');
+  }
 }
 
 const approxTokens = (text: string) => Math.ceil(text.length / 4);
 
 /**
- * Offline, deterministic ADK model used when GEMINI_API_KEY is unset.
+ * Offline, deterministic ADK model used when OPENROUTER_API_KEY is unset.
  * - If the last user message is `/tool <name> [json-args]` and that tool is offered, it emits one tool call,
  *   then summarises the tool result on the next step.
  * - Otherwise it echoes the last user message.
@@ -288,6 +522,8 @@ export interface AgentRunOutput {
   inputTokens: number;
   outputTokens: number;
   costUsd?: number;
+  /** Upstream providers OpenRouter routed to, one per model call (e.g. "Baidu"). */
+  upstreamProviders: string[];
   groundingMetadata: GroundingMetadata[];
   limitReached: boolean;
 }
@@ -317,7 +553,7 @@ export async function runAgent(request: AgentRunRequest): Promise<AgentRunOutput
   const { model } = request;
   const meter = model.name === 'mock' ? null : getAiCreditMeter();
   const attempt = meter ? randomUUID() : null;
-  const provider = model.name === 'vertex-gemini' ? 'google-vertex-ai' : 'google-gemini';
+  const provider = model.name === 'openrouter' ? 'openrouter' : 'mock';
   const instruction = request.instruction;
   const agent = new LlmAgent({
     name: AGENT_NAME,
@@ -326,9 +562,7 @@ export async function runAgent(request: AgentRunRequest): Promise<AgentRunOutput
     ...(instruction ? { instruction: () => instruction } : {}),
     tools: request.tools ?? [],
     generateContentConfig: {
-      // Temperature is left at the default: Google strongly recommends 1.0 for Gemini 3 (lower can loop).
       ...(request.maxOutputTokens ? { maxOutputTokens: request.maxOutputTokens } : {}),
-      ...(model.name !== 'mock' ? { thinkingConfig: { thinkingLevel: ThinkingLevel[THINKING_LEVEL] } } : {}),
     },
     disallowTransferToParent: true,
     disallowTransferToPeers: true,
@@ -353,6 +587,7 @@ export async function runAgent(request: AgentRunRequest): Promise<AgentRunOutput
     llmCalls: 0,
     inputTokens: 0,
     outputTokens: 0,
+    upstreamProviders: [],
     groundingMetadata: [],
     limitReached: false,
   };
@@ -389,14 +624,28 @@ export async function runAgent(request: AgentRunRequest): Promise<AgentRunOutput
         out.inputTokens += input;
         out.outputTokens += output;
         if (model.name !== 'mock') {
-          const c = computeCostUsd(model.model, {
-            input,
-            cachedInput: u.cachedContentTokenCount ?? 0,
-            output,
-          });
+          const meta = event.customMetadata ?? {};
+          if (typeof meta.upstreamProvider === 'string') out.upstreamProviders.push(meta.upstreamProvider);
+          // Prefer the cost OpenRouter reports; fall back to the MODEL_PRICES estimate.
+          const reported = typeof meta.costUsd === 'number' ? meta.costUsd : undefined;
+          const c =
+            reported ??
+            computeCostUsd(model.model, {
+              input,
+              cachedInput: u.cachedContentTokenCount ?? 0,
+              output,
+            });
           if (c !== undefined) cost = (cost ?? 0) + c;
           if (meter && attempt) {
             const costMicros = c === undefined ? 0 : Math.round(c * 1_000_000);
+            const status =
+              reported !== undefined
+                ? costMicros > 0
+                  ? 'reported'
+                  : 'zero'
+                : costMicros > 0
+                  ? 'estimated'
+                  : 'unknown';
             await recordAiSupplierCost(
               {
                 attemptKey: `${attempt}:${out.llmCalls}`,
@@ -404,7 +653,7 @@ export async function runAgent(request: AgentRunRequest): Promise<AgentRunOutput
                 model: model.model,
                 payer: 'd10',
                 source: 'model-usage',
-                status: costMicros > 0 ? 'estimated' : 'unknown',
+                status,
                 ...(costMicros > 0 ? { costMicros, currency: 'USD' } : {}),
                 inputTokens: input,
                 outputTokens: output,
@@ -445,7 +694,7 @@ export async function runAgent(request: AgentRunRequest): Promise<AgentRunOutput
 
   if (!out.text && !out.limitReached && lastFinish && BLOCKED.has(lastFinish))
     throw new ProviderError('Model returned no usable content', `finish_${lastFinish.toLowerCase()}`);
-  out.costUsd = cost;
+  out.costUsd = cost === undefined ? undefined : Math.round(cost * 1e10) / 1e10;
   return out;
 }
 

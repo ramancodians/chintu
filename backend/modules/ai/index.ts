@@ -5,6 +5,10 @@ export {
   createMockModel,
   createModelFromEnv,
   generateText,
+  OpenRouterLlm,
+  openRouterApiKey,
+  openRouterChat,
+  type OpenRouterChatResponse,
   ProviderError,
   runAgent,
   toGeminiSchema,
@@ -14,7 +18,13 @@ export {
   type ModelHandle,
   type ToolCallRecord,
 } from './adk';
-export { ToolRegistry, createDefaultToolRegistry, defaultTools, getCurrentTimeTool } from './tools/registry';
+export {
+  ToolRegistry,
+  createDefaultToolRegistry,
+  defaultTools,
+  getCurrentTimeTool,
+  registerDefaultTools,
+} from './tools/registry';
 export type * from './types';
 export { DEFAULT_MODEL, MODEL_TIMEOUT_MS, computeCostUsd } from './config';
 export { buildSystemPrompt, loadSystemPrompt, GENERIC_SYSTEM_PROMPT } from './system-prompt';

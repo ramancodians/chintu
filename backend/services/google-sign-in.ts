@@ -38,9 +38,10 @@ function returnTarget(raw: string) {
     throw new GoogleSignInError('Invalid sign-in return address.', 400);
   const origins = new Set<string>();
   if (process.env.APP_URL) origins.add(new URL(process.env.APP_URL).origin);
+  if (process.env.DN_STUDIO_ORIGIN) origins.add(new URL(process.env.DN_STUDIO_ORIGIN).origin);
   if (process.env.NODE_ENV !== 'production') {
     for (const host of ['localhost', '127.0.0.1'])
-      for (const port of [3000, 5173, 6173]) origins.add(`http://${host}:${port}`);
+      for (const port of [3000, 5173, 6173, 6194]) origins.add(`http://${host}:${port}`);
   }
   if (origins.has(url.origin) && url.pathname === '/auth/callback') return { returnUrl: url.href };
   throw new GoogleSignInError('Invalid sign-in return address.', 400);
