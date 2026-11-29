@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 
 export const businessHermesProfileVersion = 1;
+export const businessAgentMcpClientId = 'chintu-hermes';
+
+export function businessAgentMcpGrantId(generation: number): string {
+  return `hermes-web:${generation}`;
+}
 
 const receptionSkills = ['chintu-reception', 'chintu-forms'] as const;
 const tenantSkills = [

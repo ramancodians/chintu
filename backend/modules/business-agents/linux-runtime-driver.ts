@@ -16,12 +16,15 @@ import { z } from 'zod';
 import { openRouterModels } from '../../config/ai-models';
 import type { PrismaClient } from '../../generated/prisma/client';
 import type { createOpenRouterClient } from '../ai/openrouter-client';
-import type { ManagedRuntimeDriver } from './managed-runtime-worker';
+import { ManagedRuntimeCleanupError, type ManagedRuntimeDriver } from './managed-runtime-worker';
 import { createBusinessAgentModelBroker } from './model-broker';
 import type { BusinessAgentLease } from './provisioning';
 
 const linuxPath = z.string().regex(/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/);
 const identifier = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+const modelRoutes = JSON.stringify(
+  Object.fromEntries(Object.values(openRouterModels.text).map((model) => [model, model])),
+);
 const journalEntry = z
   .object({
     businessId: identifier,
@@ -122,6 +125,7 @@ export async function linuxRuntimeDriver(
             ...commandEnvironment,
             CHINTU_HERMES_GATEWAY_KEY: options.gatewayKey,
             CHINTU_HERMES_MODEL_KEY: options.modelKey,
+            CHINTU_HERMES_MODEL_ROUTES: modelRoutes,
           }
         : commandEnvironment,
       signal: options?.signal ?? AbortSignal.timeout(30_000),
@@ -205,8 +209,12 @@ export async function linuxRuntimeDriver(
         }
         throw new Error('Hermes runtime did not become healthy');
       } catch (error) {
-        await stop();
-        await unlink(location.journal);
+        try {
+          await stop();
+          await unlink(location.journal);
+        } catch {
+          throw new ManagedRuntimeCleanupError('A partially started Hermes runtime needs recovery');
+        }
         throw error;
       }
     },

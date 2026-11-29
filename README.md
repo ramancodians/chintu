@@ -14,6 +14,14 @@ For independently prepared pilot gateways, set `CHINTU_HERMES_RUNTIME_FILE` to a
 
 Use `bun --no-env-file ops/hermes/check-profiles.ts --hermes` for skill discovery and `bun --no-env-file ops/hermes/check-gateway.ts` for the two-profile gateway smoke. The smoke uses synthetic inference over loopback and checks independent session state and an empty built-in tool inventory.
 
+### Authenticated Hermes tools
+
+With a current ready Hermes binding, the signed-in owner or staff member can send a turn to `POST /api/business-agents/:businessId/turn`. Send a UUID `conversation_id`, a UUID `request_id`, the request `text`, and optionally `language` and `model_level`. Use the same request ID when retrying an identical turn. Hermes uses the selected business's scopes, paid features and model entitlement. The current catalogue covers business summaries, services, customers, bookings, inbox, calls, knowledge and reminders.
+
+When a turn returns `confirmation_required`, show the stored operation preview to the user. After their explicit approval, submit `{ "confirmed": true, "operation_token": "…" }` to `POST /api/business-agents/:businessId/operations/:operationId/confirm` using the same authenticated workspace. The app keeps the confirmation credential outside the model conversation. Repeating a completed confirmation returns the stored receipt.
+
+Run `bun --no-env-file ops/hermes/operator-report.ts --json` with the operator's read-only `DATABASE_URL` for aggregate runtime diagnostics. To phrase a report with Hermes, pass a private operator manifest path and a question in place of `--json`. That manifest holds the separately prepared `chintu-internal-on-call` runtime at generation 1. Reports contain lifecycle counts and timestamps. The operator profile has no change credentials.
+
 ## Manage production from the local admin
 
 Open [Chintu admin](http://localhost:6173/admin). The **Production data** badge identifies the preview connected to live PostgreSQL over SSH. The admin reads reception history, eligible recordings, saved transcripts and Markdown knowledge from the VPS. It requires no local database.

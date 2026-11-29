@@ -27,6 +27,7 @@ import { createAiCreditPricePolicy } from './modules/ai-credits/pricing';
 import { createAiCreditRouter } from './modules/ai-credits/router';
 import { AiCreditService } from './modules/ai-credits/service';
 import { hasNoEnabledHermesToolsets } from './modules/business-agents/hermes-client';
+import { createOwnerAgentRouter } from './modules/business-agents/owner-router';
 import { startBusinessAgentPilotWorker } from './modules/business-agents/pilot-runtime-worker';
 import { createBusinessReceptionDialogue } from './modules/business-agents/reception-dialogue';
 import { businessHermesRuntimeDirectory } from './modules/business-agents/runtime-directory';
@@ -433,10 +434,18 @@ async function main() {
     'mcp-owner': ownerMcp,
     organiser: organiserMcp,
   };
-  mountMcp(app, prisma, jwtSecret, {
+  const mcp = mountMcp(app, prisma, jwtSecret, {
     contributions: Object.values(mcpContributions),
     resolveTimezone: resolveBusinessTimezone,
   });
+  if (businessHermesRuntime) {
+    app.use('/api/business-agents', createOwnerAgentRouter(
+      prisma,
+      jwtSecret,
+      mcp.executor,
+      businessHermesRuntime.resolve,
+    ));
+  }
   // DEV ONLY: agent/tool/prompt catalog for the frontend /agents page.
   if (!isProduction) app.use('/api/dev', createDevAgentsRouter(mcpContributions));
 

@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import stat
@@ -21,6 +22,7 @@ STATE = Path("/opt/data")
 IPC = Path("/run/chintu-ipc")
 ASSETS = Path(__file__).resolve().parent
 BUNDLED_SKILLS_MARKER = ".no-bundled-skills"
+MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*/[a-zA-Z0-9][a-zA-Z0-9_.:-]*")
 
 
 async def pipe(reader, writer):
@@ -86,7 +88,19 @@ def replace_text(path, value):
             temporary_path.unlink(missing_ok=True)
 
 
-def configure(home, model):
+def parse_model_routes(raw, default):
+    if not raw or len(raw) > 4096:
+        raise ValueError("Invalid model route configuration")
+    routes = json.loads(raw)
+    if not isinstance(routes, dict) or default not in routes:
+        raise ValueError("Invalid model route configuration")
+    for alias, model in routes.items():
+        if alias != model or len(alias) > 128 or MODEL_ID.fullmatch(alias) is None:
+            raise ValueError("Invalid model route configuration")
+    return {alias: {"model": model} for alias, model in routes.items()}
+
+
+def configure(home, model, model_routes):
     home.mkdir(mode=0o700, exist_ok=True)
     home_info = home.lstat()
     if (
@@ -106,6 +120,8 @@ def configure(home, model):
     # the system context instead of exposing Hermes skill or filesystem tools.
     replace_text(home / "SOUL.md", "\n\n".join(excerpts))
     settings = {
+        # A route only selects the model. Every alias uses the same private broker.
+        "gateway": {"platforms": {"api_server": {"extra": {"model_routes": model_routes}}}},
         "platform_toolsets": {"api_server": []},
         "mcp_servers": {},
         "model": {
@@ -226,6 +242,7 @@ def main():
         gateway_key = os.environ["CHINTU_HERMES_GATEWAY_KEY"]
         model_key = os.environ["CHINTU_HERMES_MODEL_KEY"]
         model = os.environ["CHINTU_HERMES_MODEL"]
+        model_routes = parse_model_routes(os.environ["CHINTU_HERMES_MODEL_ROUTES"], model)
         marker = (STATE / ".chintu-volume-v1").lstat()
         if not stat.S_ISREG(marker.st_mode) or (marker.st_uid, marker.st_gid) != (10000, 10000):
             raise RuntimeError("Unexpected Hermes data volume")
@@ -236,7 +253,7 @@ def main():
             # Volume scope survives lease changes. A second container can never
             # write the same profile or SQLite state while its predecessor is alive.
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            configure(home, model)
+            configure(home, model, model_routes)
             return asyncio.run(serve(home, gateway_key, model_key))
         finally:
             os.close(lock)

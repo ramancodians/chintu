@@ -15,6 +15,8 @@ export interface ManagedBusinessRuntime {
   forget(): Promise<void>;
 }
 
+export class ManagedRuntimeCleanupError extends Error {}
+
 export interface ManagedRuntimeDriver {
   /** Retire previous instances owned by this supervisor before publishing new entries. */
   recover(release: (lease: BusinessAgentLease) => Promise<void>): Promise<void>;
@@ -40,16 +42,20 @@ export async function startManagedBusinessAgentWorker(
 ) {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 128) throw new RangeError('Invalid capacity');
   const stopSignal = new AbortController();
-  const active = new Map<string, { lease: BusinessAgentLease; handle: ManagedBusinessRuntime }>();
+  type Entry = { lease: BusinessAgentLease; handle: ManagedBusinessRuntime; draining: boolean };
+  const active = new Map<string, Entry>();
+  let restartRequired = false;
 
   const publish = () =>
     driver.publish(
-      Array.from(active.values(), ({ lease, handle }) => ({
-        profileName: lease.profileName,
-        generation: lease.generation,
-        socketPath: handle.runtime.socketPath,
-        apiKey: handle.runtime.apiKey,
-      })),
+      Array.from(active.values())
+        .filter(({ draining }) => !draining)
+        .map(({ lease, handle }) => ({
+          profileName: lease.profileName,
+          generation: lease.generation,
+          socketPath: handle.runtime.socketPath,
+          apiKey: handle.runtime.apiKey,
+        })),
     );
 
   await publish();
@@ -58,24 +64,31 @@ export async function startManagedBusinessAgentWorker(
     await failBusinessAgent(db, lease);
   });
 
-  async function retire(item: { lease: BusinessAgentLease; handle: ManagedBusinessRuntime }) {
-    active.delete(item.lease.profileName);
+  async function retire(item: Entry) {
+    // An unlisted runtime still occupies a warm slot until its process has stopped.
+    item.draining = true;
     try {
       await publish();
     } finally {
       await item.handle.stop();
       await requeueReadyBusinessAgent(db, item.lease);
+      await failBusinessAgent(db, item.lease);
       await item.handle.forget();
+      active.delete(item.lease.profileName);
     }
   }
 
   async function poll() {
     for (const item of active.values()) {
       if (stopSignal.signal.aborted) return;
+      if (item.draining) {
+        await retire(item);
+        continue;
+      }
       const valid = await isReadyBusinessAgent(db, item.lease);
       if (!valid || !(await hasNoEnabledHermesToolsets(item.handle.runtime))) await retire(item);
     }
-    if (active.size >= capacity || stopSignal.signal.aborted) return;
+    if (active.size >= capacity || stopSignal.signal.aborted || restartRequired) return;
     const lease = await claimBusinessAgent(db);
     if (!lease) return;
     let handle: ManagedBusinessRuntime | undefined;
@@ -83,22 +96,19 @@ export async function startManagedBusinessAgentWorker(
     try {
       handle = await driver.start(lease, AbortSignal.any([stopSignal.signal, AbortSignal.timeout(45_000)]));
       if (stopSignal.signal.aborted || !(await hasNoEnabledHermesToolsets(handle.runtime))) return;
-      active.set(lease.profileName, { lease, handle });
+      active.set(lease.profileName, { lease, handle, draining: false });
       await publish();
       accepted = await completeBusinessAgent(db, lease);
+    } catch (error) {
+      if (error instanceof ManagedRuntimeCleanupError) restartRequired = true;
+      throw error;
     } finally {
       if (!accepted) {
-        active.delete(lease.profileName);
-        try {
-          await publish();
-        } finally {
-          try {
-            await handle?.stop();
-          } finally {
-            await failBusinessAgent(db, lease);
-          }
-          await handle?.forget();
-        }
+        if (handle) {
+          const entry = { lease, handle, draining: true };
+          active.set(lease.profileName, entry);
+          await retire(entry);
+        } else await failBusinessAgent(db, lease);
       }
     }
   }

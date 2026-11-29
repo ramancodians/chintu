@@ -17,6 +17,7 @@ STATE_MOUNT = "/opt/data"
 IPC_MOUNT = "/run/chintu-ipc"
 RUNTIME_UID = "10000:10000"
 KEYS = ("CHINTU_HERMES_GATEWAY_KEY", "CHINTU_HERMES_MODEL_KEY")
+MODEL_ROUTES_ENV = "CHINTU_HERMES_MODEL_ROUTES"
 PROFILE = re.compile(r"chintu-business-[a-f0-9]{32}")
 IMAGE = re.compile(r"(?:[a-z0-9][a-z0-9./:_-]*@)?sha256:[a-f0-9]{64}")
 MODEL = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,199}")
@@ -135,6 +136,8 @@ def stop(args):
 
 def start(args):
     require_runtime_keys()
+    if not os.environ.get(MODEL_ROUTES_ENV):
+        raise LauncherError("The configured model routes are required")
     validate_ipc(args.ipc)
 
     # The operator has already obtained and verified this image. Launching a profile never pulls one.
@@ -193,7 +196,7 @@ def start(args):
         f"--mount=type=bind,source={args.ipc},target={IPC_MOUNT},bind-propagation=rprivate",
         f"--mount=type=volume,source={volume},target={STATE_MOUNT}",
         *[f"--label={key}={value}" for key, value in labels.items()],
-        *[f"--env={key}" for key in KEYS],
+        *[f"--env={key}" for key in (*KEYS, MODEL_ROUTES_ENV)],
         f"--env=CHINTU_HERMES_MODEL={args.model}",
         args.image,
     )

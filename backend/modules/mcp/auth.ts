@@ -2,6 +2,12 @@ import { createHash } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import type { Request } from 'express';
 import { INDIA_TIME_ZONE } from '../../../shared/india-time';
+import {
+  businessAgentMcpClientId,
+  businessAgentMcpGrantId,
+  businessHermesProfile,
+  businessHermesProfileVersion,
+} from '../../config/business-agents';
 import { activeFeatureIds } from '../payments/features';
 import { ALL_MCP_SCOPES, MCP_SCOPES, type McpDb, type McpPrincipal, type McpScope } from './contracts';
 
@@ -15,6 +21,9 @@ export const MCP_OWNER_ONLY_SCOPES: readonly McpScope[] = [
 ];
 export const WEBMCP_CLIENT_ID = 'webmcp';
 export const WEBMCP_GRANT_ID = 'session';
+
+export const isBusinessAgentMcpPrincipal = (principal: McpPrincipal) =>
+  principal.clientId === businessAgentMcpClientId && /^hermes-web:[1-9]\d{0,9}$/.test(principal.grantId);
 
 export const hashMcpToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 export const isMcpScope = (scope: string): scope is McpScope => Object.hasOwn(MCP_SCOPES, scope);
@@ -94,7 +103,44 @@ export async function assertMcpPrincipal(
   principal: McpPrincipal,
   resource?: string,
 ): Promise<void> {
-  if (principal.clientId !== WEBMCP_CLIENT_ID || principal.grantId !== WEBMCP_GRANT_ID) {
+  if (isBusinessAgentMcpPrincipal(principal)) {
+    // Only the authenticated application constructs this identity. Its generation
+    // replaces the persisted OAuth grant as the fence for a prepared operation.
+    const [subject, business, features] = await Promise.all([
+      db.user.findFirst({
+        where: { id: principal.subjectUserId, isVerified: true },
+        select: { id: true },
+      }),
+      db.business.findFirst({
+        where: {
+          id: principal.businessId,
+          userId: principal.businessOwnerUserId,
+          onboardedAt: { not: null },
+          user: { isVerified: true },
+          onCallAgent: {
+            is: {
+              ownerUserId: principal.businessOwnerUserId,
+              profileName: businessHermesProfile(principal.businessId).name,
+              profileVersion: businessHermesProfileVersion,
+              status: 'READY',
+              readyAt: { not: null },
+            },
+          },
+        },
+        select: { onCallAgent: { select: { generation: true } } },
+      }),
+      activeFeatureIds(db, principal.businessId),
+    ]);
+    const liveFeatures = new Set<string>(features);
+    if (
+      !subject ||
+      !business?.onCallAgent ||
+      !principal.features ||
+      principal.features.some((feature) => !liveFeatures.has(feature)) ||
+      principal.grantId !== businessAgentMcpGrantId(business.onCallAgent.generation)
+    )
+      throw new Error('The Chintu business agent binding changed.');
+  } else if (principal.clientId !== WEBMCP_CLIENT_ID || principal.grantId !== WEBMCP_GRANT_ID) {
     const grant = await db.mcpGrant.findFirst({
       where: {
         id: principal.grantId,

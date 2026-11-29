@@ -22,6 +22,8 @@ export interface HermesTurn {
   text: string;
   /** Instructions from the Chintu service, with untrusted content supplied in text. */
   instructions?: string;
+  /** A configured API alias selected by the authenticated Chintu caller service. */
+  model?: string;
   timeoutMs: number;
   signal?: AbortSignal;
 }
@@ -49,6 +51,22 @@ export async function hasNoEnabledHermesToolsets(runtime: HermesRuntime): Promis
       catalog.data.length > 0 &&
       catalog.data.every((entry) => entry?.enabled === false)
     );
+  } catch {
+    return false;
+  }
+}
+
+export async function hasHermesModelRoute(runtime: HermesRuntime, model: string): Promise<boolean> {
+  try {
+    const response = await fetch(new URL('/v1/models', runtime.endpoint), {
+      ...(runtime.socketPath ? { unix: runtime.socketPath } : {}),
+      headers: { Authorization: `Bearer ${runtime.apiKey}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(1_500),
+    });
+    if (!response.ok) return false;
+    const result = (await response.json()) as { data?: Array<{ id?: string }> };
+    return Array.isArray(result?.data) && result.data.some((entry) => entry?.id === model);
   } catch {
     return false;
   }
@@ -97,6 +115,7 @@ export async function runHermesTurn(runtime: HermesRuntime, turn: HermesTurn): P
         'Idempotency-Key': turn.turnId,
       },
       body: JSON.stringify({
+        ...(turn.model ? { model: turn.model } : {}),
         messages: [
           ...(turn.instructions ? [{ role: 'system', content: turn.instructions }] : []),
           { role: 'user', content: turn.text },
