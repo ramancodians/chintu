@@ -133,6 +133,63 @@ describe('reception call stream', () => {
     }
   });
 
+  test('starts a signed Gemini call with a numeric Plivo stream account identifier', async () => {
+    const live = createReceptionLive(publicBaseUrl, {
+      env,
+      connectGemini: async (params) => {
+        params.callbacks.onmessage(liveMessage({ setupComplete: {} }));
+        return {
+          sendRealtimeInput: () =>
+            params.callbacks.onmessage(
+              liveMessage({
+                serverContent: {
+                  modelTurn: {
+                    parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'AAAAAAAA' } }],
+                  },
+                },
+              }),
+            ),
+          sendToolResponse: () => {},
+          close: () => {},
+        };
+      },
+    })!;
+    const server = createServer();
+    live.attach(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Expected a test server port');
+    const callId = randomUUID();
+    const url = live
+      .issueStreamUrl(callId, '')!
+      .replace('wss://example.test', `ws://127.0.0.1:${address.port}`);
+    const carrier = new WebSocket(url);
+    try {
+      await once(carrier, 'open');
+      const outcome = Promise.race([
+        once(carrier, 'message').then(([raw]) => JSON.parse(raw.toString()).event),
+        once(carrier, 'close').then(() => 'closed'),
+      ]);
+      carrier.send(
+        JSON.stringify({
+          event: 'start',
+          start: {
+            callId,
+            streamId: randomUUID(),
+            accountId: '155747',
+            mediaFormat: { encoding: 'audio/x-mulaw', sampleRate: 8000 },
+          },
+        }),
+      );
+      expect(await outcome).toBe('playAudio');
+    } finally {
+      carrier.terminate();
+      await live.close();
+      server.close();
+    }
+  });
+
   test('routes signed Plivo audio through live transcription, DeepSeek, and Gemini TTS', async () => {
     const apiKey = process.env.GEMINI_API_KEY;
     process.env.GEMINI_API_KEY = 'test-tts-key';

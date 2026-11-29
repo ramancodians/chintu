@@ -108,6 +108,25 @@ function asFrame(data: RawData): PlivoFrame | null {
   }
 }
 
+function validatePlivoStart(start: PlivoFrame['start'], callId: string, authId: string) {
+  if (!start || typeof start.callId !== 'string' || start.callId.toLowerCase() !== callId) {
+    return { ok: false, field: 'call_id' } as const;
+  }
+  // Plivo can report its internal account number here. The signed, single-use ticket binds the call.
+  const numericAccount = typeof start.accountId === 'string' && /^\d{1,20}$/.test(start.accountId);
+  if (start.accountId !== authId && !numericAccount) return { ok: false, field: 'account_id' } as const;
+  if (typeof start.streamId !== 'string' || !UUID.test(start.streamId)) {
+    return { ok: false, field: 'stream_id' } as const;
+  }
+  if (start.mediaFormat?.encoding !== MIME) return { ok: false, field: 'encoding' } as const;
+  if (Number(start.mediaFormat.sampleRate) !== RATE) return { ok: false, field: 'sample_rate' } as const;
+  return {
+    ok: true,
+    streamId: start.streamId,
+    accountFormat: numericAccount ? 'numeric' : 'auth_id',
+  } as const;
+}
+
 export function createReceptionLive(
   publicBaseUrl: string,
   {
@@ -214,7 +233,7 @@ export function createReceptionLive(
       else recorder.clearAssistant();
     }
 
-    function finish(reason: string) {
+    function finish(reason: string, details: Record<string, string | number> = {}) {
       if (ended) return;
       ended = true;
       clearTimeout(startTimeout);
@@ -233,7 +252,7 @@ export function createReceptionLive(
         ws.once('close', () => clearTimeout(forceClose));
         ws.close();
       }
-      log(reason, { inputFrames, outputFrames });
+      log(reason, { ...details, inputFrames, outputFrames });
     }
 
     const startTimeout = setTimeout(() => finish('start_timeout'), deepSeek ? 15_000 : 8_000);
@@ -422,22 +441,13 @@ export function createReceptionLive(
       try {
         if (!streamId) {
           if (frame.event !== 'start') return;
-          const start = frame.start;
-          if (
-            !start ||
-            typeof start.callId !== 'string' ||
-            start.callId.toLowerCase() !== ticket.callId ||
-            start.accountId !== accountId ||
-            typeof start.streamId !== 'string' ||
-            !UUID.test(start.streamId) ||
-            start.mediaFormat?.encoding !== MIME ||
-            Number(start.mediaFormat.sampleRate) !== RATE
-          ) {
-            finish('plivo_start_rejected');
+          const start = validatePlivoStart(frame.start, ticket.callId, accountId!);
+          if (!start.ok) {
+            finish('plivo_start_rejected', { field: start.field });
             return;
           }
           streamId = start.streamId;
-          log('stream_started');
+          log('stream_started', { accountFormat: start.accountFormat });
           if (recording) {
             recordingStarting = true;
             completeRecording(
