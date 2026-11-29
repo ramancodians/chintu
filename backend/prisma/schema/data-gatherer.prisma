@@ -1,0 +1,86 @@
+// Data Gatherer: the persistent onboarding agent that fills a business's checklist and persona (modules/data-gatherer).
+// Business data itself stays in its own module (business, messages, image-maker, ...); this only stores the agent's
+// state, owner answers that have no structured home yet, and an audit trail of every outreach decision.
+// Cross-module ids (businessId, userId, callId, messageId) are plain strings.
+
+enum GathererStatus {
+  ACTIVE
+  PAUSED
+  OPTED_OUT
+  DONE
+}
+
+enum GathererActionType {
+  CALL
+  WHATSAPP
+  CALL_TURN
+  CHALLENGE
+  PAUSE
+  RESUME
+  OPT_OUT
+  PERSONA
+  SKIP
+}
+
+enum GathererActionStatus {
+  SCHEDULED
+  RUNNING
+  SENT
+  COMPLETED
+  SKIPPED
+  CANCELLED
+  FAILED
+}
+
+model GathererState {
+  businessId       String         @id
+  /// Business owner (Business.userId) at enrolment; the only person the Gatherer ever contacts.
+  ownerUserId      String
+  status           GathererStatus @default(ACTIVE)
+  /// Permanent opt-out (press 9, WhatsApp STOP, app or MCP). Cleared only when the owner turns it back on.
+  optedOutAt       DateTime?
+  optedOutVia      String?
+  /// Last time the owner said stop (any channel). No outreach on that Asia/Kolkata day, even after a resume.
+  lastStopAt       DateTime?
+  pausedAt         DateTime?
+  /// "owner", "supervisor:<clientId>", "assistant", ... A pause always wins; the Gatherer never resumes itself.
+  pausedBy         String?
+  pauseReason      String?
+  completedAt      DateTime?
+  /// Owner answers keyed by checklist item id: { [itemId]: { value, source, at } }.
+  answers          Json           @default("{}")
+  personaUpdatedAt DateTime?
+  personaHash      String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([status])
+}
+
+model GathererAction {
+  id          String               @id @default(cuid())
+  businessId  String
+  type        GathererActionType
+  status      GathererActionStatus @default(SCHEDULED)
+  scheduledAt DateTime?
+  executedAt  DateTime?
+  /// The agent's justification for this decision (why now, why these items, why this channel).
+  reason      String               @db.Text
+  /// Checklist item ids this action targets.
+  targetItems Json                 @default("[]")
+  outcome     String?              @db.Text
+  costUsd     Float                @default(0)
+  /// "gatherer" for the agent's own decisions; "owner", "mcp:<clientId>", "assistant:<userId>" for others.
+  actor       String               @default("gatherer")
+  callId      String?
+  messageId   String?
+  /// Transcript turns, challenge question/answer, dial result, ...
+  details     Json?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@index([businessId, createdAt])
+  @@index([businessId, type, executedAt])
+  @@index([status, scheduledAt])
+  @@index([callId])
+}

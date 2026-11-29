@@ -31,6 +31,14 @@ export interface IvrRouterOptions {
     callerNumber: string,
   ) => Promise<string | undefined>;
   receptionReply?: (callId: string, callerNumber: string, greetedByIvr?: boolean) => string | Promise<string>;
+  /**
+   * Data Gatherer outbound AI conversation (injected). POST /gatherer/turn/:callId receives Plivo GetInput results
+   * (Digits / Speech) and returns the next XML body. Digit 9 = permanent opt-out, handled by the hook.
+   */
+  gathererTurn?: (
+    callId: string,
+    input: { digits: string; speech: string; silence: boolean },
+  ) => Promise<string>;
 }
 
 const xmlEscape = (value: string) =>
@@ -138,6 +146,27 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
         valid ? ` validDigits="${xmlEscape(valid)}"` : ''
       }>${play(ivr.greetingUrl)}</GetDigits>${play(ivr.fallbackUrl)}<Hangup/>`,
     );
+  });
+
+  router.post('/gatherer/turn/:callId', async (req: Request, res: Response) => {
+    const callId = String(req.params.callId);
+    if (!options.gathererTurn || !/^[A-Za-z0-9_-]{1,64}$/.test(callId)) {
+      xml(res, '<Hangup/>');
+      return;
+    }
+    try {
+      xml(
+        res,
+        await options.gathererTurn(callId, {
+          digits: field(req, 'Digits').slice(0, 8),
+          speech: field(req, 'Speech'),
+          silence: req.query.silence === '1',
+        }),
+      );
+    } catch (error) {
+      console.error('[calling/ivr] gatherer turn failed', error instanceof Error ? error.message : error);
+      xml(res, '<Hangup/>');
+    }
   });
 
   router.post('/digits/:businessId', async (req: Request, res: Response) => {

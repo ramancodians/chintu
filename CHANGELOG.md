@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-30
+
+- **Aggressive Data Gatherer (onboarding agent).** New `backend/modules/data-gatherer`: a male, Hinglish, pushy-but-honest
+  agent that keeps following up with the signed-up business owner until a 15-item onboarding checklist is complete.
+  The checklist is computed from existing models, plus owner answers in `GathererState.answers`. The agent writes and
+  regenerates `persona.md` in the business's knowledge-base vault. Outreach runs on its own BullMQ queue
+  (`data-gatherer`, not counted in the Organiser's 5 jobs): AI follow-up calls through the calling service, and
+  WhatsApp follow-ups through the messages module.
+  - Calls: Plivo answer → `<GetInput dtmf speech>` turns at `/api/calls/ivr/gatherer/turn/:callId`, with ephemeral Gemini
+    TTS audio at `/api/calls/gatherer-audio/:token`.
+  - Guardrails enforced in code: kill switch in `config.ts` (on in development, off in staging and production); owner's
+    verified phone only; 10:00–19:00 IST; at least 2h between calls; at most 3 calls and 2 WhatsApp messages a day; no
+    outreach on a stop day; press 9 / spoken stop / WhatsApp STOP opts out permanently and cancels every job; checklist
+    100% = done; credential-like answers dropped.
+  - Every decision is logged as a `GathererAction` with its justification. MCP tools `get_gatherer_status`,
+    `list_gatherer_actions`, `explain_gatherer_action`, `challenge_gatherer`, `prepare_gatherer_pause|resume|opt_out`
+    (scopes `biz:gatherer:read|write`); Assistant tools `gatherer_*`; REST `/api/data-gatherer`; `/api/dev/agents` entry.
+  - Calling changes: `startOutboundCall` accepts `playbackUrl` and `fromNumber`, `createPlivoCallRouter` accepts
+    `answerOverride` and `onHangup`, and `createIvrRouter` accepts `gathererTurn`.
+  - Migration `20261130090000_data_gatherer`. Docs: `backend/modules/data-gatherer/README.md`.
+
 ## 2026-11-29
 
 - **Integration of all Chintu work (branch `chintu-integration-20261129`).** Brings together the production-local

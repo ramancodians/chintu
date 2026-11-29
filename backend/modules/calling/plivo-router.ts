@@ -19,7 +19,18 @@ const xml = (res: Response, body: string) => {
 /** Plivo hangup causes that mean the callee never picked up. */
 const NOT_ANSWERED = new Set(['busy', 'no-answer', 'failed', 'cancel', 'timeout', 'rejected']);
 
-export function createPlivoCallRouter(service: CallingService, options: { publicBaseUrl: string }): Router {
+export interface PlivoCallRouterOptions {
+  publicBaseUrl: string;
+  /**
+   * Optional answer hook (injected; calling never imports the caller): return a Plivo XML body to run instead of
+   * `<Play>…<Hangup/>` for calls it owns (the Data Gatherer's AI conversation), or null to fall through.
+   */
+  answerOverride?: (callId: string, audioUrl: string | null) => Promise<string | null>;
+  /** Optional hangup hook: told the outcome of every outbound call after the lifecycle update. */
+  onHangup?: (callId: string, answered: boolean, cause: string) => Promise<void>;
+}
+
+export function createPlivoCallRouter(service: CallingService, options: PlivoCallRouterOptions): Router {
   const router = Router();
   router.use(express.urlencoded({ extended: false, limit: '32kb' }));
   router.use((req, res, next) => {
@@ -48,6 +59,14 @@ export function createPlivoCallRouter(service: CallingService, options: { public
       return;
     }
     const audioUrl = await service.playbackFor(callId);
+    const override = await options.answerOverride?.(callId, audioUrl).catch((error: unknown) => {
+      console.warn('[calling/plivo] answer override failed', { callId, error: String(error) });
+      return null;
+    });
+    if (override) {
+      xml(res, override);
+      return;
+    }
     xml(res, `${audioUrl ? `<Play>${xmlEscape(audioUrl)}</Play>` : '<Wait length="1"/>'}<Hangup/>`);
   });
 
@@ -69,6 +88,11 @@ export function createPlivoCallRouter(service: CallingService, options: { public
     } catch (error) {
       console.warn('[calling/plivo] hangup for unknown call', { callId, error: String(error) });
     }
+    await options
+      .onHangup?.(callId, answered, cause)
+      .catch((error: unknown) =>
+        console.warn('[calling/plivo] hangup hook failed', { callId, error: String(error) }),
+      );
     res.status(200).end();
   });
 

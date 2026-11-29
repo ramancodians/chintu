@@ -26,6 +26,7 @@ import { createMcpRegistry, type McpRegisteredTool } from '../modules/mcp/regist
 import { MAX_SCHEDULED_JOBS_PER_BUSINESS, ORGANISER_SYSTEM_PROMPT, organiserAssistantTools } from '../modules/organiser';
 import { buildRunInstruction } from '../modules/organiser/prompt';
 import type { McpModuleContribution } from '../modules/mcp/contracts';
+import { DATA_GATHERER_SYSTEM_PROMPT, GATHERER_CONFIG, gathererAssistantTools, ITEM_DEFINITIONS } from '../modules/data-gatherer';
 
 const MODULES_DIR = path.join(import.meta.dir, '../modules');
 
@@ -102,6 +103,37 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
             text: buildRunInstruction({ name: 'Order stock', timezone: 'Asia/Kolkata' }, '1 Dec 2026, 09:00'),
           },
         ],
+      },
+      {
+        id: 'data-gatherer',
+        name: 'Aggressive Data Gatherer',
+        type: 'ai-agent',
+        module: 'data-gatherer',
+        model,
+        mediaModel: 'Gemini TTS via OpenRouter (call audio)',
+        maxSteps: GATHERER_CONFIG.maxTurnsPerCall,
+        summary: readmeSummary('data-gatherer'),
+        tools: [
+          ...gathererAssistantTools.map(({ name, description }) => ({ name, description: `[Assistant] ${description}` })),
+          ...(contributions['data-gatherer']?.mcpTools ?? []).map(({ name, description }) => ({
+            name,
+            description: `[MCP] ${description}`,
+          })),
+        ],
+        guardrails: [
+          `Kill switch per environment (modules/data-gatherer/config.ts): ${JSON.stringify(GATHERER_CONFIG.enabledIn)}`,
+          'Contacts only the business owner on their verified User.phone; never customers or contacts',
+          '10:00–19:00 Asia/Kolkata only; never on a day the owner said stop',
+          `>= ${GATHERER_CONFIG.minCallSpacingMinutes / 60}h between calls, max ${GATHERER_CONFIG.maxCallsPerDay} calls and ${GATHERER_CONFIG.maxWhatsAppPerDay} WhatsApp follow-ups per day`,
+          'Every call opens with the press-9 notice; 9 (or a spoken stop) = permanent opt-out + all jobs cancelled',
+          'WhatsApp STOP / रुको / band karo = permanent opt-out',
+          'Opt-out lasts until the owner re-enables it (app or MCP, owner only); a supervisor pause always wins',
+          'Checklist 100% = DONE, all outreach cancelled',
+          'Grants only via in-app/WhatsApp connect links; never stores passwords, OTPs or card numbers',
+          'Every decision logged as a GathererAction with its justification',
+        ],
+        checklist: Object.values(ITEM_DEFINITIONS).map(({ id, label, why }) => ({ id, label, why })),
+        instructions: [{ label: 'System prompt (DATA_GATHERER_SYSTEM_PROMPT)', text: DATA_GATHERER_SYSTEM_PROMPT }],
       },
       {
         id: 'audio-maker',
