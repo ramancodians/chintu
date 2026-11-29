@@ -1,0 +1,25 @@
+/// One non-allow Guardrail Agent verdict (warn or block). No foreign keys, like AuditEvent, so records survive
+/// deletion of the user or business. `excerpt` is the checked content with phone numbers masked.
+model GuardrailEvent {
+  id           String   @id @db.Uuid
+  createdAt    DateTime @default(now())
+  businessId   String   @db.VarChar(64)
+  /// user | agent | mcp_client | system
+  actorType    String   @db.VarChar(16)
+  actorUserId  String?  @db.VarChar(64)
+  /// Agent id (assistant, organiser, data-gatherer …) or MCP client id.
+  actorAgentId String?  @db.VarChar(64)
+  stage        String   @db.VarChar(32)
+  /// warn | block
+  verdict      String   @db.VarChar(8)
+  categories   String[]
+  reason       String   @db.VarChar(500)
+  excerpt      String   @db.VarChar(300)
+  toolName     String?  @db.VarChar(64)
+  /// rules | llm | rules+llm
+  layer        String   @db.VarChar(16)
+  latencyMs    Int
+
+  @@index([businessId, createdAt])
+  @@index([businessId, verdict, createdAt])
+}

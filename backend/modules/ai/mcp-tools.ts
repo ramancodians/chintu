@@ -90,6 +90,7 @@ async function runAssistant(ctx: McpToolContext, args: JsonObject) {
         status: call.status,
         ...(call.status === 'ok' ? { result: bounded(call.result) } : { error: call.error ?? null }),
       })),
+      ...(result.guardrail ? { guardrail: result.guardrail } : {}),
       note: 'AI-generated text; it may be wrong and is not professional advice. Review before acting on it.',
     }),
   ).catch(throwMcpAiCreditFailure);

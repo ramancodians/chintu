@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-30
+
+- **Guardrail Agent (`backend/modules/guardrail`).** Runs alongside every agent and applies the agentic safety
+  filters. It blocks prompt injection, abuse or harassment through the platform, calls and messages to unknown
+  numbers, mass dialing and repeated calls, sexual content, impersonation and scams, and personal or off-topic use
+  (love calls, prank calls, dating, friends and family). Refusals are polite and point back to business tasks.
+  Layer 1 is deterministic rules: injection phrases, English and Hindi/Hinglish abuse lists (Devanagari and
+  romanized), known-recipient check (owner, verified member phones, business line, staff, customers, leads, inbound
+  contacts), per-business and per-recipient rate limits, and quiet hours from 09:00 to 21:00 IST. Layer 2 is the
+  `GUARDRAIL_SYSTEM_PROMPT` classifier on DeepSeek v4.1 Flash via OpenRouter (price-sorted, JSON, 4 s timeout).
+  Hooks: AI engine input (runs in parallel with the model; a block aborts the model and returns the safe reply),
+  agent side-effect tools and tool outputs, MCP `prepare_*`/`run_*` tools, `commit_operation` for outbound actions,
+  REST outbound calls, automated WhatsApp/SMS sends, and live caller turns. Reads fail open; outbound calls and
+  messages to unknown recipients fail closed. New `GuardrailEvent` model (migration
+  `20261130100000_guardrail_events`), MCP tools `list_guardrail_events` and `get_guardrail_policy` (scope
+  `biz:guardrail:read`), and a Guardrail card in `GET /api/dev/agents`. Config is hardcoded in
+  `guardrail/config.ts`, with no new env vars. Other modules call `guardrail.check(...)`.
+
 ## 2026-11-29
 
 - **Integration of all Chintu work (branch `chintu-integration-20261129`).** Brings together the production-local

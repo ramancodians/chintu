@@ -112,6 +112,17 @@ export interface CallingServiceOptions {
   speech?: (businessId: string, text: string) => Promise<string>;
   /** The business's own number (E.164) to present as caller ID; null falls back to CALLING_CALLER_ID. */
   callerIdForBusiness?: (businessId: string) => Promise<string | null>;
+  /**
+   * Guardrail Agent check before dialling (purpose + recipient). Returns a refusal message to stop the call, or null.
+   * Injected so calling never imports guardrail internals.
+   */
+  guardOutbound?: (input: {
+    businessId: string;
+    actorUserId: string | null;
+    to: string;
+    message: string | null;
+    displayName: string | null;
+  }) => Promise<string | null>;
 }
 
 /** CallEvent.type that stores the audio played when an outbound call is answered. */
@@ -135,7 +146,10 @@ export class CallingService {
     this.aiAnswering = options.aiAnswering;
     this.speech = options.speech;
     this.callerIdForBusiness = options.callerIdForBusiness;
+    this.guardOutbound = options.guardOutbound;
   }
+
+  private readonly guardOutbound: CallingServiceOptions['guardOutbound'];
 
   /** Caller ID for a business: its own ACTIVE number, else CALLING_CALLER_ID. */
   async callerIdFor(businessId: string): Promise<string | null> {
@@ -254,6 +268,18 @@ export class CallingService {
         where: { businessId_idempotencyKey: { businessId: input.businessId, idempotencyKey } },
       });
       if (existing) return callView(existing);
+    }
+
+    // Guardrail: check the call's purpose and recipient before any TTS or dialling.
+    if (this.guardOutbound) {
+      const refusal = await this.guardOutbound({
+        businessId: input.businessId,
+        actorUserId: input.actorUserId,
+        to: destination,
+        message: input.message ?? null,
+        displayName: input.displayName ?? null,
+      });
+      if (refusal) throw new CallingError(403, refusal);
     }
 
     // Synthesize before creating the call, so a TTS failure never leaves a half-made call behind.
