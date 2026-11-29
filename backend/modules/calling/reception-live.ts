@@ -9,6 +9,8 @@ import {
 } from '../../../shared/locales';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { createOpenRouterClient, openRouterApiKey } from '../ai/openrouter-client';
+import { withBusinessRecordingConsent } from '../business-agents/post-call-consent';
+import type { BusinessReceptionCallSession } from '../business-agents/post-call-media';
 import type { BusinessReceptionRoute } from '../business-agents/reception-route';
 import type { BusinessAgentUseFence } from '../business-agents/runtime-demand';
 import { getPreferredCallerLanguage, setCallerLanguage } from './caller-language';
@@ -97,6 +99,13 @@ interface Options {
     activate(use: BusinessAgentUseFence): Promise<boolean>;
     release(use: BusinessAgentUseFence): Promise<unknown>;
   };
+  businessPostCall?: (input: {
+    route: BusinessReceptionRoute;
+    use: BusinessAgentUseFence;
+    callId: string;
+    callerNumber?: string;
+    startedAt: Date;
+  }) => Promise<BusinessReceptionCallSession | undefined>;
 }
 
 interface CallTicket {
@@ -185,6 +194,7 @@ export function createReceptionLive(
     connectGemini,
     businessReception,
     businessUse,
+    businessPostCall,
   }: Options = {},
 ) {
   if (env.CHINTU_LIVE_ENABLED !== 'true') return;
@@ -303,6 +313,9 @@ export function createReceptionLive(
     let transcriptionLanguage: Language | undefined;
     let streamId: string | undefined;
     let recorder: Recorder | undefined;
+    let businessCallPending: Promise<BusinessReceptionCallSession | undefined> | undefined;
+    let businessCall: BusinessReceptionCallSession | undefined;
+    let businessRecordingConsent: ReturnType<typeof withBusinessRecordingConsent> | undefined;
     let recordingStarting = false;
     let declined = false;
     let setupComplete = false;
@@ -332,14 +345,20 @@ export function createReceptionLive(
       callFinalizers.add(tracked);
     }
 
-    function releaseBusinessUse() {
+    async function releaseBusinessUse() {
       if (!businessUseActive || !use || !businessUse) return;
       businessUseActive = false;
-      trackFinalizer(businessUse.release(use), 'business_use_release_failed');
+      await businessUse.release(use);
     }
 
     function record(frame: RecordingFrame) {
       if (declined) return;
+      if (businessCall) {
+        if (frame.track === 'caller') businessCall.appendCaller(frame.audio, frame.timestamp);
+        else if (frame.track === 'assistant') businessCall.appendAssistant(frame.audio);
+        else businessCall.clearAssistant();
+        return;
+      }
       if (!recorder) {
         if (recordingStarting && earlyRecording.length < 150) earlyRecording.push(frame);
         return;
@@ -356,7 +375,20 @@ export function createReceptionLive(
       clearTimeout(callTimeout);
       active.delete(ticket.callId);
       if (recorder) trackFinalizer(recorder.finish(), 'recording_finish_failed');
-      releaseBusinessUse();
+      const callEnd =
+        reason === 'plivo_closed' || reason === 'plivo_stopped'
+          ? 'remote'
+          : reason === 'call_timeout' || reason === 'start_timeout'
+            ? 'timeout'
+            : reason === 'server_shutdown'
+              ? 'shutdown'
+              : 'failed';
+      if (businessCallPending)
+        trackFinalizer(
+          businessCallPending.then((call) => call?.finish(callEnd)).finally(releaseBusinessUse),
+          'business_call_finish_failed',
+        );
+      else trackFinalizer(releaseBusinessUse(), 'business_use_release_failed');
       transcription?.abort();
       conversation?.close();
       try {
@@ -486,6 +518,18 @@ export function createReceptionLive(
           trackFinalizer(activation, 'business_use_activation_failed');
           if (!(await activation) || ended) return finish('business_use_unavailable');
         }
+        if (use && businessPostCall) {
+          businessCallPending = businessPostCall({
+            route: businessRoute,
+            use,
+            callId: ticket.callId,
+            callerNumber: ticket.callerNumber ?? undefined,
+            startedAt: new Date(startedAt),
+          }).catch(() => {
+            log('business_call_log_unavailable');
+            return undefined;
+          });
+        }
         const dialogue = await businessReception?.(
           businessRoute,
           ticket.callId,
@@ -495,6 +539,15 @@ export function createReceptionLive(
         );
         if (ended) return;
         if (!dialogue || !businessGateway || !businessVoice) return finish('business_reception_unavailable');
+        businessCall = await businessCallPending;
+        if (ended) return;
+        if (businessCall) {
+          businessRecordingConsent = withBusinessRecordingConsent(dialogue, businessCall);
+          if (declined) {
+            businessRecordingConsent.stopOffering();
+            trackFinalizer(businessCall.decline(), 'business_recording_decline_failed');
+          }
+        }
         conversation = createReceptionConversation({
           openRouter: businessGateway,
           system: '',
@@ -503,7 +556,7 @@ export function createReceptionLive(
           selectLanguage: (language) => {
             transcriptionLanguage = language;
           },
-          respondToTranscript: dialogue,
+          respondToTranscript: businessRecordingConsent?.respond ?? dialogue,
           speak: businessVoice.speak,
           play: playAudio,
           checkpoint: (name) => send({ event: 'checkpoint', streamId, name }),
@@ -719,7 +772,20 @@ export function createReceptionLive(
           earlyRecording.length = 0;
           if (recorder) trackFinalizer(recorder.decline(), 'recording_decline_failed');
           recorder = undefined;
+          if (businessCall) {
+            trackFinalizer(businessCall.decline(), 'business_recording_decline_failed');
+            if (businessRecordingConsent?.wantsDecision()) conversation?.onTranscript('no');
+            else businessRecordingConsent?.stopOffering();
+          }
         }
+        if (
+          frame.event === 'dtmf' &&
+          frame.streamId === streamId &&
+          frame.dtmf?.digit === '1' &&
+          !declined &&
+          businessRecordingConsent?.wantsDecision()
+        )
+          conversation?.onTranscript('yes');
         const payload = frame.media?.payload;
         if (
           frame.event !== 'media' ||

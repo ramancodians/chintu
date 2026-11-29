@@ -76,6 +76,135 @@ function noRecording() {
   return new McpDomainError('NOT_FOUND', 'No finalized reception recording is available for this call.');
 }
 
+export interface FinalizedReceptionAudio {
+  wav: Buffer;
+  truncated: boolean;
+  isCurrent: () => Promise<boolean>;
+}
+
+interface GuardedTranscription {
+  callId: string;
+  language?: ChintuLanguage;
+  authorize: () => Promise<boolean>;
+  readRecording: () => Promise<FinalizedReceptionAudio | null | undefined>;
+  resolveSummaryModel: () => Promise<string>;
+  signal?: AbortSignal;
+}
+
+/** Each provider request is scoped to one authorized, current, finalized recording. */
+export function createGuardedReceptionTranscriber({
+  apiKey,
+  fetch,
+}: {
+  apiKey: string;
+  fetch?: typeof globalThis.fetch;
+}) {
+  const client = createOpenRouterClient({ apiKey, fetch });
+
+  async function post(
+    route: 'audio/transcriptions' | 'chat/completions',
+    body: Record<string, unknown>,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ) {
+    const response = await client.post(route, body, { timeoutMs, signal });
+    if (!response.ok) throw new Error('Transcription provider rejected the request');
+    return response.json();
+  }
+
+  return async ({
+    callId,
+    language,
+    authorize,
+    readRecording,
+    resolveSummaryModel,
+    signal,
+  }: GuardedTranscription) => {
+    async function requireCurrent(recording?: FinalizedReceptionAudio) {
+      signal?.throwIfAborted();
+      if (!(await authorize()) || (recording && !(await recording.isCurrent()))) throw noRecording();
+      signal?.throwIfAborted();
+    }
+    try {
+      await requireCurrent();
+      const recording = await readRecording();
+      if (!recording) throw noRecording();
+      const wav = downmixRecording(recording.wav);
+      const audio = wav.toString('base64');
+      await requireCurrent(recording);
+      const { text: transcript } = transcriptSchema.parse(
+        await post(
+          'audio/transcriptions',
+          {
+            model: openRouterModels.transcription,
+            input_audio: { data: audio, format: 'wav' },
+            ...(language ? { language } : {}),
+          },
+          65_000,
+          signal,
+        ),
+      );
+      await requireCurrent(recording);
+      let result: { summary: string | null; outcome: string | null; follow_ups: string[] } = {
+        summary: null,
+        outcome: null,
+        follow_ups: [],
+      };
+      if (transcript) {
+        const model = await resolveSummaryModel();
+        await requireCurrent(recording);
+        result = parseSummary(
+          await post(
+            'chat/completions',
+            {
+              model,
+              messages: [
+                {
+                  role: 'system',
+                  content: language
+                    ? instruction + ' Use ' + languageNames.of(language) + ' for the summary and follow-ups.'
+                    : instruction,
+                },
+                { role: 'user', content: transcript },
+              ],
+              response_format: {
+                type: 'json_schema',
+                json_schema: { name: 'reception_call_summary', strict: true, schema: responseSchema },
+              },
+              provider: { ...textProviderRouting, require_parameters: true },
+              max_tokens: 1_400,
+            },
+            30_000,
+            signal,
+          ),
+        );
+      }
+      await requireCurrent(recording);
+      const { summary, outcome, follow_ups } = result;
+      const normalizedOutcome = outcome?.trim() || null;
+      const followUps = follow_ups.map((item) => item.trim()).filter(Boolean);
+      return {
+        call_id: callId,
+        transcript: transcript.slice(0, 12_000),
+        summary: summary?.slice(0, 2_500) ?? null,
+        outcome: normalizedOutcome?.slice(0, 750) ?? null,
+        follow_ups: followUps.slice(0, 12).map((item) => item.slice(0, 600)),
+        truncated:
+          recording.truncated ||
+          transcript.length > 12_000 ||
+          (summary?.length ?? 0) > 2_500 ||
+          (normalizedOutcome?.length ?? 0) > 750 ||
+          followUps.length > 12 ||
+          followUps.some((item) => item.length > 600),
+        source: 'openrouter' as const,
+      };
+    } catch (error) {
+      if (error instanceof McpDomainError) throw error;
+      throw new McpDomainError('TEMPORARILY_UNAVAILABLE', 'Reception transcription could not be completed.');
+    }
+  };
+}
+
 export function createReceptionTranscriber({
   apiKey,
   fetch,
@@ -87,86 +216,17 @@ export function createReceptionTranscriber({
   directory?: string;
   summaryModel?: string;
 }) {
-  const client = createOpenRouterClient({ apiKey, fetch });
+  const processRecording = createGuardedReceptionTranscriber({ apiKey, fetch });
   const active = new Map<string, ReturnType<typeof transcribe>>();
-
-  async function post(
-    route: 'audio/transcriptions' | 'chat/completions',
-    body: Record<string, unknown>,
-    timeoutMs: number,
-  ) {
-    const response = await client.post(route, body, { timeoutMs });
-    if (!response.ok) throw new Error('Transcription provider rejected the request');
-    return response.json();
-  }
-
   async function transcribe(callId: string, language?: ChintuLanguage) {
-    try {
-      const recording = await readFinalizedReceptionRecording(callId, directory);
-      if (!recording) throw noRecording();
-      const wav = downmixRecording(recording.wav);
-      const audio = wav.toString('base64');
-      if (!(await recording.isCurrent())) throw noRecording();
-      const { text: transcript } = transcriptSchema.parse(
-        await post(
-          'audio/transcriptions',
-          {
-            model: openRouterModels.transcription,
-            input_audio: { data: audio, format: 'wav' },
-            ...(language ? { language } : {}),
-          },
-          65_000,
-        ),
-      );
-      if (!(await recording.isCurrent())) throw noRecording();
-      const { summary, outcome, follow_ups } = transcript
-        ? parseSummary(
-            await post(
-              'chat/completions',
-              {
-                model: summaryModel,
-                messages: [
-                  {
-                    role: 'system',
-                    content: language
-                      ? instruction + ' Use ' + languageNames.of(language) + ' for the summary and follow-ups.'
-                      : instruction,
-                  },
-                  { role: 'user', content: transcript },
-                ],
-                response_format: {
-                  type: 'json_schema',
-                  json_schema: { name: 'reception_call_summary', strict: true, schema: responseSchema },
-                },
-                provider: { ...textProviderRouting, require_parameters: true },
-                max_tokens: 1_400,
-              },
-              30_000,
-            ),
-          )
-        : { summary: 'No intelligible speech was found.', outcome: null, follow_ups: [] };
-      if (!(await recording.isCurrent())) throw noRecording();
-      const normalizedOutcome = outcome?.trim() || null;
-      const followUps = follow_ups.map((item) => item.trim()).filter(Boolean);
-      return {
-        call_id: callId,
-        transcript: transcript.slice(0, 12_000),
-        summary: summary.slice(0, 2_500),
-        outcome: normalizedOutcome?.slice(0, 750) ?? null,
-        follow_ups: followUps.slice(0, 12).map((item) => item.slice(0, 600)),
-        truncated:
-          recording.truncated ||
-          transcript.length > 12_000 ||
-          summary.length > 2_500 ||
-          (normalizedOutcome?.length ?? 0) > 750 ||
-          followUps.length > 12 ||
-          followUps.some((item) => item.length > 600),
-        source: 'openrouter' as const,
-      };
-    } catch (error) {
-      if (error instanceof McpDomainError) throw error;
-      throw new McpDomainError('TEMPORARILY_UNAVAILABLE', 'Reception transcription could not be completed.');
-    }
+    const result = await processRecording({
+      callId,
+      language,
+      authorize: async () => true,
+      readRecording: () => readFinalizedReceptionRecording(callId, directory),
+      resolveSummaryModel: async () => summaryModel,
+    });
+    return { ...result, summary: result.summary ?? 'No intelligible speech was found.' };
   }
 
   return (callId: string, language?: ChintuLanguage) => {

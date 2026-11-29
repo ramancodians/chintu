@@ -28,6 +28,15 @@ import { createAiCreditRouter } from './modules/ai-credits/router';
 import { AiCreditService } from './modules/ai-credits/service';
 import { hasNoEnabledHermesToolsets } from './modules/business-agents/hermes-client';
 import { createOwnerAgentRouter } from './modules/business-agents/owner-router';
+import {
+  createBusinessReceptionPostCallMedia,
+  readBusinessReceptionArtifact,
+} from './modules/business-agents/post-call-media';
+import {
+  createBusinessReceptionPostCallMcp,
+  createBusinessReceptionPostCallRouter,
+} from './modules/business-agents/post-call-router';
+import { startBusinessReceptionPostCallWorker } from './modules/business-agents/post-call-worker';
 import { startBusinessAgentPilotWorker } from './modules/business-agents/pilot-runtime-worker';
 import { createBusinessReceptionDialogue } from './modules/business-agents/reception-dialogue';
 import { createBusinessReceptionFormRouter } from './modules/business-agents/reception-form-router';
@@ -320,6 +329,7 @@ async function main() {
       ? configuredReceptionNumber
       : undefined;
   const publicBaseUrl = resolveMcpConfig().baseUrl;
+  const businessPostCall = createBusinessReceptionPostCallMedia(prisma, { publicBaseUrl });
   const businessHermesRuntimeFile = process.env.CHINTU_HERMES_RUNTIME_FILE?.trim();
   const businessHermesRuntime = businessHermesRuntimeFile
     ? businessHermesRuntimeDirectory(businessHermesRuntimeFile)
@@ -340,6 +350,7 @@ async function main() {
               release: (use) => releaseBusinessAgentUse(prisma, use),
             }
           : undefined,
+        businessPostCall: businessHermesRuntime ? businessPostCall.begin : undefined,
       })
     : undefined;
   const receptionReply = (callId: string, callerNumber: string, greetedByIvr?: boolean) =>
@@ -419,6 +430,11 @@ async function main() {
   );
   // Business profile, onboarding (industry template), hours, services, staff, customers and bookings.
   app.use(
+    '/api/business/reception-calls',
+    generalLimiter,
+    createBusinessReceptionPostCallRouter(prisma, jwtSecret),
+  );
+  app.use(
     '/api/business',
     generalLimiter,
     createBusinessRouter(prisma, jwtSecret, {
@@ -456,6 +472,7 @@ async function main() {
     messages: guardDirectMessageContribution(messagesMcp, communicationsOptions),
     calling: callingMcp,
     'reception-transcription': createReceptionTranscriptionMcp(),
+    'business-reception-post-call': createBusinessReceptionPostCallMcp(),
     payments: paymentsMcp,
     website: websiteMcp,
     members: membersMcp,
@@ -534,6 +551,14 @@ async function main() {
   const stopCallingReadBridge = callingReadBridge?.start(prisma);
   chintuWhatsApp?.start();
   const stopBusinessFormWhatsApp = businessFormWhatsApp.start();
+  const postCallApiKey = process.env.OPENROUTER_API_KEY?.trim();
+  const stopBusinessPostCall =
+    isProduction && getAppEnv() === 'production' && postCallApiKey
+      ? startBusinessReceptionPostCallWorker(prisma, {
+          apiKey: postCallApiKey,
+          readRecording: readBusinessReceptionArtifact,
+        })
+      : undefined;
   // Organiser scheduler (BullMQ on REDIS_URL). Fired runs are delivered as INTERNAL messages to the job's creator.
   const stopOrganiser = await startOrganiser({
     prisma,
@@ -561,6 +586,7 @@ async function main() {
       stopBusinessAgentPilot?.(),
       chintuWhatsApp?.close(),
       stopBusinessFormWhatsApp(),
+      stopBusinessPostCall?.(),
       stopOrganiser(),
     ]);
     await whatsApp.web.shutdown();

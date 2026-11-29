@@ -348,7 +348,11 @@ async function callBinding(tx: Tx, { route, use }: Call, lock = false) {
     )
     SELECT "id" FROM bound_call WHERE "expiresAt" > clock_timestamp() AT TIME ZONE 'UTC'
   `;
-  if (!authorized) return null;
+  return authorized ? businessReceptionCallBindingHash({ route, use }) : null;
+}
+
+/** Stable identity for a server-issued call binding without storing its runtime tokens. */
+export function businessReceptionCallBindingHash({ route, use }: Call) {
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -358,12 +362,17 @@ async function callBinding(tx: Tx, { route, use }: Call, lock = false) {
         route.profileName,
         route.generation,
         route.policyVersion,
-        runtime,
+        route.runtimeLeaseToken,
         use.id,
         use.useToken,
       ]),
     )
     .digest('hex');
+}
+
+/** Verify the activated call and lock the live authority for a tenant mutation. */
+export function verifyBusinessReceptionCallBinding(tx: Tx, input: Call) {
+  return callBinding(tx, input, true);
 }
 
 async function loadIntake(tx: Tx, useId: string) {

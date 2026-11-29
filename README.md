@@ -34,6 +34,14 @@ During the call, a WhatsApp handoff asks whether to send the form and confirmed 
 
 The D10 WhatsApp signer and approved Chintu Details template belong to the shared signup route. Business form continuation uses a separately approved asset from the workspace's connected Meta account. Native handset and production delivery verification are pending.
 
+### Business call recordings and summaries
+
+Verified tenant media sessions create inbound records in the existing call history. Recording is off for each workspace until its verified owner enables it with `PUT /api/business/reception-calls/:businessId/policy` and `{ "enabled": true, "modelLevel": "fast" }`. The existing `CHINTU_RECORDING_ENABLED` runtime setting also controls capture. Paid summary model levels require an active entitlement when configured and when the worker uses them.
+
+Chintu asks to record and share a transcript and summary in the caller's language. A matching Plivo playback acknowledgement and an explicit spoken yes or keypad 1 start capture. Keypad 2 stops capture and discards audio for that call. The recording lives in the private `businesses` subdirectory of the reception recording volume. [Plivo playback and keypad events](https://www.plivo.com/docs/voice-agents/audio-streaming/concepts/audio-streaming-reference)
+
+An eligible recording queues automatic transcription and summarization through OpenRouter after hangup. The local admin call detail can play the recording and display its saved transcript and summary. A verified owner can read call media with `GET /api/business/reception-calls/:businessId/:callId/media` or stream the WAV from the corresponding `/recording` endpoint. The owner-scoped `get_business_reception_call_summary` tool returns the summary and explicit follow-ups with the receipt ID. It keeps the transcript out of Hermes conversation history.
+
 ## Manage production from the local admin
 
 Open [Chintu admin](http://localhost:6173/admin). The **Production data** badge identifies the preview connected to live PostgreSQL over SSH. The admin reads reception history, eligible recordings, saved transcripts and Markdown knowledge from the VPS. It requires no local database.

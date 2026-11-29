@@ -25,6 +25,7 @@ const approvedReads = new Set([
   'list_inbox',
   'get_conversation',
   'list_call_history',
+  'get_business_reception_call_summary',
   'list_knowledge_notes',
   'read_knowledge_note',
   'list_scheduled_jobs',

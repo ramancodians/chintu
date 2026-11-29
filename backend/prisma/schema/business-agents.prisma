@@ -20,6 +20,8 @@ model BusinessAgent {
   retryAt         DateTime?
   readyAt         DateTime?
   lastRequestedAt DateTime?
+  recordingPolicy BusinessReceptionRecordingPolicy?
+  postCalls       BusinessReceptionPostCall[]
   receptionForms  BusinessReceptionFormRevision[]
   uses            BusinessAgentUse[]
   createdAt       DateTime            @default(now())
@@ -57,6 +59,7 @@ model BusinessAgentUse {
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
   receptionForm      BusinessReceptionFormIntake?
+  postCall           BusinessReceptionPostCall?
 
   @@unique([kind, requestKey])
   @@index([businessId, generation, runtimeLeaseToken, status, expiresAt], map: "BusinessAgentUse_runtime_use_expiry_idx")
@@ -169,4 +172,73 @@ model BusinessReceptionWhatsAppHandoff {
 
   @@index([status, createdAt], map: "BusinessReceptionWhatsAppHandoff_status_created_idx")
   @@index([status, claimExpiresAt], map: "BusinessReceptionWhatsAppHandoff_status_claim_idx")
+}
+
+model BusinessReceptionRecordingPolicy {
+  businessId  String @id
+  agent       BusinessAgent @relation(fields: [businessId], references: [businessId], onDelete: Cascade)
+  ownerUserId String
+  enabled     Boolean @default(false)
+  modelLevel  String @default("fast")
+  version     Int @default(1)
+  updatedAt   DateTime @updatedAt
+}
+
+enum BusinessReceptionRecordingConsent {
+  NOT_REQUESTED
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum BusinessReceptionCaptureStatus {
+  NONE
+  CAPTURING
+  RECORDED
+  UNAVAILABLE
+}
+
+enum BusinessReceptionPostCallJobStatus {
+  NONE
+  PENDING
+  PROCESSING
+  COMPLETE
+  FAILED
+}
+
+model BusinessReceptionPostCall {
+  callId                 String @id
+  call                   Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+  businessId             String
+  agent                  BusinessAgent @relation(fields: [businessId], references: [businessId], onDelete: Cascade)
+  useId                  String @unique
+  callUse                BusinessAgentUse @relation(fields: [useId], references: [id], onDelete: Cascade)
+  callBindingHash        String
+  ownerUserId            String
+  phoneNumberId          String
+  profileName            String
+  generation             Int
+  receptionPolicyVersion Int
+  recordingPolicyVersion Int?
+  modelLevel             String @default("fast")
+  consentStatus          BusinessReceptionRecordingConsent @default(NOT_REQUESTED)
+  consentAt              DateTime?
+  language               String?
+  captureStatus          BusinessReceptionCaptureStatus @default(NONE)
+  recordingId            String? @unique
+  recordingFingerprint   String?
+  recordingDurationMs    Int?
+  recordingTruncated     Boolean @default(false)
+  jobStatus              BusinessReceptionPostCallJobStatus @default(NONE)
+  jobAttempts            Int @default(0)
+  nextAttemptAt          DateTime?
+  jobLeaseToken          String?
+  jobLeaseExpiresAt      DateTime?
+  receiptId              String? @unique
+  receipt                Json?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([businessId, createdAt], map: "BusinessReceptionPostCall_tenant_created_idx")
+  @@index([jobStatus, nextAttemptAt, jobLeaseExpiresAt], map: "BusinessReceptionPostCall_job_due_idx")
 }
