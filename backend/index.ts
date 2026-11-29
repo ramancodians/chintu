@@ -20,6 +20,8 @@ import { createAiCreditPricePolicy } from './modules/ai-credits/pricing';
 import { createAiCreditRouter } from './modules/ai-credits/router';
 import { AiCreditService } from './modules/ai-credits/service';
 import {
+  createChintuDetailsReplyHandler,
+  createChintuWhatsAppHandoff,
   createMessagesRouter,
   createWhatsAppProviders,
   createWhatsAppRouter,
@@ -40,6 +42,7 @@ import {
   createAudioPublicRouter,
   liveIvrForCall,
   makeClip,
+  synthesizeReceptionSpeech,
 } from './modules/audio-maker';
 import { createImageMakerRouter, createImagePublicRouter } from './modules/image-maker';
 import { resolveMcpConfig } from './modules/mcp/config';
@@ -159,6 +162,22 @@ async function main() {
   // WhatsApp: Meta Cloud API (Embedded Signup) + WhatsApp Web (Baileys QR) behind the WHATSAPP channel.
   // Meta signs the raw body, so its webhook is also mounted before the JSON parser.
   const whatsApp = createWhatsAppProviders(prisma);
+  const handoffConfig = {
+    businessId: process.env.CHINTU_WHATSAPP_BUSINESS_ID?.trim() ?? '',
+    phoneNumberId: process.env.CHINTU_WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '',
+    flowId: process.env.CHINTU_WHATSAPP_FLOW_ID?.trim() ?? '',
+    templateName: process.env.CHINTU_WHATSAPP_TEMPLATE_NAME?.trim() ?? '',
+    templateLanguage: process.env.CHINTU_WHATSAPP_TEMPLATE_LANGUAGE?.trim() || 'en_US',
+    graphApiVersion: whatsApp.config.graphApiVersion,
+  };
+  let chintuWhatsApp: ReturnType<typeof createChintuWhatsAppHandoff> | undefined;
+  if (isProduction && getAppEnv() === 'production' && Object.values(handoffConfig).every(Boolean)) {
+    try {
+      chintuWhatsApp = createChintuWhatsAppHandoff(prisma, whatsApp.meta, handoffConfig);
+    } catch {
+      console.warn('[chintu:whatsapp] invalid_handoff_configuration');
+    }
+  }
   const messages = new MessagesService(prisma, { adapters: { WHATSAPP: whatsApp.adapter } });
   whatsApp.web.setSink(messages);
   const messageSendTool = messagesMcp.mcpTools.find((tool) => tool.name === 'prepare_message_send');
@@ -176,7 +195,9 @@ async function main() {
     getCallingReadiness: callingReadBridge?.getCallingReadiness,
     getCallSummary: callingReadBridge?.getCallSummary,
   };
-  app.use('/api/messages/whatsapp/webhook', createWhatsAppWebhookRouter(whatsApp, messages));
+  const onFlowReply =
+    chintuWhatsApp && createChintuDetailsReplyHandler(prisma, chintuWhatsApp.findDetailsFormRequest);
+  app.use('/api/messages/whatsapp/webhook', createWhatsAppWebhookRouter(whatsApp, messages, onFlowReply));
   app.use(express.json({ limit: '5mb' }));
 
   // Feature modules: one shared instance each so modules can call one another in-process.
@@ -226,7 +247,11 @@ async function main() {
   const publicBaseUrl = resolveMcpConfig().baseUrl;
   const receptionRecording = receptionNumber ? createReceptionRecording({ publicBaseUrl }) : undefined;
   const receptionLive = receptionNumber
-    ? createReceptionLive(publicBaseUrl, { recording: receptionRecording })
+    ? createReceptionLive(publicBaseUrl, {
+        recording: receptionRecording,
+        speak: synthesizeReceptionSpeech,
+        queueDetailsForm: chintuWhatsApp?.queueDetailsForm,
+      })
     : undefined;
   const receptionReply = (callId: string, callerNumber: string) =>
     receptionReplyXml({ live: receptionLive, callId, callerNumber, publicBaseUrl });
@@ -363,6 +388,7 @@ async function main() {
   const stopCommunicationsWorkers = startCommunicationsWorkers(prisma, communicationsOptions);
   const stopMarketingWorker = startOwnerMarketingWorker(prisma);
   const stopCallingReadBridge = callingReadBridge?.start(prisma);
+  chintuWhatsApp?.start();
 
   const shutdown = async () => {
     await Promise.all([
@@ -370,6 +396,7 @@ async function main() {
       stopMarketingWorker(),
       stopCallingReadBridge?.(),
       receptionLive?.close(),
+      chintuWhatsApp?.close(),
     ]);
     await whatsApp.web.shutdown();
     await new Promise<void>((resolve) => server.close(() => resolve()));

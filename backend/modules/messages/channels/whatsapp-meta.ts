@@ -33,6 +33,7 @@ export interface WhatsAppInboundMessageEvent {
   text?: string;
   contextMessageId?: string;
   buttonPayload?: string;
+  flowResponseJson?: string;
   contact?: WhatsAppContactSnapshot;
   raw: JsonObject;
 }
@@ -146,9 +147,13 @@ function normalizeMessage(
   if (!providerMessageId || !senderWaId) return undefined;
 
   const context = child(message, 'context');
+  const interactive = child(message, 'interactive');
   const buttonPayload =
-    asString(child(message, 'button')?.payload) ||
-    asString(child(child(message, 'interactive') ?? {}, 'button_reply')?.id);
+    asString(child(message, 'button')?.payload) || asString(child(interactive ?? {}, 'button_reply')?.id);
+  const flowResponseJson =
+    message.type === 'interactive' && interactive?.type === 'nfm_reply'
+      ? asString(child(interactive, 'nfm_reply')?.response_json)
+      : undefined;
   return {
     kind: 'inbound_message',
     idempotencyKey: `whatsapp:message:${route.phoneNumberId}:${providerMessageId}`,
@@ -160,6 +165,7 @@ function normalizeMessage(
     text: extractMessageText(message),
     contextMessageId: context && asString(context.id),
     ...(buttonPayload ? { buttonPayload } : {}),
+    ...(flowResponseJson ? { flowResponseJson } : {}),
     contact: contacts.get(senderWaId),
     raw: message,
   };

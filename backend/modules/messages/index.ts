@@ -1,4 +1,6 @@
 export { createMessagesRouter } from './router';
+export { createChintuDetailsReplyHandler } from './chintu-details-replies';
+export { createChintuWhatsAppHandoff } from './chintu-whatsapp-handoff';
 export { createWhatsAppRouter, createWhatsAppWebhookRouter } from './whatsapp-router';
 export {
   MessagesService,

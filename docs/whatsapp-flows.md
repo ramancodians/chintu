@@ -14,6 +14,20 @@ bun --no-env-file packages/core/examples/whatsapp-appointment-flow.ts
 
 The example uses a date picker, conditional help text, and a review screen. Use the generated JSON as the asset body. Its date is a request input. Availability confirmation belongs to the operator or a data endpoint.
 
+## Build a reusable form
+
+Define fields with `defineForm` from `@chintu/core/form-definition`. Use stable field and option IDs so the same definition can drive WhatsApp and voice. Short text, email, phone, long text, whole numbers, dates, single choices, multiple choices and opt-ins map to native WhatsApp controls. Add `visibleWhen` to show a field when an earlier single-choice field matches an option or an earlier opt-in is checked.
+
+Run the intake example to generate a one-screen Flow with a follow-up question and runtime location choices.
+
+```sh
+bun --no-env-file packages/core/examples/whatsapp-intake-form.ts
+```
+
+`compileWhatsAppForm` from `@chintu/core/whatsapp-flow-form` produces the JSON for the existing draft upload route. For a form that uses a named choice source, pass its runtime options through `whatsappFormLaunchData` and use the result as `flow_action_payload.data` with `flow_action_payload.screen` set to `FORM`. Preview choices are used by the builder only. Forms with static choices launch without extra data. [Meta Flow JSON and actions](https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/guides/flowjson) · [Meta components](https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/guides/components)
+
+The footer sends field IDs and answers in a Flow completion. `validateFormAnswers` normalizes the answers, ignores fields hidden by the current answers and checks required fields and current options. Pass the trusted option lists used for that session. Form session storage, message sending and voice execution are described in the [cross-channel intake plan](plans/2026-11-29-chintu-voice-form-intake.md).
+
 ## Manage a Flow
 
 Use the owner's normal Chintu `Authorization: Bearer` session token. Routes below are relative to `/api/messages/whatsapp/meta/flows`. Send JSON bodies where shown.

@@ -51,8 +51,9 @@ auto-published → connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in 
 - Auth middleware: `backend/middleware/user-auth.ts` (`requireUserAuth`); `doctor-auth.ts` is a deprecated re-export.
 - Prisma schema is multi-file: `backend/prisma/schema/base.prisma` (generator, datasource, auth/user/business/membership) + one `<module>.prisma`
   per module. Cross-module ids are plain strings (no @relation) so modules don't need back-relations in base.
-- AI: Google only — Gemini through Google ADK (`backend/modules/ai/adk.ts`, `config.ts`; env `GEMINI_API_KEY`).
-  No other LLM providers or SDKs. Offline `mock` model when the key is unset.
+- The AI engine uses Gemini through Google ADK (`backend/modules/ai/adk.ts`, `config.ts`, `GEMINI_API_KEY`).
+  It uses the offline `mock` model when the key is unset. Chintu's dedicated public phone line can use
+  DeepSeek Flash for dialogue with Gemini transcription and TTS. See `docs/runbooks/deploy.md`.
 - Auth: Google sign-in only, shares D10's `JWT_SECRET` and Google OAuth client (same token payload/expiry, same `dn_token` key).
 
 ## Tooling

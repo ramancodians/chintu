@@ -1,0 +1,165 @@
+import {
+  defineForm,
+  formTextLimit,
+  isFormChoiceSource,
+  validateFormChoices,
+  type FormChoice,
+  type FormChoiceLists,
+  type FormDefinition,
+  type FormField,
+} from './form-definition';
+import {
+  action,
+  data,
+  field,
+  flow,
+  screen,
+  ui,
+  type FlowComponent,
+  type FlowJson,
+  type FlowObject,
+} from './whatsapp-flow-ui';
+
+export const WHATSAPP_FORM_SCREEN = 'FORM';
+
+function choicesKey(fieldId: string): string {
+  return `choices_${fieldId}`;
+}
+
+function whatsappChoices(choices: readonly FormChoice[], formField: FormField) {
+  const limit = formField.kind === 'multiSelect' ? 20 : 200;
+  if (choices.length > limit || choices.some(({ label }) => label.length > 30)) {
+    throw new Error(`WhatsApp choices for ${formField.id} allow up to ${limit} labels of 30 characters.`);
+  }
+  return choices.map(({ id, label, enabled = true }) => ({ id, title: label, enabled }));
+}
+
+function component(formField: FormField): FlowComponent {
+  const { id, label, required } = formField;
+  switch (formField.kind) {
+    case 'text':
+      return ui.textInput(id, label, {
+        'input-type': formField.format ?? 'text',
+        'max-chars': formTextLimit(formField),
+        required,
+      });
+    case 'longText':
+      return ui.textArea(id, label, { 'max-length': formTextLimit(formField), required });
+    case 'number':
+      return ui.textInput(id, label, {
+        'input-type': 'number',
+        'helper-text': 'Enter a whole number.',
+        pattern: '^[0-9]+$',
+        required,
+      });
+    case 'date':
+      return ui.calendar(id, label, {
+        mode: 'single',
+        ...(required === undefined ? {} : { required }),
+        ...(formField.minDate ? { 'min-date': formField.minDate } : {}),
+        ...(formField.maxDate ? { 'max-date': formField.maxDate } : {}),
+      });
+    case 'optIn':
+      return ui.optIn(id, label, { required });
+    case 'select':
+    case 'multiSelect': {
+      const choices = isFormChoiceSource(formField.choices)
+        ? data(choicesKey(id))
+        : whatsappChoices(formField.choices, formField);
+      return formField.kind === 'select'
+        ? ui.dropdown(id, label, choices, { required })
+        : ui.checkboxGroup(id, label, choices, { required });
+    }
+  }
+}
+
+/** Compile the typed form to a Flow JSON asset for the existing draft upload route. */
+export function compileWhatsAppForm(definition: FormDefinition): FlowJson {
+  defineForm(definition);
+  const description = definition.description?.trim();
+  if (definition.title.length > 80 || (description && description.length > 4096)) {
+    throw new Error('WhatsApp allows an 80-character heading and a 4096-character description.');
+  }
+  const labelLimits: Partial<Record<FormField['kind'], number>> = {
+    select: 20,
+    multiSelect: 30,
+    date: 40,
+    optIn: 120,
+  };
+  // Component references use Meta 7.3 nested expressions. Carry parent gates forward
+  // so editing a previous answer hides all descendants, even if the client retains their values.
+  const conditions = new Map<string, string>();
+  const dataModel: Record<string, FlowObject> = {};
+  const inputs = definition.fields.map((formField) => {
+    const { id, visibleWhen } = formField;
+    const limit = labelLimits[formField.kind];
+    if (limit && formField.label.length > limit) {
+      throw new Error(`WhatsApp allows labels of up to ${limit} characters for ${id}.`);
+    }
+    if (formField.kind === 'select' || formField.kind === 'multiSelect') {
+      const { choices } = formField;
+      if (isFormChoiceSource(choices)) {
+        dataModel[choicesKey(id)] = {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string' },
+              enabled: { type: 'boolean' },
+            },
+          },
+          __example__: whatsappChoices(choices.preview, formField),
+        };
+      }
+    }
+    const input = component(formField);
+    if (!visibleWhen) return input;
+    const parentGate = conditions.get(visibleWhen.fieldId);
+    const expected = typeof visibleWhen.equals === 'string' ? `'${visibleWhen.equals}'` : 'true';
+    const ownGate = `${field(visibleWhen.fieldId)} == ${expected}`;
+    const gate = parentGate ? `${parentGate} && (${ownGate})` : `(${ownGate})`;
+    conditions.set(id, gate);
+    const expression = `\`${gate}\``;
+    return { ...input, visible: expression, ...(formField.required && { required: expression }) };
+  });
+  const children = [
+    ui.heading(definition.title),
+    ...(description ? [ui.body(description)] : []),
+    ...inputs,
+    ui.footer(
+      'Submit',
+      action.complete(Object.fromEntries(definition.fields.map(({ id }) => [id, field(id)]))),
+    ),
+  ];
+  if (children.length > 50) throw new Error('A WhatsApp form screen supports at most 50 components.');
+  if (definition.fields.filter(({ kind }) => kind === 'optIn').length > 5) {
+    throw new Error('A WhatsApp form screen supports at most five opt-in fields.');
+  }
+  return flow([
+    screen(WHATSAPP_FORM_SCREEN, children, {
+      title: definition.title,
+      terminal: true,
+      success: true,
+      ...(Object.keys(dataModel).length && { data: dataModel }),
+    }),
+  ]);
+}
+
+/** Pass the real choices as the first screen's launch data. Preview examples are never used for responses. */
+export function whatsappFormLaunchData(definition: FormDefinition, choiceLists: FormChoiceLists): FlowObject {
+  defineForm(definition);
+  const launchData: Record<string, FlowObject[]> = {};
+  for (const formField of definition.fields) {
+    if (formField.kind !== 'select' && formField.kind !== 'multiSelect') continue;
+    const { choices } = formField;
+    if (!isFormChoiceSource(choices)) continue;
+    const runtimeChoices = Object.hasOwn(choiceLists, choices.source)
+      ? choiceLists[choices.source]
+      : undefined;
+    if (!runtimeChoices) throw new Error(`Missing launch choices for ${choices.source}.`);
+    validateFormChoices(runtimeChoices, choices.source);
+    launchData[choicesKey(formField.id)] = whatsappChoices(runtimeChoices, formField);
+  }
+  return launchData;
+}
