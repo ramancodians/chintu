@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { encodeWav } from '../audio-maker/wav';
+import { createIvrRouter } from './ivr-router';
+import { createReceptionLive } from './reception-live';
+import { createReceptionProfileStore } from './reception-profile';
 import {
   createReceptionRecording,
   createReceptionRecordingRouter,
@@ -15,6 +18,64 @@ import {
 const origin = 'https://chintu.example';
 const token = 'mock-plivo-token';
 const env = { CHINTU_RECORDING_ENABLED: 'true', PLIVO_AUTH_TOKEN: token };
+
+test('a signed answer says the confirmed name before the recording notice and carries it through continuation', async () => {
+  await fixture(async (root, noticeFile) => {
+    const caller = '+919876543210';
+    const reception = '+912269874569';
+    const profiles = createReceptionProfileStore(path.join(root, 'profiles'));
+    await profiles.update(caller, (profile) => ({ ...profile, name: 'रमन' }));
+    const live = createReceptionLive(origin, {
+      intakeProfiles: profiles,
+      env: { ...env, CHINTU_LIVE_ENABLED: 'true', GEMINI_API_KEY: 'mock-key', PLIVO_AUTH_ID: 'mock-account' },
+    })!;
+    const recording = createReceptionRecording({
+      publicBaseUrl: origin, env, directory: path.join(root, 'recording'), noticeFile,
+    })!;
+    const app = express();
+    app.use('/api/calls/ivr', createIvrRouter({
+      businessPhoneNumber: { findUnique: async () => null },
+    } as unknown as Parameters<typeof createIvrRouter>[0], {
+      liveIvr: async () => null,
+      publicBaseUrl: origin,
+      receptionNumber: reception,
+      receptionGreeting: live.openingGreeting,
+      receptionNotice: recording.noticeXml,
+    }));
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Test listener did not bind');
+    const previousToken = process.env.PLIVO_AUTH_TOKEN;
+    process.env.PLIVO_AUTH_TOKEN = token;
+    const route = '/api/calls/ivr/answer';
+    const nonce = 'mock-nonce';
+    const signature = createHmac('sha256', token).update(`${origin}${route}${nonce}`).digest('base64');
+    const post = (callId: string, from: string) => fetch(`http://127.0.0.1:${address.port}${route}`, {
+      method: 'POST',
+      headers: { 'X-Plivo-Signature-V2': signature, 'X-Plivo-Signature-V2-Nonce': nonce },
+      body: new URLSearchParams({ CallUUID: callId, From: from, To: reception }),
+    });
+    try {
+      const knownCall = randomUUID();
+      const known = await post(knownCall, caller.substring(1));
+      expect(known.status).toBe(200);
+      expect(await known.text()).toContain('<Speak voice="Polly.Aditi" language="hi-IN">नमस्ते, रमन।</Speak><GetDigits');
+      expect(await recording.continueCall(knownCall, '2')).toEqual({ greetedByIvr: true });
+      expect(await recording.open(knownCall)).toBeUndefined();
+      const unknownCall = randomUUID();
+      const unknown = await post(unknownCall, '+919876543211');
+      expect(unknown.status).toBe(200);
+      expect(await unknown.text()).toContain('<Response><GetDigits');
+      expect(await recording.continueCall(unknownCall, '')).toEqual({ greetedByIvr: false });
+    } finally {
+      if (previousToken === undefined) delete process.env.PLIVO_AUTH_TOKEN;
+      else process.env.PLIVO_AUTH_TOKEN = previousToken;
+      server.close();
+      await live.close();
+    }
+  });
+});
 
 async function fixture(run: (root: string, noticeFile: string) => Promise<void>) {
   const root = await mkdtemp(path.join(tmpdir(), 'chintu-capture-'));
@@ -161,7 +222,7 @@ test('opt-out, early hangup and a missing notice never leave audio', async () =>
     await rm(noticeFile);
     const missing = randomUUID();
     expect(await recording.noticeXml(missing)).toBeUndefined();
-    expect(await recording.continueCall(missing, '')).toBe(true);
+    expect(await recording.continueCall(missing, '')).toEqual({ greetedByIvr: false });
     expect(await recording.open(missing)).toBeUndefined();
     expect(JSON.parse(await readFile(path.join(directory, `${missing}.json`), 'utf8'))).toMatchObject({
       status: 'notice_unavailable',

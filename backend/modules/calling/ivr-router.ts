@@ -24,8 +24,9 @@ export interface IvrRouterOptions {
   publicBaseUrl: string;
   /** Dedicated Chintu number in E.164 format, with no business assignment. */
   receptionNumber?: string;
-  receptionNotice?: (callId: string) => Promise<string | undefined>;
-  receptionReply?: (callId: string, callerNumber: string) => string | Promise<string>;
+  receptionGreeting?: (callId: string, callerNumber: string) => Promise<string | undefined>;
+  receptionNotice?: (callId: string, greetedByIvr: boolean) => Promise<string | undefined>;
+  receptionReply?: (callId: string, callerNumber: string, greetedByIvr?: boolean) => string | Promise<string>;
 }
 
 const xmlEscape = (value: string) =>
@@ -94,7 +95,11 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
           );
         }
       }
-      const notice = await options.receptionNotice?.(callUuid).catch((error: unknown) => {
+      const opening = await options.receptionGreeting?.(callUuid, caller).catch(() => {
+        console.warn('[chintu:reception] Could not load the returning caller greeting');
+        return undefined;
+      });
+      const notice = await options.receptionNotice?.(callUuid, Boolean(opening)).catch((error: unknown) => {
         console.error(
           '[chintu:reception] Could not prepare recording notice',
           error instanceof Error ? error.name : 'unknown',
@@ -102,8 +107,10 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
       });
       const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-hi-v1.wav`;
       const reply =
-        notice ?? (await options.receptionReply?.(callUuid, caller)) ?? `${play(greeting)}<Hangup/>`;
-      xml(res, reply);
+        notice ??
+        (await options.receptionReply?.(callUuid, caller, Boolean(opening))) ??
+        `${play(greeting)}<Hangup/>`;
+      xml(res, (opening ?? '') + reply);
       return;
     }
     if (number?.status !== 'ACTIVE') {

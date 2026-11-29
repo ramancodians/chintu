@@ -61,6 +61,7 @@ interface Options {
 interface CallTicket {
   callId: string;
   callerNumber: string | null;
+  greetedByIvr: boolean;
   expires: number;
 }
 
@@ -182,7 +183,18 @@ export function createReceptionLive(
       .digest();
   }
 
-  function issueStreamUrl(callId: string, callerNumber: string): string | null {
+  async function openingGreeting(callId: string, callerNumber: string): Promise<string | undefined> {
+    if (!UUID.test(callId) || env.CHINTU_RECEPTION_INTAKE_ENABLED === 'false') return;
+    const number = normalizePlivoCallerNumber(callerNumber);
+    if (!number) return;
+    const name = (await intakeProfiles.get(number))?.name;
+    if (!name) return;
+    const english = languageCode(await getPreferredCallerLanguage(number).catch(() => null)) === 'en';
+    const greeting = english ? `Hello, ${name}.` : `नमस्ते, ${name}।`;
+    return `<Speak voice="Polly.Aditi" language="${english ? 'en-IN' : 'hi-IN'}">${xmlEscape(greeting)}</Speak>`;
+  }
+
+  function issueStreamUrl(callId: string, callerNumber: string, greetedByIvr = false): string | null {
     if (closed || !UUID.test(callId) || active.size >= CALL_LIMIT) return null;
     const now = Date.now();
     for (const [id, ticket] of tickets) if (ticket.expires <= now) tickets.delete(id);
@@ -190,6 +202,7 @@ export function createReceptionLive(
     const ticket = {
       callId: callId.toLowerCase(),
       callerNumber: normalizePlivoCallerNumber(callerNumber),
+      greetedByIvr,
       expires: now + TICKET_MILLISECONDS,
     };
     const nonce = randomBytes(18).toString('base64url');
@@ -273,10 +286,12 @@ export function createReceptionLive(
     function beginSpeech() {
       if (!session || !setupComplete || speaking || ended) return;
       speaking = true;
-      if (conversation) conversation.greet(GREETINGS[initialLanguage ?? 'hi']);
+      if (conversation) conversation.greet(GREETINGS[initialLanguage ?? 'hi'], ticket.greetedByIvr);
       else
         session.sendRealtimeInput({
-          text: 'Start the call now. Greet the caller once in the starting language and ask how you can help.',
+          text: ticket.greetedByIvr
+            ? 'The caller has already heard a greeting. Introduce yourself and ask how you can help in the starting language.'
+            : 'Start the call now. Greet the caller once in the starting language and ask how you can help.',
         });
       for (const audio of queued.splice(0)) toGemini(audio);
     }
@@ -568,7 +583,7 @@ export function createReceptionLive(
     }
   }
 
-  return { issueStreamUrl, attach, close };
+  return { openingGreeting, issueStreamUrl, attach, close };
 }
 
 function xmlEscape(value: string): string {
@@ -580,13 +595,15 @@ export function receptionReplyXml({
   callId,
   callerNumber,
   publicBaseUrl,
+  greetedByIvr,
 }: {
   live?: ReturnType<typeof createReceptionLive>;
   callId: string;
   callerNumber: string;
   publicBaseUrl: string;
+  greetedByIvr?: boolean;
 }): string {
-  const url = live?.issueStreamUrl(callId, callerNumber);
+  const url = live?.issueStreamUrl(callId, callerNumber, greetedByIvr);
   const stream = url
     ? `<Stream bidirectional="true" keepCallAlive="true" audioTrack="inbound" contentType="${MIME};rate=${RATE}" streamTimeout="${CALL_SECONDS}">${xmlEscape(url)}</Stream>`
     : '';

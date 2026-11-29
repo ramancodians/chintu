@@ -67,7 +67,8 @@ test('confirms each detail, resumes after an incomplete call, and asks explicit 
       store: reopened,
     });
     expect(second.greeting().en).toContain('Which city or area');
-    expect(second.greeting().en).not.toContain('Welcome back');
+    expect(second.greeting().en).toContain('Hello, Raman.');
+    expect(second.greeting(true).en).toBe('I’m Chintu, your AI assistant. Which city or area are you calling from?');
     expect((await answer(second, 'I am in Pune', 'provide', 'Pune'))?.en).toContain('I heard Pune');
     expect((await answer(second, 'No', 'no'))?.en).toContain('Which city or area');
     expect((await answer(second, 'Bengaluru', 'provide'))?.en).toContain('I heard Bengaluru');
@@ -90,6 +91,7 @@ test('confirms each detail, resumes after an incomplete call, and asks explicit 
     const returning = await openReceptionIntake({ ...options, callId: randomUUID(), store: reopened });
     expect(returning.greeting().en).toContain('Hello, Raman.');
     expect(returning.greeting().en).toContain('How can I help?');
+    expect(returning.greeting(true).en).toBe('I’m Chintu, your AI assistant. How can I help?');
     expect(delivered).toHaveLength(1);
   } finally {
     await rm(directory, { force: true, recursive: true });
