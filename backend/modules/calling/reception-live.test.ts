@@ -190,7 +190,11 @@ describe('reception call stream', () => {
     }
   });
 
-  test('routes signed Plivo audio through live transcription, DeepSeek, and Gemini TTS', async () => {
+  async function testPlivoSignup(provider: 'deepseek-flash' | 'gemini-flash-lite') {
+    const gemini = provider === 'gemini-flash-lite';
+    const textEndpoint = gemini
+      ? 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
+      : 'https://api.deepseek.com/chat/completions';
     const apiKey = process.env.GEMINI_API_KEY;
     process.env.GEMINI_API_KEY = 'test-tts-key';
     const requests: Array<{ url: string; body: any; headers: Headers }> = [];
@@ -215,7 +219,7 @@ describe('reception call stream', () => {
         body: JSON.parse(String(request?.body)),
         headers: new Headers(request?.headers),
       });
-      return String(url) === 'https://api.deepseek.com/chat/completions'
+      return String(url) === textEndpoint
         ? Response.json({
             choices: [{ message: { content: JSON.stringify({ action: 'provide', evidence: 'रमन' }) } }],
           })
@@ -225,7 +229,11 @@ describe('reception call stream', () => {
     const sendRealtimeInput = spyOn({ sendRealtimeInput: (_input: object) => {} }, 'sendRealtimeInput');
     const session = { sendRealtimeInput, sendToolResponse: () => {}, close: () => {} };
     const live = createReceptionLive(publicBaseUrl, {
-      env: { ...env, CHINTU_LIVE_PROVIDER: 'deepseek-flash', DEEPSEEK_API_KEY: 'test-deepseek-key' },
+      env: {
+        ...env,
+        CHINTU_LIVE_PROVIDER: provider,
+        DEEPSEEK_API_KEY: gemini ? undefined : 'test-deepseek-key',
+      },
       speak: synthesizeReceptionSpeech,
       connectGemini: async (params) => {
         connection = params;
@@ -303,11 +311,19 @@ describe('reception call stream', () => {
       await waitFor(() => sent.length, 12);
       expect(sent.at(-1)).toMatchObject({ event: 'checkpoint', name: 'intake-1' });
       expect(requests[1]).toMatchObject({
-        url: 'https://api.deepseek.com/chat/completions',
+        url: textEndpoint,
         body: {
-          model: 'deepseek-flash',
-          thinking: { type: 'disabled' },
-          response_format: { type: 'json_object' },
+          ...(gemini
+            ? {
+                model: 'gemini-3.1-flash-lite',
+                reasoning_effort: 'minimal',
+                response_format: { type: 'json_schema' },
+              }
+            : {
+                model: 'deepseek-flash',
+                thinking: { type: 'disabled' },
+                response_format: { type: 'json_object' },
+              }),
           messages: [
             expect.objectContaining({ role: 'system' }),
             {
@@ -317,7 +333,9 @@ describe('reception call stream', () => {
           ],
         },
       });
-      expect(requests[1]?.headers.get('authorization')).toBe('Bearer test-deepseek-key');
+      expect(requests[1]?.headers.get('authorization')).toBe(
+        `Bearer ${gemini ? env.GEMINI_API_KEY : 'test-deepseek-key'}`,
+      );
       expect(JSON.stringify(requests[1]?.body)).not.toContain(callId);
       expect(requests[2]?.body.input[0].content[0].text).toBe(reply);
       expect(requests[2]?.headers.get('x-goog-api-key')).toBe('test-tts-key');
@@ -329,7 +347,11 @@ describe('reception call stream', () => {
       if (apiKey === undefined) delete process.env.GEMINI_API_KEY;
       else process.env.GEMINI_API_KEY = apiKey;
     }
-  });
+  }
+
+  test('routes signed Plivo signup through DeepSeek Flash', () => testPlivoSignup('deepseek-flash'));
+  test('routes signed Plivo signup through Gemini Flash-Lite without a DeepSeek key', () =>
+    testPlivoSignup('gemini-flash-lite'));
 });
 
 test('returns a validated language tool result and aborts DeepSeek when the call closes', async () => {
