@@ -170,9 +170,16 @@ export async function openReceptionIntake(options: Options) {
     }
   }
 
-  function greeting() {
+  function greeting(greetedByIvr = false) {
     const next = question();
-    if (profile?.name && profile.location) {
+    if (greetedByIvr) {
+      return {
+        ...next,
+        en: `I’m Chintu, your AI assistant. ${next.en}`,
+        hi: `मैं चिंटू हूँ, आपका एआई सहायक। ${next.hi}`,
+      };
+    }
+    if (profile?.name) {
       return {
         ...next,
         en: `Hello, ${profile.name}. I’m Chintu, your AI assistant. Welcome back. ${next.en}`,

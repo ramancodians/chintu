@@ -271,7 +271,7 @@ export function createReceptionConversation(options: Options) {
   }
 
   return {
-    greet: (text: string) => void respond(options.intake?.greeting() ?? text),
+    greet: (text: string, greetedByIvr = false) => void respond(options.intake?.greeting(greetedByIvr) ?? text),
     interrupt,
     onPlayedCheckpoint(name: string) {
       if (pendingCheckpoint?.name !== name) return;

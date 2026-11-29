@@ -253,8 +253,8 @@ async function main() {
         queueDetailsForm: chintuWhatsApp?.queueDetailsForm,
       })
     : undefined;
-  const receptionReply = (callId: string, callerNumber: string) =>
-    receptionReplyXml({ live: receptionLive, callId, callerNumber, publicBaseUrl });
+  const receptionReply = (callId: string, callerNumber: string, greetedByIvr?: boolean) =>
+    receptionReplyXml({ live: receptionLive, callId, callerNumber, publicBaseUrl, greetedByIvr });
   if (receptionLive && receptionRecording) {
     app.use(
       RECEPTION_RECORDING_ROUTE,
@@ -269,6 +269,7 @@ async function main() {
       liveIvr: liveIvrForCall,
       publicBaseUrl,
       receptionNumber,
+      receptionGreeting: receptionLive?.openingGreeting,
       receptionNotice: receptionLive ? receptionRecording?.noticeXml : undefined,
       receptionReply,
     }),

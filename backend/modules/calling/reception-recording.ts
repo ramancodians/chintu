@@ -27,6 +27,7 @@ interface RecordingState {
   status: Status;
   createdAt: string;
   updatedAt: string;
+  greetedByIvr?: boolean;
   durationMs?: number;
   truncated?: boolean;
 }
@@ -138,7 +139,7 @@ export function createReceptionRecording({
     await writePrivate(statePath(state.callId), JSON.stringify(state));
   }
 
-  async function noticeXml(rawId: string): Promise<string | undefined> {
+  async function noticeXml(rawId: string, greetedByIvr = false): Promise<string | undefined> {
     if (!callIdPattern.test(rawId)) return;
     const callId = rawId.toLowerCase();
     const ready = await serial(callId, async () => {
@@ -154,6 +155,7 @@ export function createReceptionRecording({
       await saveState({
         callId,
         status: available ? 'notice_pending' : 'notice_unavailable',
+        greetedByIvr,
         createdAt: time,
         updatedAt: time,
       });
@@ -165,12 +167,12 @@ export function createReceptionRecording({
     return `<GetDigits action="${action}" method="POST" numDigits="1" timeout="2" retries="1" validDigits="${optOutDigit}" finishOnKey="none"><Play>${notice}</Play></GetDigits><Redirect method="POST">${action}</Redirect>`;
   }
 
-  async function continueCall(rawId: string, digit: string): Promise<boolean> {
-    if (!callIdPattern.test(rawId)) return false;
+  async function continueCall(rawId: string, digit: string): Promise<{ greetedByIvr: boolean } | undefined> {
+    if (!callIdPattern.test(rawId)) return;
     const callId = rawId.toLowerCase();
     return serial(callId, async () => {
       const state = await readState(callId);
-      if (!state) return false;
+      if (!state) return;
       const canRecord = ['notice_pending', 'ready', 'capturing', 'recorded'].includes(state.status);
       // An opt-out wins if Plivo's continuation and keypad callbacks cross.
       if (digit && canRecord) {
@@ -179,7 +181,7 @@ export function createReceptionRecording({
       } else if (state.status === 'notice_pending') {
         await saveState({ ...state, status: 'ready', updatedAt: timestamp() });
       }
-      return true;
+      return { greetedByIvr: state.greetedByIvr === true };
     });
   }
 
@@ -325,7 +327,7 @@ function validPlivoPost(req: Request, origin: string, authToken: string): boolea
 
 export function createReceptionRecordingRouter(
   recording: ReceptionRecording,
-  replyXml: (callId: string, callerNumber: string) => string | Promise<string>,
+  replyXml: (callId: string, callerNumber: string, greetedByIvr: boolean) => string | Promise<string>,
 ): Router {
   const router = Router();
   router.use(express.urlencoded({ extended: false, limit: '32kb' }));
@@ -339,11 +341,12 @@ export function createReceptionRecordingRouter(
       res.status(400).end();
       return;
     }
-    if (!(await recording.continueCall(callId, String(req.body.Digits ?? '')))) {
+    const continuation = await recording.continueCall(callId, String(req.body.Digits ?? ''));
+    if (!continuation) {
       res.status(404).end();
       return;
     }
-    const body = await replyXml(callId, String(req.body.From ?? ''));
+    const body = await replyXml(callId, String(req.body.From ?? ''), continuation.greetedByIvr);
     res
       .set('Cache-Control', 'no-store')
       .type('application/xml')
