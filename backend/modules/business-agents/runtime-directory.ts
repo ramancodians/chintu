@@ -5,11 +5,10 @@ import type { HermesRuntime } from './hermes-client';
 import type { BusinessReceptionRoute } from './reception-route';
 
 const maxManifestBytes = 64 * 1024;
-const runtimeEntry = z
+const runtimeBinding = z
   .object({
     profileName: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
     generation: z.number().int().positive(),
-    url: z.string().min(1).max(2_048),
     apiKey: z
       .string()
       .min(1)
@@ -17,6 +16,15 @@ const runtimeEntry = z
       .regex(/^[\x21-\x7e]+$/),
   })
   .strict();
+const runtimeEntry = z.union([
+  runtimeBinding.extend({ url: z.string().min(1).max(2_048) }),
+  runtimeBinding.extend({
+    socketPath: z
+      .string()
+      .regex(/^\/(?:[a-zA-Z0-9_-]+\/)+gateway\.sock$/)
+      .max(103),
+  }),
+]);
 const manifest = z.object({ runtimes: z.array(runtimeEntry).max(128) }).strict();
 const originUrl = /^https?:\/\/[^/?#\\@%\s]+\/?$/i;
 const loopbackHttpUrl = /^http:\/\/(?:127\.0\.0\.1|\[::1\])(?::\d{1,5})?\/?$/i;
@@ -56,20 +64,27 @@ export function businessHermesRuntimeDirectory(filePath: string) {
       const keys = new Set<string>();
       const entries: RuntimeDirectoryEntry[] = [];
       for (const entry of parsed.data.runtimes) {
-        if (!originUrl.test(entry.url)) return [];
-        const endpoint = new URL(entry.url);
-        if (endpoint.protocol !== 'https:' && !loopbackHttpUrl.test(entry.url)) return [];
+        let transport: Pick<HermesRuntime, 'endpoint' | 'socketPath'>;
+        if ('socketPath' in entry) {
+          transport = { endpoint: new URL('http://127.0.0.1'), socketPath: entry.socketPath };
+        } else {
+          if (!originUrl.test(entry.url)) return [];
+          const endpoint = new URL(entry.url);
+          if (endpoint.protocol !== 'https:' && !loopbackHttpUrl.test(entry.url)) return [];
+          transport = { endpoint };
+        }
 
         const binding = `${entry.profileName}:${entry.generation}`;
-        if (bindings.has(binding) || origins.has(endpoint.origin) || keys.has(entry.apiKey)) return [];
+        const location = transport.socketPath ?? transport.endpoint.origin;
+        if (bindings.has(binding) || origins.has(location) || keys.has(entry.apiKey)) return [];
 
         bindings.add(binding);
-        origins.add(endpoint.origin);
+        origins.add(location);
         keys.add(entry.apiKey);
         entries.push({
           profileName: entry.profileName,
           generation: entry.generation,
-          endpoint,
+          ...transport,
           apiKey: entry.apiKey,
         });
       }
@@ -84,10 +99,15 @@ export function businessHermesRuntimeDirectory(filePath: string) {
       const entry = (await readEntries()).find(
         (item) => item.profileName === profileName && item.generation === generation,
       );
-      return entry ? { endpoint: entry.endpoint, apiKey: entry.apiKey } : null;
+      if (!entry) return null;
+      const { endpoint, apiKey, socketPath } = entry;
+      return { endpoint, apiKey, ...(socketPath ? { socketPath } : {}) };
     },
     async list(): Promise<RuntimeBinding[]> {
-      return (await readEntries()).map(({ profileName, generation }) => ({ profileName, generation }));
+      // The application only claims operator-supplied HTTP pilots. The host supervisor owns socket-backed leases.
+      return (await readEntries())
+        .filter((entry) => !entry.socketPath)
+        .map(({ profileName, generation }) => ({ profileName, generation }));
     },
   };
 }

@@ -1,5 +1,5 @@
 import type { PrismaClient } from '../../generated/prisma/client';
-import { hasNoEnabledHermesToolsets, type HermesRuntime } from './hermes-client';
+import { hasNoEnabledHermesToolsets, sameHermesRuntime, type HermesRuntime } from './hermes-client';
 import { claimBusinessAgent, completeBusinessAgent, failBusinessAgent } from './provisioning';
 import type { BusinessReceptionRoute } from './reception-route';
 
@@ -24,12 +24,7 @@ export function startBusinessAgentPilotWorker(
       const runtime = await directory.resolve(profile);
       const ready = runtime && (await hasNoEnabledHermesToolsets(runtime));
       const currentRuntime = ready && !stopped ? await directory.resolve(profile) : null;
-      if (
-        runtime &&
-        currentRuntime?.endpoint.href === runtime.endpoint.href &&
-        currentRuntime.apiKey === runtime.apiKey
-      )
-        await completeBusinessAgent(db, lease);
+      if (runtime && sameHermesRuntime(runtime, currentRuntime)) await completeBusinessAgent(db, lease);
       else await failBusinessAgent(db, lease);
     }
   }

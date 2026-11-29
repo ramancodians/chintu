@@ -3,7 +3,12 @@ import { chintuLocales } from '../../../shared/locales';
 import type { PrismaClient } from '../../generated/prisma/client';
 import type { ReceptionDialogue } from '../calling/reception-conversation';
 import { loadBusinessReceptionContext } from './customer-tools';
-import { hasNoEnabledHermesToolsets, runHermesTurn, type HermesRuntime } from './hermes-client';
+import {
+  hasNoEnabledHermesToolsets,
+  runHermesTurn,
+  sameHermesRuntime,
+  type HermesRuntime,
+} from './hermes-client';
 import type { BusinessReceptionRoute } from './reception-route';
 
 type ResolveRuntime = (route: BusinessReceptionRoute) => Promise<HermesRuntime | null>;
@@ -18,8 +23,7 @@ export function createBusinessReceptionDialogue(
       loadBusinessReceptionContext(db, route),
     ]);
     if (!runtime || !context || !(await hasNoEnabledHermesToolsets(runtime))) return null;
-    const endpoint = runtime.endpoint.href;
-    const apiKey = runtime.apiKey;
+    const admittedRuntime = runtime;
     const sessionId = createHash('sha256')
       .update(JSON.stringify(['chintu-customer-call', route.profileName, route.generation, callId]))
       .digest('hex');
@@ -31,7 +35,7 @@ export function createBusinessReceptionDialogue(
         loadBusinessReceptionContext(db, route),
       ]);
       signal.throwIfAborted();
-      if (!facts || !current || current.endpoint.href !== endpoint || current.apiKey !== apiKey)
+      if (!facts || !current || !sameHermesRuntime(admittedRuntime, current))
         throw new Error('Business reception binding is no longer current');
       return { runtime: current, facts };
     }

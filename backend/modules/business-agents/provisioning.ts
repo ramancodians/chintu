@@ -140,15 +140,52 @@ export function failBusinessAgent(
   return finishBusinessAgent(db, lease, 'FAILED', validDelay(retryDelayMs));
 }
 
-async function finishBusinessAgent(
-  db: ProvisioningDb,
-  lease: BusinessAgentLease,
-  status: 'READY' | 'FAILED',
-  retryDelayMs: number,
-) {
+/** Check that the running process still holds the exact fence recorded at readiness. */
+export async function isReadyBusinessAgent(db: ProvisioningDb, lease: BusinessAgentLease) {
   if (lease.profileVersion !== businessHermesProfileVersion) return false;
-  // Use the onboarding lock order and check expiration after acquiring the agent row lock.
   const [result] = await db.$queryRaw<Array<{ businessId: string }>>`
+    ${lockedBusinessAgent(lease)}
+    SELECT "businessId"
+    FROM locked_agent
+    WHERE "status" = 'READY' AND "readyAt" IS NOT NULL
+  `;
+  return Boolean(result);
+}
+
+/**
+ * Clear the stopped runtime's stored fence even if the owner has lost verification.
+ * This only disables that runtime. A new claim still requires the current verified owner.
+ */
+export async function requeueReadyBusinessAgent(db: ProvisioningDb, lease: BusinessAgentLease) {
+  const [result] = await db.$queryRaw<Array<{ businessId: string }>>`
+    UPDATE "BusinessAgent" agent
+    SET "status" = 'QUEUED',
+        "leaseToken" = NULL,
+        "leaseExpiresAt" = NULL,
+        "retryAt" = NULL,
+        "readyAt" = NULL,
+        "updatedAt" = clock_timestamp() AT TIME ZONE 'UTC'
+    WHERE agent."businessId" = ${lease.businessId}
+      AND ${businessAgentFence(lease)}
+      AND agent."status" = 'READY'
+    RETURNING agent."businessId"
+  `;
+  return Boolean(result);
+}
+
+function businessAgentFence(lease: BusinessAgentLease) {
+  return Prisma.sql`
+    agent."ownerUserId" = ${lease.ownerUserId}
+    AND agent."profileName" = ${lease.profileName}
+    AND agent."profileVersion" = ${lease.profileVersion}
+    AND agent."generation" = ${lease.generation}
+    AND agent."leaseToken" = ${lease.leaseToken}
+  `;
+}
+
+// Acquire the owner, business and agent locks in onboarding order.
+function lockedBusinessAgent(lease: BusinessAgentLease) {
+  return Prisma.sql`
     WITH verified_owner AS MATERIALIZED (
       SELECT "id"
       FROM "User"
@@ -162,16 +199,24 @@ async function finishBusinessAgent(
         AND business."onboardedAt" IS NOT NULL
       FOR UPDATE OF business
     ), locked_agent AS MATERIALIZED (
-      SELECT agent."businessId", agent."status", agent."leaseExpiresAt"
+      SELECT agent."businessId", agent."status", agent."leaseExpiresAt", agent."readyAt"
       FROM "BusinessAgent" agent
       JOIN owned_business ON owned_business."id" = agent."businessId"
-      WHERE agent."ownerUserId" = ${lease.ownerUserId}
-        AND agent."profileName" = ${lease.profileName}
-        AND agent."profileVersion" = ${lease.profileVersion}
-        AND agent."generation" = ${lease.generation}
-        AND agent."leaseToken" = ${lease.leaseToken}
+      WHERE ${businessAgentFence(lease)}
       FOR UPDATE OF agent
     )
+  `;
+}
+
+async function finishBusinessAgent(
+  db: ProvisioningDb,
+  lease: BusinessAgentLease,
+  status: 'READY' | 'FAILED',
+  retryDelayMs: number,
+) {
+  if (lease.profileVersion !== businessHermesProfileVersion) return false;
+  const [result] = await db.$queryRaw<Array<{ businessId: string }>>`
+    ${lockedBusinessAgent(lease)}
     UPDATE "BusinessAgent" agent
     SET "status" = ${status}::"BusinessAgentStatus",
         "leaseToken" = CASE WHEN ${status} = 'READY' THEN agent."leaseToken" END,

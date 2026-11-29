@@ -2,6 +2,17 @@ export interface HermesRuntime {
   /** Private origin and credential resolved by Chintu's runtime directory. */
   endpoint: URL;
   apiKey: string;
+  /** Managed instances use their own socket. The HTTP host is local metadata in this mode. */
+  socketPath?: string;
+}
+
+export function sameHermesRuntime(left: HermesRuntime, right: HermesRuntime | null): boolean {
+  return Boolean(
+    right &&
+    left.endpoint.href === right.endpoint.href &&
+    left.socketPath === right.socketPath &&
+    left.apiKey === right.apiKey,
+  );
 }
 
 export interface HermesTurn {
@@ -25,6 +36,7 @@ export class HermesTurnError extends Error {
 export async function hasNoEnabledHermesToolsets(runtime: HermesRuntime): Promise<boolean> {
   try {
     const response = await fetch(new URL('/v1/toolsets', runtime.endpoint), {
+      ...(runtime.socketPath ? { unix: runtime.socketPath } : {}),
       headers: { Authorization: `Bearer ${runtime.apiKey}` },
       redirect: 'error',
       signal: AbortSignal.timeout(1_500),
@@ -76,6 +88,7 @@ export async function runHermesTurn(runtime: HermesRuntime, turn: HermesTurn): P
   let data: { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> };
   try {
     const response = await fetch(new URL('/v1/chat/completions', origin), {
+      ...(runtime.socketPath ? { unix: runtime.socketPath } : {}),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${runtime.apiKey}`,
