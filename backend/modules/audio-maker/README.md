@@ -1,22 +1,13 @@
 # audio-maker
 
-Every line a caller hears is **pre-created audio** made with **Gemini TTS** (`gemini-3.8-flash-tts`, Interactions
-API, Hindi supported). Plivo plays the clips with `<Play>`; no `<Speak>`/Polly. No D10 equivalent (D10 uses
-ElevenLabs); built for chintu's Google-only stack.
+Audio-maker generates prerecorded call and IVR clips through the OpenRouter Speech API. Plivo plays the resulting WAV files through `<Play>`. [Speech API](https://openrouter.ai/docs/guides/overview/multimodal/tts)
 
-- **Clips** (`service.ts` `makeClip`): text + voice + style → 8 kHz 16-bit mono WAV (Gemini returns 24 kHz WAV and
-  rejects the documented `sample_rate` option, so `wav.ts` resamples). Content-addressed id (sha256 of model, voice,
-  style, text): the same prompt is generated once and reused at no cost. Max 1,500 chars per clip, 200 clips per business.
-- **IVR menu**: greeting + up to 10 digit options + fallback + goodbye, all clip ids. A saved **draft** is not live;
-  only the owner activates it (REST `POST /ivr/activate`, or MCP `set_ivr_menu` → `commit_operation`). Clips used by
-  the live menu cannot be deleted.
-- **Agent** (`runAudioMakerAgent`): a Google ADK run (`modules/ai`) with tools `make_call_audio`, `list_call_audio`,
-  `save_ivr_draft`. From a brief it writes the prompts (default simple Hinglish), creates the clips and saves a draft.
-  It is told calls can only play clips (no transfer/hold), and not to invent prices, timings or numbers.
-- **Storage**: `backend/data/call-audio/<businessId>/` (`clips/*.wav`, `clips.json`, `ivr.json`), gitignored. Production
-  needs a persistent volume there.
-- **Cost**: Gemini API paid tier $0.50 / 1M text-in and $9.00 / 1M audio-out tokens through 2026-12-31
-  (≈ $0.00225 per 10 s), recorded per clip as `costUsd`.
+- **Clips.** `makeClip` sends spoken text, one of the 30 familiar voice presets, and separate delivery instructions. It resamples the model's 24 kHz PCM to 8 kHz mono PCM16 WAV. Each clip holds up to 1,500 characters and each business can store 200 clips.
+- **Reuse.** Clip IDs hash the model, voice, style, and text. Identical requests reuse existing WAVs, including clips from before the migration.
+- **IVR menu.** A menu has a greeting, up to ten digit options, a fallback, and a goodbye. The owner activates the draft via REST `POST /ivr/activate` or MCP `set_ivr_menu` and `commit_operation`.
+- **Agent.** `runAudioMakerAgent` writes prompts in the requested language and script, creates clips, and saves a draft. When the brief leaves the language unclear, the agent uses simple Hinglish.
+- **Storage.** The persistent directory `backend/data/call-audio/<businessId>/` holds the WAV files, clip index, and IVR state.
+- **Credits.** New clips count toward the existing credit approval. The binary provider response supplies duration for metering, with supplier cost recorded as unknown.
 
 ## HTTP
 
@@ -34,5 +25,5 @@ ElevenLabs); built for chintu's Google-only stack.
 
 ## Env
 
-None of its own: uses `GEMINI_API_KEY`. Public URLs use the API origin from `modules/mcp/config.ts`
+Uses `OPENROUTER_API_KEY` and the speech model in `backend/config/ai-models.ts`. Public URLs use the API origin from `modules/mcp/config.ts`
 (`D10_MCP_BASE_URL` / `APP_URL`), which must be reachable by Plivo in production.

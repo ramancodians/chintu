@@ -1,4 +1,4 @@
-/** Core types for the in-process AI engine (Gemini via Google ADK; loop design ported from ai.dentnode.com). */
+import type { AiModelLevel } from '../../config/ai-models';
 
 export interface ToolCall {
   id: string;
@@ -41,7 +41,7 @@ export interface AiUsage {
   inputTokens: number;
   outputTokens: number;
   model: string;
-  /** USD cost from the price table in config.ts (Gemini API list price); absent for unpriced models. */
+  /** USD supplier cost when the model provider supplies it. */
   costUsd?: number;
 }
 
@@ -50,6 +50,7 @@ export interface AiRunInput {
   system?: string;
   userId: string;
   businessId?: string | null;
+  modelLevel?: AiModelLevel;
   /** Caller surface, recorded on AiRun (e.g. "api", "messages", "calling"). */
   channel?: string;
   /** Restrict to a subset of registered tools by name; omit for all. */

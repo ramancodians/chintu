@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { formatIndiaDateTime } from '../../../shared/india-time';
 import type { Conversation, ConversationWork } from '../../generated/prisma/client';
 import { normalizePhone } from '../../lib/phone';
 import {
@@ -207,16 +208,11 @@ function bookingMessageBody(
     throw new McpDomainError('INVALID_ARGUMENT', 'Mark the booking confirmed before sending confirmation.');
   if (type !== 'CANCELLATION' && booking.startsAt <= new Date())
     throw new McpDomainError('INVALID_ARGUMENT', 'Choose an upcoming booking for this message type.');
-  const when = new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
+  const when = formatIndiaDateTime(booking.startsAt, {
+    dateStyle: 'full',
+    timeStyle: 'short',
     timeZone: booking.businessTimezone,
-  }).format(booking.startsAt);
+  });
   const location = business.address ? ` at ${business.address}` : '';
   const update = {
     CONFIRMATION: `Your booking with ${business.name} on ${when}${location} is confirmed.`,
@@ -242,6 +238,7 @@ export function createInboxContribution(options: CommunicationsOptions): Require
             getWhatsAppCapabilities(options, prisma, principal.businessId),
             getCallCapabilities(options, prisma, principal.businessId),
           ]);
+          const d10 = options.whatsApp.d10;
           return {
             channels: {
               whatsapp_web: {
@@ -260,6 +257,16 @@ export function createInboxContribution(options: CommunicationsOptions): Require
                 can_publish_status: false,
                 setup_path: '/whatsapp',
               },
+              ...(d10?.businessId === principal.businessId
+                ? {
+                    whatsapp_d10: {
+                      state: 'limited',
+                      account_phone: d10.sender,
+                      can_send_text_in_service_window: directMessageWorkerEnabled(),
+                      can_publish_status: false,
+                    },
+                  }
+                : {}),
               sms: { state: 'simulated', can_read_inbox: true, can_send_text: false },
               web: { state: 'limited', can_read_inbox: true, can_send_text: false },
               calling: {
@@ -446,7 +453,11 @@ export function createInboxContribution(options: CommunicationsOptions): Require
                 booking_id: facts.booking.id,
                 message_type: input.message_type,
                 language: 'en',
-                delivery: route.startsWith('meta:') ? 'whatsapp_meta' : 'whatsapp_web',
+                delivery: route.startsWith('d10:')
+                  ? 'whatsapp_d10'
+                  : route.startsWith('meta:')
+                    ? 'whatsapp_meta'
+                    : 'whatsapp_web',
               },
             );
           },

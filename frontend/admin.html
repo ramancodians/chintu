@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chintu admin</title>
+    <link rel="stylesheet" href="/capability/style.css" />
+    <link rel="stylesheet" href="/admin/style.css" />
+    <script type="module" src="/admin/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="shell topbar-content">
+        <a class="brand" href="/">Chintu</a>
+        <span class="separator" aria-hidden="true"></span>
+        <span class="environment">Local development data</span>
+        <nav class="admin-nav" aria-label="Admin sections">
+          <a href="#directory" id="directory-link">Directory</a>
+          <a href="#reception" id="reception-link">Reception</a>
+          <a href="#audit" id="audit-link" data-copy="auditLog" hidden>Audit log</a>
+        </nav>
+        <select id="admin-language" class="admin-language" aria-label="Language"></select>
+      </div>
+    </header>
+    <main class="shell">
+      <div class="intro">
+        <h1>Chintu admin</h1>
+        <p>Find users, businesses, call logs, and workspace knowledge.</p>
+      </div>
+      <div class="admin-layout" id="directory">
+        <aside class="card admin-panel">
+          <h2>Directory</h2>
+          <form id="directory-search" class="admin-form" role="search">
+            <label class="admin-label" for="directory-query">Search users or businesses</label>
+            <div class="admin-field">
+              <input
+                id="directory-query"
+                type="search"
+                name="q"
+                placeholder="Name, email, or phone"
+                maxlength="120"
+              />
+              <button type="submit">Search</button>
+            </div>
+          </form>
+          <div id="directory-results" aria-live="polite"><p class="admin-muted">Loading directory…</p></div>
+        </aside>
+        <section id="selection" aria-label="Selected user or business" tabindex="-1">
+          <div class="card admin-panel">
+            <p class="admin-muted">Select a user or business in the directory.</p>
+          </div>
+        </section>
+      </div>
+      <section id="reception" class="card admin-panel reception" hidden>
+        <h2>Reception calls</h2>
+        <p class="admin-muted">
+          Find voice signup details and call history for a caller ID on the Chintu line.
+        </p>
+        <form id="reception-search" class="admin-form">
+          <label class="admin-label" for="reception-number">Caller phone number</label>
+          <div class="admin-field">
+            <input id="reception-number" type="tel" placeholder="+1 202 555 0126" maxlength="64" required />
+            <button type="submit" class="primary">Look up caller</button>
+          </div>
+        </form>
+        <div id="reception-results" aria-live="polite"></div>
+      </section>
+      <section id="audit" class="card admin-panel" hidden>
+        <h2 data-copy="auditLog">Audit log</h2>
+        <p class="admin-muted" data-copy="auditIntro">
+          Review admin changes and tool calls. New events may take a moment to appear.
+        </p>
+        <form id="audit-filters" class="admin-form admin-audit-filters">
+          <label class="admin-control">
+            <span data-copy="source">Source</span>
+            <select name="source">
+              <option value="" data-copy="allSources">All sources</option>
+              <option value="admin" data-copy="admin">Admin</option>
+              <option value="mcp">MCP</option>
+              <option value="agent" data-copy="agent">Agent</option>
+            </select>
+          </label>
+          <label class="admin-control">
+            <span data-copy="outcome">Outcome</span>
+            <select name="outcome">
+              <option value="" data-copy="allOutcomes">All outcomes</option>
+              <option value="success" data-copy="success">Success</option>
+              <option value="failure" data-copy="failure">Failure</option>
+              <option value="denied" data-copy="denied">Denied</option>
+            </select>
+          </label>
+          <label class="admin-control">
+            <span data-copy="actorUserId">Actor user ID</span>
+            <input name="actorUserId" maxlength="64" spellcheck="false" dir="ltr" />
+          </label>
+          <label class="admin-control">
+            <span data-copy="businessId">Business ID</span>
+            <input name="businessId" maxlength="64" spellcheck="false" dir="ltr" />
+          </label>
+          <button type="submit" data-copy="refresh">Refresh log</button>
+        </form>
+        <p id="audit-status" class="admin-muted" role="status"></p>
+        <div id="audit-results" class="admin-table-wrap"></div>
+        <button id="audit-more" type="button" data-copy="loadMore" hidden>Load more events</button>
+      </section>
+    </main>
+  </body>
+</html>

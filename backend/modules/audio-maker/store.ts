@@ -19,7 +19,7 @@ export interface ClipRecord {
   style: string | null;
   durationMs: number;
   bytes: number;
-  costUsd: number;
+  costUsd: number | null;
   createdAt: string;
 }
 

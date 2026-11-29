@@ -1,5 +1,7 @@
 /* global document, Option, HTMLInputElement, HTMLTextAreaElement */
 
+import { formatIndiaDateTime } from '/assets/india-time.js';
+
 const sessionTools = '/api/mcp/session/tools';
 const sessionPrompt = 'Connect with the user token from your local Chintu sign-in or dev session.';
 const presets = [
@@ -13,6 +15,8 @@ const presets = [
     }),
   ],
   ['Prepare a call', 'prepare_outbound_call'],
+  ['Transcribe a recording', 'transcribe_call_recording'],
+  ['Available AI models', 'list_ai_model_levels'],
   ['WhatsApp inbox', 'list_inbox', () => ({ channel: 'WHATSAPP' })],
   ['Channel readiness', 'get_channel_readiness'],
   ['Prepare a message', 'prepare_message_send', () => ({ channel: 'WHATSAPP' })],
@@ -305,7 +309,7 @@ function syncOperation() {
   text('operation-title', prepared.action || 'Prepared operation');
   text(
     'operation-expiry',
-    expired ? 'Operation expired.' : `Expires ${new Date(prepared.expires_at).toLocaleString()}`,
+    expired ? 'Operation expired.' : `Expires ${formatIndiaDateTime(prepared.expires_at)}`,
   );
   text('operation-preview', json(prepared.preview));
   toggle('check-operation', canCheck);

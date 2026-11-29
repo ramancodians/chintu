@@ -146,7 +146,7 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: 'make_call_audio',
     description:
-      'Create a Gemini TTS phone prompt. Reusing a saved clip uses zero credits. Estimate ivr_audio and confirm max_credits with the owner before a paid request. Reuse the same idempotency_key and inputs to check a retry.',
+      'Create a phone prompt through OpenRouter. Reusing a saved clip uses zero credits. Estimate ivr_audio and confirm max_credits with the owner before a paid request. Reuse the same idempotency_key and inputs to check a retry.',
     scope: 'biz:communications:write',
     requiredScopes: ['biz:ai:use'],
     inputSchema: inputSchema(schemas.make_call_audio),

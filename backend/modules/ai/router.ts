@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { aiModelLevels } from '../../config/ai-models';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { requireUserAuth, type UserAuthedRequest } from '../../middleware/user-auth';
 import {
@@ -11,6 +12,8 @@ import {
 import { runAssistantWithCredits } from './credit-run';
 import { createAiEngine, type AiEngine } from './engine';
 import { ProviderError } from './adk';
+import { McpDomainError } from '../mcp/contracts';
+import { getAiModelAccess } from './model-access';
 
 const messageSchema = z.discriminatedUnion('role', [
   z.object({ role: z.literal('user'), content: z.string().min(1).max(20_000) }),
@@ -20,6 +23,7 @@ const messageSchema = z.discriminatedUnion('role', [
 const runSchema = z.object({
   messages: z.array(messageSchema).min(1).max(40),
   system: z.string().max(10_000).optional(),
+  model_level: z.enum(aiModelLevels).optional(),
 });
 
 /** Authenticated AI endpoints. Mount at /api/ai. */
@@ -34,6 +38,16 @@ export function createAiRouter(prisma: PrismaClient, jwtSecret: string, engine?:
       model: ai.model.model,
       tools: ai.tools.list().map((t) => t.name),
     });
+  });
+
+  router.get('/model-levels', async (req: Request, res: Response) => {
+    const userId = (req as UserAuthedRequest).userId;
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { businessId: true } });
+    if (!user) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    res.json(await getAiModelAccess(prisma, user.businessId));
   });
 
   router.post('/run', async (req: Request, res: Response) => {
@@ -58,6 +72,7 @@ export function createAiRouter(prisma: PrismaClient, jwtSecret: string, engine?:
           system: parsed.data.system,
           userId,
           businessId: user.businessId,
+          modelLevel: parsed.data.model_level,
           channel: 'api',
         },
         creditAdmissionFromHeaders(req),
@@ -78,6 +93,10 @@ export function createAiRouter(prisma: PrismaClient, jwtSecret: string, engine?:
         return;
       }
       const { original, receipt } = unwrapAiCreditFailure(err);
+      if (original instanceof McpDomainError && original.code === 'FORBIDDEN') {
+        res.status(403).json({ error: original.message, code: original.code });
+        return;
+      }
       if (original instanceof ProviderError) {
         res
           .status(502)

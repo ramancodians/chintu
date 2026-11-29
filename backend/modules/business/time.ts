@@ -2,9 +2,10 @@
  * Timezone helpers on Intl.DateTimeFormat (D10 uses luxon; Chintu has no luxon dependency).
  * A "local date" is `YYYY-MM-DD`; a "minute of day" is 0–1440 in business wall-clock time.
  */
+import { formatIndiaDateTime, INDIA_LOCALE, INDIA_TIME_ZONE } from '../../../shared/india-time';
 import { BusinessError } from './errors';
 
-export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
+export const DEFAULT_TIMEZONE = INDIA_TIME_ZONE;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 function formatter(timeZone: string) {
@@ -164,26 +165,21 @@ export function toOffsetIso(date: Date, timezone: string): string {
   )}`;
 }
 
-/** `2026-11-20 10:00 +05:30` (D10 label: "yyyy-LL-dd HH:mm ZZZZ"). */
+/** Human-readable slot label in the requested zone. */
 export function formatLocal(date: Date, timezone: string): string {
-  const p = zonedParts(date, timezone);
-  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)} ${formatOffset(
-    offsetMinutes(date, timezone),
-  )}`;
+  return formatIndiaDateTime(date, { timeZone: timezone });
 }
 
-/** D10 `formatBookingLocal`: `Fri, 20 Nov 2026 10:00–10:30 +05:30 (Asia/Kolkata)`. */
+/** Booking window with 12-hour display clocks and an explicit time zone. */
 export function describeSlot(start: Date, end: Date, timezone: string): string {
-  const day = new Intl.DateTimeFormat('en-GB', {
+  const day = new Intl.DateTimeFormat(INDIA_LOCALE, {
     timeZone: timezone,
     weekday: 'short',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   }).format(start);
-  const s = zonedParts(start, timezone);
-  const e = zonedParts(end, timezone);
-  return `${day} ${pad(s.hour)}:${pad(s.minute)}–${pad(e.hour)}:${pad(e.minute)} ${formatOffset(
-    offsetMinutes(end, timezone),
-  )} (${timezone})`;
+  const from = formatIndiaDateTime(start, { timeZone: timezone, timeStyle: 'short', showZone: false });
+  const to = formatIndiaDateTime(end, { timeZone: timezone, timeStyle: 'short' });
+  return `${day} ${from} – ${to}`;
 }

@@ -5,6 +5,7 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express from 'express';
+import { chintuLanguage } from '../../../shared/locales';
 import { encodeWav } from '../audio-maker/wav';
 import { createIvrRouter } from './ivr-router';
 import { createReceptionLive } from './reception-live';
@@ -21,6 +22,7 @@ const env = { CHINTU_RECORDING_ENABLED: 'true', PLIVO_AUTH_TOKEN: token };
 
 test('a signed answer says the confirmed name before the recording notice and carries it through continuation', async () => {
   await fixture(async (root, noticeFile) => {
+    await writeFile(path.join(root, 'recording-notice-ta-v1.wav'), await readFile(noticeFile));
     const caller = '+919876543210';
     const reception = '+912269874569';
     const profiles = createReceptionProfileStore(path.join(root, 'profiles'));
@@ -40,7 +42,8 @@ test('a signed answer says the confirmed name before the recording notice and ca
       publicBaseUrl: origin,
       receptionNumber: reception,
       receptionGreeting: live.openingGreeting,
-      receptionNotice: recording.noticeXml,
+      receptionNotice: (callId, greetedByIvr, callerNumber) =>
+        recording.noticeXml(callId, greetedByIvr, chintuLanguage(callerNumber === caller.slice(1) ? 'ta-IN' : undefined)),
     }));
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -60,13 +63,17 @@ test('a signed answer says the confirmed name before the recording notice and ca
       const knownCall = randomUUID();
       const known = await post(knownCall, caller.substring(1));
       expect(known.status).toBe(200);
-      expect(await known.text()).toContain('<Speak voice="Polly.Aditi" language="hi-IN">नमस्ते, रमन।</Speak><GetDigits');
+      const knownXml = await known.text();
+      expect(knownXml).toContain('<Speak voice="Polly.Aditi" language="hi-IN">नमस्ते, रमन।</Speak><GetDigits');
+      expect(knownXml).toContain('recording-notice-ta-v1.wav');
       expect(await recording.continueCall(knownCall, '2')).toEqual({ greetedByIvr: true });
       expect(await recording.open(knownCall)).toBeUndefined();
       const unknownCall = randomUUID();
       const unknown = await post(unknownCall, '+919876543211');
       expect(unknown.status).toBe(200);
-      expect(await unknown.text()).toContain('<Response><GetDigits');
+      const unknownXml = await unknown.text();
+      expect(unknownXml).toContain('<Response><GetDigits');
+      expect(unknownXml).toContain('recording-notice-hi-kn-v1.wav');
       expect(await recording.continueCall(unknownCall, '')).toEqual({ greetedByIvr: false });
     } finally {
       if (previousToken === undefined) delete process.env.PLIVO_AUTH_TOKEN;
@@ -87,6 +94,57 @@ async function fixture(run: (root: string, noticeFile: string) => Promise<void>)
     await rm(root, { recursive: true, force: true });
   }
 }
+
+test('pins the reviewed locale notice on retries and skips recording if it disappears', async () => {
+  await fixture(async (root, noticeFile) => {
+    const directory = path.join(root, 'private');
+    const recording = createReceptionRecording({ publicBaseUrl: origin, env, directory, noticeFile })!;
+    const localizedName = 'recording-notice-ta-v1.wav';
+    const localizedFile = path.join(root, localizedName);
+    await writeFile(localizedFile, await readFile(noticeFile));
+    const recorded = randomUUID();
+    const missingAtRetry = randomUUID();
+    const missingAtContinuation = randomUUID();
+
+    for (const callId of [recorded, missingAtRetry, missingAtContinuation]) {
+      expect(await recording.noticeXml(callId, true, 'ta')).toContain(localizedName);
+    }
+    expect(await recording.noticeXml(recorded, false, 'kn')).toContain(localizedName);
+    expect(await recording.continueCall(recorded, '')).toEqual({ greetedByIvr: true });
+    expect(await recording.open(recorded)).toBeDefined();
+    await rm(localizedFile);
+    expect(await recording.noticeXml(missingAtRetry, true, 'kn')).toBeUndefined();
+
+    for (const callId of [missingAtRetry, missingAtContinuation]) {
+      expect(await recording.continueCall(callId, '')).toEqual({ greetedByIvr: true });
+      expect(await recording.open(callId)).toBeUndefined();
+      expect(JSON.parse(await readFile(path.join(directory, `${callId}.json`), 'utf8'))).toMatchObject({
+        status: 'notice_unavailable',
+        noticeName: localizedName,
+      });
+    }
+  });
+});
+
+test('falls back for Hindi and Kannada and skips recording if another preferred notice is missing', async () => {
+  await fixture(async (root, noticeFile) => {
+    const directory = path.join(root, 'private');
+    const recording = createReceptionRecording({ publicBaseUrl: origin, env, directory, noticeFile })!;
+    for (const locale of ['hi', 'kn'] as const) {
+      expect(await recording.noticeXml(randomUUID(), false, locale)).toContain('recording-notice-hi-kn-v1.wav');
+    }
+
+    const callId = randomUUID();
+    expect(await recording.noticeXml(callId, true, 'or')).toBeUndefined();
+    expect(await recording.continueCall(callId, '')).toEqual({ greetedByIvr: true });
+    expect(await recording.open(callId)).toBeUndefined();
+    await writeFile(path.join(root, 'recording-notice-or-v1.wav'), await readFile(noticeFile));
+    expect(await recording.noticeXml(callId, true, 'or')).toBeUndefined();
+    expect(JSON.parse(await readFile(path.join(directory, `${callId}.json`), 'utf8'))).toMatchObject({
+      status: 'notice_unavailable',
+    });
+  });
+});
 
 test('playing a notice lets the caller continue without a keypad step', async () => {
   await fixture(async (root, noticeFile) => {

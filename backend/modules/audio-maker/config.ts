@@ -1,15 +1,8 @@
-/**
- * audio-maker configuration: every line a caller hears is pre-created Gemini TTS audio. Hardcoded on purpose
- * (no env sprawl); the only env input is the shared GEMINI_API_KEY.
- */
+/** Audio-maker configuration for prerecorded speech through OpenRouter. */
 import path from 'node:path';
+import { openRouterModels } from '../../config/ai-models';
 
-/**
- * Gemini 3.8 Flash TTS ("studio-grade voice fidelity, expressive acting"), Hindi supported. Called through the
- * Interactions API. Source: ai.google.dev/gemini-api/docs/speech-generation and /pricing (checked 2026-11-20).
- */
-export const TTS_MODEL = 'gemini-3.8-flash-tts';
-export const TTS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+export const TTS_MODEL = openRouterModels.speech.model;
 export const TTS_TIMEOUT_MS = 60_000;
 
 /** Gemini TTS prebuilt voices (name → character), from the speech-generation docs. */
@@ -49,8 +42,7 @@ export const DEFAULT_VOICE = 'Kore';
 export const DEFAULT_STYLE = 'warm, friendly and clear phone receptionist; natural pace';
 
 /**
- * Telephony output: Plivo <Play> takes WAV/MP3; 8 kHz 16-bit mono is the phone-native format. Gemini returns
- * 24 kHz WAV (the documented `sample_rate` option is rejected today), so clips are resampled to 8 kHz here.
+ * Plivo clips are 8 kHz, mono PCM16 WAV. The speech model returns 24 kHz PCM.
  */
 export const OUTPUT_SAMPLE_RATE = 8_000;
 
@@ -61,13 +53,3 @@ export const MAX_CLIPS_PER_BUSINESS = 200;
 
 /** Clips and IVR menus live on disk under backend/data/call-audio/<businessId>/ (gitignored). */
 export const AUDIO_ROOT = path.join(import.meta.dir, '../../data/call-audio');
-
-/**
- * Gemini API paid-tier price: $0.50 per 1M text input tokens and $9.00 per 1M audio output tokens through
- * 2026-12-31 (≈ $0.00225 per 10 s), then $1.00 / $18.00.
- */
-export function ttsCostUsd(inputTokens: number, outputTokens: number, at: Date = new Date()): number {
-  const later = at.toISOString().slice(0, 10) >= '2027-01-01';
-  const usd = (inputTokens * (later ? 1 : 0.5) + outputTokens * (later ? 18 : 9)) / 1_000_000;
-  return Math.round(usd * 1e8) / 1e8;
-}

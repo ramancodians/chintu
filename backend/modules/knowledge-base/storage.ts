@@ -4,6 +4,7 @@
  * volume without touching the service. Every path is validated by `normalizeNotePath` before any I/O, and the
  * filesystem store re-checks the real (symlink-resolved) path against the vault directory.
  */
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -26,7 +27,12 @@ export interface NoteEntry {
 /** Storage boundary. `businessId` must come from the server-side principal, never from a request. */
 export interface KnowledgeStore {
   read(businessId: string, notePath: string): Promise<string | null>;
-  write(businessId: string, notePath: string, content: string): Promise<void>;
+  write(
+    businessId: string,
+    notePath: string,
+    content: string,
+    options?: { createOnly?: boolean },
+  ): Promise<void>;
   list(businessId: string): Promise<NoteEntry[]>;
   delete(businessId: string, notePath: string): Promise<boolean>;
 }
@@ -34,7 +40,7 @@ export interface KnowledgeStore {
 export const NOTE_EXTENSIONS = ['.md', '.base'] as const;
 const BUSINESS_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 /** Letters (any script), digits, space and a few punctuation marks. No dots at segment start, no separators. */
-const SEGMENT_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} _\-().,&'+]*$/u;
+const SEGMENT_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} _\-().,&'+]|\u200c|\u200d)*$/u;
 const MAX_PATH = 300;
 const MAX_SEGMENT = 120;
 const MAX_NOTE_BYTES = 1_000_000;
@@ -107,7 +113,19 @@ export class FsKnowledgeStore implements KnowledgeStore {
     const target = path.resolve(vault, ...rel.split('/'));
     if (!isInside(vault, target) || target === vault) throw new KnowledgeBaseError(400, 'Invalid note path.');
     const parent = path.dirname(target);
-    if (create) await fs.mkdir(parent, { recursive: true });
+    if (create) {
+      let cursor = vault;
+      for (const segment of rel.split('/').slice(0, -1)) {
+        cursor = path.join(cursor, segment);
+        try {
+          await fs.mkdir(cursor);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        }
+        const entry = await fs.lstat(cursor);
+        if (!entry.isDirectory()) throw new KnowledgeBaseError(400, 'Invalid note path.');
+      }
+    }
     let realParent: string;
     try {
       realParent = await fs.realpath(parent);
@@ -115,7 +133,8 @@ export class FsKnowledgeStore implements KnowledgeStore {
       if (isMissing(error)) return null;
       throw error;
     }
-    if (!isInside(vault, realParent)) throw new KnowledgeBaseError(400, 'Invalid note path.');
+    if (!isInside(vault, realParent) || (create && realParent !== parent))
+      throw new KnowledgeBaseError(400, 'Invalid note path.');
     try {
       const stat = await fs.lstat(target);
       if (stat.isSymbolicLink() || !stat.isFile()) throw new KnowledgeBaseError(400, 'Invalid note path.');
@@ -138,15 +157,29 @@ export class FsKnowledgeStore implements KnowledgeStore {
     }
   }
 
-  async write(businessId: string, notePath: string, content: string): Promise<void> {
+  async write(
+    businessId: string,
+    notePath: string,
+    content: string,
+    { createOnly = false }: { createOnly?: boolean } = {},
+  ): Promise<void> {
     if (Buffer.byteLength(content, 'utf8') > MAX_NOTE_BYTES)
       throw new KnowledgeBaseError(413, 'Note is too large.');
     const file = await this.resolve(businessId, notePath, true);
     if (!file) throw new KnowledgeBaseError(500, 'Knowledge base is unavailable.');
     // Write to a temp file in the same directory, then rename: readers never see a half-written note.
-    const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    await fs.writeFile(temp, content, 'utf8');
-    await fs.rename(temp, file);
+    const temp = `${file}.${randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(temp, content, { encoding: 'utf8', flag: 'wx' });
+      if (createOnly) await fs.link(temp, file);
+      else await fs.rename(temp, file);
+    } catch (error) {
+      if (createOnly && (error as NodeJS.ErrnoException).code === 'EEXIST')
+        throw new KnowledgeBaseError(409, 'This note already exists. Reload it before saving.');
+      throw error;
+    } finally {
+      await fs.rm(temp, { force: true });
+    }
   }
 
   async list(businessId: string): Promise<NoteEntry[]> {
