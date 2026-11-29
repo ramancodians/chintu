@@ -1,6 +1,9 @@
 import { z } from 'zod';
+import { businessHermesProfileVersion } from '../../config/business-agents';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { DEFAULT_TIMEZONE, isValidTimezone } from '../business/time';
 import { parseHours, parseServices, type HoursItem } from '../website/content';
+import type { BusinessReceptionRoute } from './reception-route';
 
 export interface CustomerReceptionBinding {
   businessId: string;
@@ -11,12 +14,19 @@ export interface CustomerReceptionBinding {
 export const customerToolNames = ['get_customer_business_info', 'list_customer_approved_faq'] as const;
 
 type ApprovedAnswer = { question: string; answer: string };
+type CustomerBusinessFacts = { name: string; hours: HoursItem[]; serviceNames: string[] };
+
+export interface BusinessReceptionContext extends CustomerBusinessFacts {
+  answers: ApprovedAnswer[];
+  timezone: string;
+  untrustedContent: true;
+}
 
 export type CustomerToolResult =
   | {
       ok: true;
       tool: 'get_customer_business_info';
-      data: { name: string; hours: HoursItem[]; serviceNames: string[] };
+      data: CustomerBusinessFacts;
       untrustedContent: true;
     }
   | {
@@ -48,6 +58,66 @@ type CustomerReceptionRow = {
   services: unknown;
   approvedAnswers: unknown;
 };
+
+function publicBusinessFacts(row: CustomerReceptionRow): CustomerBusinessFacts {
+  return {
+    name: row.name,
+    hours: parseHours(row.hours).slice(0, 14),
+    serviceNames: parseServices(row.services)
+      .slice(0, 24)
+      .map(({ name }) => name),
+  };
+}
+
+function receptionAnswers(value: unknown): ApprovedAnswer[] {
+  const parsed = approvedAnswers.safeParse(value);
+  return parsed.success ? parsed.data : [];
+}
+
+/** Recheck every route binding and load only the fields admitted to customer prompts. */
+export async function loadBusinessReceptionContext(
+  db: Pick<PrismaClient, '$queryRaw'>,
+  route: BusinessReceptionRoute,
+): Promise<BusinessReceptionContext | null> {
+  const [row] = await db.$queryRaw<Array<CustomerReceptionRow & { timezone: string | null }>>`
+    SELECT business."name", site."hours", site."services", rule."approvedAnswers", settings."timezone"
+    FROM "BusinessPhoneNumber" AS rental
+    JOIN "Business" AS business ON business."id" = rental."businessId"
+    JOIN "User" AS owner ON owner."id" = business."userId" AND owner."isVerified" = TRUE
+    JOIN "ReceptionRule" AS rule
+      ON rule."businessId" = business."id"
+      AND rule."enabled" = TRUE
+      AND rule."updatedBy" = business."userId"
+      AND rule."version" = ${route.policyVersion}
+    JOIN "BusinessAgent" AS agent
+      ON agent."businessId" = business."id"
+      AND agent."ownerUserId" = business."userId"
+      AND agent."profileName" = ${route.profileName}
+      AND agent."profileVersion" = ${businessHermesProfileVersion}
+      AND agent."generation" = ${route.generation}
+      AND agent."status" = 'READY'
+      AND agent."readyAt" IS NOT NULL
+    LEFT JOIN "BusinessWebsite" AS site
+      ON site."businessId" = business."id"
+      AND site."published" = TRUE
+      AND btrim(business."publicSlug") <> ''
+    LEFT JOIN "BusinessSettings" settings ON settings."businessId" = business."id"
+    WHERE rental."id" = ${route.phoneNumberId}
+      AND rental."businessId" = ${route.businessId}
+      AND rental."status" = 'ACTIVE'
+      AND rental."provider" = 'plivo'
+      AND business."userId" = ${route.ownerUserId}
+      AND business."onboardedAt" IS NOT NULL
+  `;
+  return row
+    ? {
+        ...publicBusinessFacts(row),
+        answers: receptionAnswers(row.approvedAnswers),
+        timezone: row.timezone && isValidTimezone(row.timezone) ? row.timezone : DEFAULT_TIMEZONE,
+        untrustedContent: true,
+      }
+    : null;
+}
 
 /**
  * Read public reception content for a trusted call binding. A single database
@@ -83,24 +153,17 @@ export async function runCustomerTool(
   if (!row) return { ok: false, code: 'RECEPTION_UNAVAILABLE' };
 
   if (request.name === 'list_customer_approved_faq') {
-    const parsed = approvedAnswers.safeParse(row.approvedAnswers);
     return {
       ok: true,
       tool: request.name,
-      data: { answers: parsed.success ? parsed.data : [] },
+      data: { answers: receptionAnswers(row.approvedAnswers) },
       untrustedContent: true,
     };
   }
   return {
     ok: true,
     tool: request.name,
-    data: {
-      name: row.name,
-      hours: parseHours(row.hours).slice(0, 14),
-      serviceNames: parseServices(row.services)
-        .slice(0, 24)
-        .map(({ name }) => name),
-    },
+    data: publicBusinessFacts(row),
     untrustedContent: true,
   };
 }

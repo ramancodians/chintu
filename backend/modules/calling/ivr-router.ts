@@ -22,11 +22,7 @@ export interface LiveIvr {
 
 export interface IvrRouterOptions {
   liveIvr: (businessId: string) => Promise<LiveIvr | null>;
-  businessReception?: (
-    route: BusinessReceptionRoute,
-    callId: string,
-    callerNumber: string,
-  ) => Promise<string | undefined>;
+  businessReception?: (route: BusinessReceptionRoute, callId: string) => Promise<string | undefined>;
   /** Public API origin Plivo calls (used for action URLs and signature checks). */
   publicBaseUrl: string;
   /** Dedicated Chintu number in E.164 format, with no business assignment. */
@@ -137,6 +133,7 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
       xml(res, '<Hangup reason="rejected"/>');
       return;
     }
+    let businessStream: string | undefined;
     if (
       res.locals.verifiedBusinessAnswer &&
       options.businessReception &&
@@ -151,13 +148,9 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
               new Date(),
             )
           : null;
-        const response = route
-          ? await options.businessReception(route, callId.toLowerCase(), field(req, 'From'))
-          : undefined;
-        if (response) {
+        if (route) businessStream = await options.businessReception(route, callId.toLowerCase());
+        if (businessStream) {
           res.set('Cache-Control', 'no-store');
-          xml(res, response);
-          return;
         }
       } catch {
         console.warn('[chintu:ivr] Business reception unavailable; using the assigned IVR');
@@ -165,14 +158,14 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
     }
     const ivr = await options.liveIvr(number.businessId);
     if (!ivr) {
-      xml(res, '<Hangup reason="rejected"/>');
+      xml(res, businessStream ? `${businessStream}<Hangup/>` : '<Hangup reason="rejected"/>');
       return;
     }
     const action = `${options.publicBaseUrl}/api/calls/ivr/digits/${encodeURIComponent(number.businessId)}`;
     const valid = ivr.options.map((o) => o.digit).join('');
     xml(
       res,
-      `<GetDigits action="${xmlEscape(action)}" method="POST" numDigits="1" timeout="8" retries="1"${
+      `${businessStream ?? ''}<GetDigits action="${xmlEscape(action)}" method="POST" numDigits="1" timeout="8" retries="1"${
         valid ? ` validDigits="${xmlEscape(valid)}"` : ''
       }>${play(ivr.greetingUrl)}</GetDigits>${play(ivr.fallbackUrl)}<Hangup/>`,
     );

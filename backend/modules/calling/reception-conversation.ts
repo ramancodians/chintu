@@ -68,6 +68,12 @@ export type SpeakReceptionText = (
   language?: ChintuLanguage,
 ) => Promise<Int16Array>;
 
+export type ReceptionDialogue = (
+  transcript: string,
+  language: ChintuLanguage | undefined,
+  signal: AbortSignal,
+) => Promise<string>;
+
 type ConversationProvider =
   | { openRouter: ReturnType<typeof createOpenRouterClient>; apiKey?: never; model?: never }
   | { openRouter?: never; apiKey: string; model?: typeof GEMINI_RECEPTION_MODEL };
@@ -79,6 +85,7 @@ type Options = ConversationProvider & {
   preferredLanguage?: ChintuLanguage;
   selectLanguage?: (language: ChintuLanguage) => void;
   rememberLanguage?: (language: unknown) => Promise<boolean>;
+  respondToTranscript?: ReceptionDialogue;
   intake?: Awaited<ReturnType<typeof openReceptionIntake>>;
   speak: SpeakReceptionText;
   play: (audio: Buffer) => void;
@@ -286,6 +293,10 @@ export function createReceptionConversation(options: Options) {
         unansweredTranscript = '';
         unansweredLanguage = undefined;
         intakeSpeech = (await options.intake.respond(transcript, readIntake(observed), signal)) ?? undefined;
+      } else if (transcript && options.respondToTranscript) {
+        language = observed ?? language;
+        sessionLanguage = language;
+        reply = await options.respondToTranscript(transcript, language, signal);
       } else if (transcript) {
         const userMessage: Message = { role: 'user', content: transcript };
         language = selectedLanguage ?? observed ?? language ?? chintuLanguage(options.intake?.language());

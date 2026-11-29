@@ -26,6 +26,10 @@ import { createAiCreditMcp } from './modules/ai-credits/mcp-tools';
 import { createAiCreditPricePolicy } from './modules/ai-credits/pricing';
 import { createAiCreditRouter } from './modules/ai-credits/router';
 import { AiCreditService } from './modules/ai-credits/service';
+import { hasNoEnabledHermesToolsets } from './modules/business-agents/hermes-client';
+import { startBusinessAgentPilotWorker } from './modules/business-agents/pilot-runtime-worker';
+import { createBusinessReceptionDialogue } from './modules/business-agents/reception-dialogue';
+import { businessHermesRuntimeDirectory } from './modules/business-agents/runtime-directory';
 import {
   createChintuDetailsReplyHandler,
   createChintuWhatsAppHandoff,
@@ -297,12 +301,20 @@ async function main() {
       ? configuredReceptionNumber
       : undefined;
   const publicBaseUrl = resolveMcpConfig().baseUrl;
+  const businessHermesRuntimeFile = process.env.CHINTU_HERMES_RUNTIME_FILE?.trim();
+  const businessHermesRuntime = businessHermesRuntimeFile
+    ? businessHermesRuntimeDirectory(businessHermesRuntimeFile)
+    : undefined;
   const receptionRecording = receptionNumber ? createReceptionRecording({ publicBaseUrl }) : undefined;
-  const receptionLive = receptionNumber
+  const receptionLive = receptionNumber || businessHermesRuntime
     ? createReceptionLive(publicBaseUrl, {
+        env: receptionNumber ? process.env : { ...process.env, CHINTU_LIVE_PROVIDER: 'openrouter' },
         recording: receptionRecording,
         speak: synthesizeReceptionSpeech,
         queueDetailsForm: chintuWhatsApp?.queueDetailsForm,
+        businessReception: businessHermesRuntime
+          ? createBusinessReceptionDialogue(prisma, businessHermesRuntime.resolve)
+          : undefined,
       })
     : undefined;
   const receptionReply = (callId: string, callerNumber: string, greetedByIvr?: boolean) =>
@@ -329,6 +341,13 @@ async function main() {
     generalLimiter,
     createIvrRouter(prisma, {
       liveIvr: liveIvrForCall,
+      businessReception: receptionLive?.businessMediaAvailable && businessHermesRuntime
+        ? async (route, callId) => {
+            const runtime = await businessHermesRuntime.resolve(route);
+            if (!runtime || !(await hasNoEnabledHermesToolsets(runtime))) return undefined;
+            return receptionLive.businessStreamXml(route, callId);
+          }
+        : undefined,
       publicBaseUrl,
       receptionNumber,
       receptionGreeting: receptionLive?.openingGreeting,
@@ -457,6 +476,10 @@ async function main() {
     );
   });
   receptionLive?.attach(server);
+  const stopBusinessAgentPilot =
+    receptionLive?.businessMediaAvailable && businessHermesRuntime
+      ? startBusinessAgentPilotWorker(prisma, businessHermesRuntime)
+      : undefined;
 
   // Reconnect linked WhatsApp Web devices from their encrypted credentials.
   void whatsApp.web.restore().catch((error) => console.error('[whatsapp-web] session restore failed', error));
@@ -488,6 +511,7 @@ async function main() {
       stopMarketingWorker(),
       stopCallingReadBridge?.(),
       receptionLive?.close(),
+      stopBusinessAgentPilot?.(),
       chintuWhatsApp?.close(),
       stopOrganiser(),
     ]);

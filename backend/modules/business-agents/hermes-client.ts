@@ -9,6 +9,8 @@ export interface HermesTurn {
   sessionId: string;
   turnId: string;
   text: string;
+  /** Instructions from the Chintu service, with untrusted content supplied in text. */
+  instructions?: string;
   timeoutMs: number;
   signal?: AbortSignal;
 }
@@ -16,6 +18,27 @@ export interface HermesTurn {
 export class HermesTurnError extends Error {
   constructor(readonly reason: 'unavailable' | 'interrupted') {
     super(`Hermes turn ${reason}`);
+  }
+}
+
+/** This first reception lane runs against gateways with no enabled built-in toolsets. */
+export async function hasNoEnabledHermesToolsets(runtime: HermesRuntime): Promise<boolean> {
+  try {
+    const response = await fetch(new URL('/v1/toolsets', runtime.endpoint), {
+      headers: { Authorization: `Bearer ${runtime.apiKey}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(1_500),
+    });
+    if (!response.ok) return false;
+    const catalog = (await response.json()) as { platform?: string; data?: Array<{ enabled?: boolean }> };
+    return (
+      catalog?.platform === 'api_server' &&
+      Array.isArray(catalog.data) &&
+      catalog.data.length > 0 &&
+      catalog.data.every((entry) => entry?.enabled === false)
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -60,7 +83,13 @@ export async function runHermesTurn(runtime: HermesRuntime, turn: HermesTurn): P
         'X-Hermes-Session-Id': turn.sessionId,
         'Idempotency-Key': turn.turnId,
       },
-      body: JSON.stringify({ messages: [{ role: 'user', content: turn.text }], stream: false }),
+      body: JSON.stringify({
+        messages: [
+          ...(turn.instructions ? [{ role: 'system', content: turn.instructions }] : []),
+          { role: 'user', content: turn.text },
+        ],
+        stream: false,
+      }),
       redirect: 'error',
       signal,
     });

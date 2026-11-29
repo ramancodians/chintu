@@ -9,10 +9,12 @@ import {
 } from '../../../shared/locales';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { createOpenRouterClient, openRouterApiKey } from '../ai/openrouter-client';
+import type { BusinessReceptionRoute } from '../business-agents/reception-route';
 import { getPreferredCallerLanguage, setCallerLanguage } from './caller-language';
 import {
   createReceptionConversation,
   GEMINI_RECEPTION_MODEL,
+  type ReceptionDialogue,
   type SpeakReceptionText,
 } from './reception-conversation';
 import { openReceptionIntake, type QueueReceptionDetailsForm } from './reception-intake';
@@ -83,6 +85,7 @@ interface Options {
     setCallerLanguage: typeof setCallerLanguage;
   };
   connectGemini?: (params: LiveConnectParameters) => Promise<LiveSession>;
+  businessReception?: (route: BusinessReceptionRoute, callId: string) => Promise<ReceptionDialogue | null>;
 }
 
 interface CallTicket {
@@ -90,6 +93,7 @@ interface CallTicket {
   callerNumber: string | null;
   greetedByIvr: boolean;
   expires: number;
+  businessRoute?: BusinessReceptionRoute;
 }
 
 type RecordingFrame =
@@ -167,6 +171,7 @@ export function createReceptionLive(
     intakeProfiles = receptionProfiles,
     callerLanguage = { getPreferredCallerLanguage, setCallerLanguage },
     connectGemini,
+    businessReception,
   }: Options = {},
 ) {
   if (env.CHINTU_LIVE_ENABLED !== 'true') return;
@@ -200,6 +205,9 @@ export function createReceptionLive(
     : env.CHINTU_LIVE_MODEL?.trim() || 'gemini-3.8-live';
   const gateway = usesOpenRouter && routerKey ? createOpenRouterClient({ apiKey: routerKey }) : undefined;
   const routerVoice = gateway ? createOpenRouterReceptionVoice(gateway) : undefined;
+  const businessGateway =
+    businessReception && routerKey ? (gateway ?? createOpenRouterClient({ apiKey: routerKey })) : undefined;
+  const businessVoice = businessGateway ? createOpenRouterReceptionVoice(businessGateway) : undefined;
   const openingAudio = routerVoice
     ? createReceptionOpeningAudio(publicBaseUrl, signingKey, routerVoice.speak)
     : undefined;
@@ -214,9 +222,11 @@ export function createReceptionLive(
   let closed = false;
 
   function signature(nonce: string, ticket: CallTicket): Buffer {
-    return createHmac('sha256', signingKey!)
-      .update(`chintu-reception-stream\n${ticket.callId}\n${ticket.expires}\n${nonce}`)
-      .digest();
+    const mac = createHmac('sha256', signingKey!).update(
+      `chintu-reception-stream\n${ticket.callId}\n${ticket.expires}\n${nonce}`,
+    );
+    if (ticket.businessRoute) mac.update(`\nbusiness\n${JSON.stringify(ticket.businessRoute)}`);
+    return mac.digest();
   }
 
   async function openingGreeting(callId: string, callerNumber: string): Promise<string | undefined> {
@@ -241,16 +251,22 @@ export function createReceptionLive(
     return `<Speak voice="Polly.Aditi" language="${english ? 'en-IN' : 'hi-IN'}">${xmlEscape(greeting)}</Speak>`;
   }
 
-  function issueStreamUrl(callId: string, callerNumber: string, greetedByIvr = false): string | null {
+  function issueStreamUrl(
+    callId: string,
+    callerNumber: string,
+    greetedByIvr = false,
+    businessRoute?: BusinessReceptionRoute,
+  ): string | null {
     if (closed || !UUID.test(callId) || active.size >= CALL_LIMIT) return null;
     const now = Date.now();
     for (const [id, ticket] of tickets) if (ticket.expires <= now) tickets.delete(id);
     if (tickets.size >= 64) return null;
-    const ticket = {
+    const ticket: CallTicket = {
       callId: callId.toLowerCase(),
       callerNumber: normalizePlivoCallerNumber(callerNumber),
       greetedByIvr,
       expires: now + TICKET_MILLISECONDS,
+      ...(businessRoute ? { businessRoute: { ...businessRoute } } : {}),
     };
     const nonce = randomBytes(18).toString('base64url');
     tickets.set(nonce, ticket);
@@ -260,6 +276,8 @@ export function createReceptionLive(
   }
 
   function accept(ws: WebSocket, ticket: CallTicket) {
+    const businessRoute = ticket.businessRoute;
+    const voice = businessRoute ? businessVoice : routerVoice;
     let session: LiveSession | undefined;
     let conversation: ReturnType<typeof createReceptionConversation> | undefined;
     let initialLanguage: Language | undefined;
@@ -331,7 +349,7 @@ export function createReceptionLive(
 
     const startTimeout = setTimeout(
       () => finish('start_timeout'),
-      usesTranscription || usesOpenRouter ? 15_000 : 8_000,
+      businessRoute || usesTranscription || usesOpenRouter ? 15_000 : 8_000,
     );
     const callTimeout = setTimeout(() => finish('call_timeout'), CALL_SECONDS * 1_000);
     active.set(ticket.callId, () => {
@@ -390,14 +408,14 @@ export function createReceptionLive(
     }
 
     function transcribe(audio: Buffer) {
-      if (!routerVoice || ended || !conversation) return;
+      if (!voice || ended || !conversation) return;
       if (++transcriptionCount > MAX_TRANSCRIPTIONS_PER_CALL) {
         finish('transcription_turn_limit');
         return;
       }
       const request = new AbortController();
       transcription = request;
-      void routerVoice
+      void voice
         .transcribe(audio, request.signal, transcriptionLanguage)
         .then((result) => {
           if (ended || request.signal.aborted) return;
@@ -414,7 +432,37 @@ export function createReceptionLive(
         });
     }
 
+    function beginOpenRouterSpeech() {
+      detector = createReceptionUtteranceDetector({
+        onStart: () => {
+          transcription?.abort();
+          conversation?.interrupt();
+        },
+        onUtterance: transcribe,
+      });
+      setupComplete = true;
+      beginSpeech();
+    }
+
     async function connect() {
+      if (businessRoute) {
+        const dialogue = await businessReception?.(businessRoute, ticket.callId);
+        if (ended) return;
+        if (!dialogue || !businessGateway || !businessVoice) return finish('business_reception_unavailable');
+        conversation = createReceptionConversation({
+          openRouter: businessGateway,
+          system: '',
+          languages: LANGUAGES,
+          language: 'hi',
+          respondToTranscript: dialogue,
+          speak: businessVoice.speak,
+          play: playAudio,
+          clearAudio,
+          fail: () => finish('business_reception_turn_failed'),
+        });
+        beginOpenRouterSpeech();
+        return;
+      }
       const number = ticket.callerNumber;
       const preferred = number
         ? await callerLanguage.getPreferredCallerLanguage(number).catch(() => null)
@@ -470,15 +518,7 @@ export function createReceptionLive(
         });
       }
       if (gateway) {
-        detector = createReceptionUtteranceDetector({
-          onStart: () => {
-            transcription?.abort();
-            conversation?.interrupt();
-          },
-          onUtterance: transcribe,
-        });
-        setupComplete = true;
-        beginSpeech();
+        beginOpenRouterSpeech();
         return;
       }
       const params: LiveConnectParameters = {
@@ -582,7 +622,7 @@ export function createReceptionLive(
           }
           streamId = start.streamId;
           log('stream_started', { accountFormat: start.accountFormat });
-          if (recording) {
+          if (recording && !businessRoute) {
             recordingStarting = true;
             completeRecording(
               recording
@@ -604,7 +644,13 @@ export function createReceptionLive(
             );
           }
           void connect().catch(() =>
-            finish(usesOpenRouter ? 'openrouter_setup_failed' : 'gemini_connect_failed'),
+            finish(
+              businessRoute
+                ? 'business_reception_setup_failed'
+                : usesOpenRouter
+                  ? 'openrouter_setup_failed'
+                  : 'gemini_connect_failed',
+            ),
           );
           return;
         }
@@ -700,6 +746,12 @@ export function createReceptionLive(
     openingGreeting,
     getOpeningAudio: (token: string) => openingAudio?.read(token),
     issueStreamUrl,
+    businessMediaAvailable: Boolean(businessVoice),
+    businessStreamXml(route: BusinessReceptionRoute, callId: string) {
+      if (!businessVoice) return undefined;
+      const url = issueStreamUrl(callId, '', false, route);
+      return url ? streamXml(url) : undefined;
+    },
     attach,
     close,
   };
@@ -707,6 +759,10 @@ export function createReceptionLive(
 
 function xmlEscape(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function streamXml(url: string): string {
+  return `<Stream bidirectional="true" keepCallAlive="true" audioTrack="inbound" contentType="${MIME};rate=${RATE}" streamTimeout="${CALL_SECONDS}">${xmlEscape(url)}</Stream>`;
 }
 
 export function receptionReplyXml({
@@ -723,9 +779,7 @@ export function receptionReplyXml({
   greetedByIvr?: boolean;
 }): string {
   const url = live?.issueStreamUrl(callId, callerNumber, greetedByIvr);
-  const stream = url
-    ? `<Stream bidirectional="true" keepCallAlive="true" audioTrack="inbound" contentType="${MIME};rate=${RATE}" streamTimeout="${CALL_SECONDS}">${xmlEscape(url)}</Stream>`
-    : '';
+  const stream = url ? streamXml(url) : '';
   const greeting = `${publicBaseUrl}/api/audio/chintu-reception/hello-hi-v1.wav`;
   return `${stream}<Play>${xmlEscape(greeting)}</Play><Hangup/>`;
 }

@@ -1,5 +1,34 @@
+import { randomUUID } from 'node:crypto';
 import { businessHermesProfile, businessHermesProfileVersion } from '../../config/business-agents';
-import type { Prisma } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
+
+const defaultLeaseMs = 120_000;
+const defaultRetryDelayMs = 30_000;
+const maxDelayMs = 600_000;
+
+type ProvisioningDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
+
+export interface BusinessAgentLease {
+  businessId: string;
+  ownerUserId: string;
+  profileName: string;
+  profileVersion: number;
+  generation: number;
+  leaseToken: string;
+  leaseExpiresAt: Date;
+}
+
+interface BusinessAgentClaimOptions {
+  leaseMs?: number;
+  profile?: { profileName: string; generation: number };
+}
+
+function validDelay(ms: number) {
+  if (!Number.isInteger(ms) || ms < 1_000 || ms > maxDelayMs) {
+    throw new RangeError('Business agent lease and retry delays must be between 1 and 600 seconds.');
+  }
+  return ms;
+}
 
 /**
  * Queue a profile only for a verified, onboarded business and its current owner. Run in the
@@ -43,10 +72,123 @@ export async function queueBusinessAgent(
       profileVersion: businessHermesProfileVersion,
       generation: { increment: 1 },
       status: 'QUEUED',
+      leaseToken: null,
+      leaseExpiresAt: null,
+      retryAt: null,
       readyAt: null,
     },
   });
   return tx.businessAgent.findFirst({
     where: { businessId: business.id, ownerUserId, profileVersion: businessHermesProfileVersion },
   });
+}
+
+/** Claim the oldest eligible work item. Expired leases and due failures get a new fence. */
+export async function claimBusinessAgent(
+  db: ProvisioningDb,
+  { leaseMs = defaultLeaseMs, profile }: BusinessAgentClaimOptions = {},
+) {
+  const expiresInMs = validDelay(leaseMs);
+  const leaseToken = randomUUID();
+  const profileFilter = profile
+    ? Prisma.sql`AND agent."profileName" = ${profile.profileName} AND agent."generation" = ${profile.generation}`
+    : Prisma.empty;
+  const [lease] = await db.$queryRaw<BusinessAgentLease[]>`
+    WITH next_agent AS (
+      SELECT agent."businessId"
+      FROM "BusinessAgent" agent
+      JOIN "Business" business ON business."id" = agent."businessId"
+        AND business."userId" = agent."ownerUserId" AND business."onboardedAt" IS NOT NULL
+      JOIN "User" owner ON owner."id" = business."userId" AND owner."isVerified"
+      WHERE agent."profileVersion" = ${businessHermesProfileVersion}
+        ${profileFilter}
+        AND (
+          agent."status" = 'QUEUED'
+          OR (agent."status" = 'STARTING' AND agent."leaseExpiresAt" <= statement_timestamp() AT TIME ZONE 'UTC')
+          OR (agent."status" = 'FAILED' AND agent."retryAt" <= statement_timestamp() AT TIME ZONE 'UTC')
+        )
+      ORDER BY agent."updatedAt", agent."businessId"
+      LIMIT 1
+      FOR UPDATE OF agent SKIP LOCKED
+    )
+    UPDATE "BusinessAgent" agent
+    SET "status" = 'STARTING',
+        "leaseToken" = ${leaseToken},
+        "leaseExpiresAt" = (clock_timestamp() AT TIME ZONE 'UTC') + ${expiresInMs} * INTERVAL '1 millisecond',
+        "retryAt" = NULL,
+        "readyAt" = NULL,
+        "updatedAt" = clock_timestamp() AT TIME ZONE 'UTC'
+    FROM next_agent
+    WHERE agent."businessId" = next_agent."businessId"
+    RETURNING agent."businessId", agent."ownerUserId", agent."profileName", agent."profileVersion",
+              agent."generation", agent."leaseToken", agent."leaseExpiresAt"
+  `;
+  return lease ?? null;
+}
+
+/** Complete a current lease. A replay of the winning lease preserves the original ready time. */
+export function completeBusinessAgent(db: ProvisioningDb, lease: BusinessAgentLease) {
+  return finishBusinessAgent(db, lease, 'READY', 0);
+}
+
+/** Release a current lease and make it eligible for a fresh claim after the retry delay. */
+export function failBusinessAgent(
+  db: ProvisioningDb,
+  lease: BusinessAgentLease,
+  { retryDelayMs = defaultRetryDelayMs } = {},
+) {
+  return finishBusinessAgent(db, lease, 'FAILED', validDelay(retryDelayMs));
+}
+
+async function finishBusinessAgent(
+  db: ProvisioningDb,
+  lease: BusinessAgentLease,
+  status: 'READY' | 'FAILED',
+  retryDelayMs: number,
+) {
+  if (lease.profileVersion !== businessHermesProfileVersion) return false;
+  // Use the onboarding lock order and check expiration after acquiring the agent row lock.
+  const [result] = await db.$queryRaw<Array<{ businessId: string }>>`
+    WITH verified_owner AS MATERIALIZED (
+      SELECT "id"
+      FROM "User"
+      WHERE "id" = ${lease.ownerUserId} AND "isVerified"
+      FOR SHARE
+    ), owned_business AS MATERIALIZED (
+      SELECT business."id"
+      FROM "Business" business
+      JOIN verified_owner ON verified_owner."id" = business."userId"
+      WHERE business."id" = ${lease.businessId}
+        AND business."onboardedAt" IS NOT NULL
+      FOR UPDATE OF business
+    ), locked_agent AS MATERIALIZED (
+      SELECT agent."businessId", agent."status", agent."leaseExpiresAt"
+      FROM "BusinessAgent" agent
+      JOIN owned_business ON owned_business."id" = agent."businessId"
+      WHERE agent."ownerUserId" = ${lease.ownerUserId}
+        AND agent."profileName" = ${lease.profileName}
+        AND agent."profileVersion" = ${lease.profileVersion}
+        AND agent."generation" = ${lease.generation}
+        AND agent."leaseToken" = ${lease.leaseToken}
+      FOR UPDATE OF agent
+    )
+    UPDATE "BusinessAgent" agent
+    SET "status" = ${status}::"BusinessAgentStatus",
+        "leaseToken" = CASE WHEN ${status} = 'READY' THEN agent."leaseToken" END,
+        "leaseExpiresAt" = NULL,
+        "retryAt" = CASE WHEN ${status} = 'FAILED'
+          THEN (clock_timestamp() AT TIME ZONE 'UTC') + ${retryDelayMs} * INTERVAL '1 millisecond' END,
+        "readyAt" = CASE WHEN ${status} = 'READY'
+          THEN COALESCE(agent."readyAt", clock_timestamp() AT TIME ZONE 'UTC') END,
+        "updatedAt" = CASE WHEN agent."status" = 'READY'
+          THEN agent."updatedAt" ELSE clock_timestamp() AT TIME ZONE 'UTC' END
+    FROM locked_agent
+    WHERE agent."businessId" = locked_agent."businessId"
+      AND (
+        (locked_agent."status" = 'STARTING' AND locked_agent."leaseExpiresAt" > clock_timestamp() AT TIME ZONE 'UTC')
+        OR (locked_agent."status" = 'READY' AND ${status} = 'READY')
+      )
+    RETURNING agent."businessId"
+  `;
+  return Boolean(result);
 }
