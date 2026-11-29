@@ -136,7 +136,13 @@ export function createCallerLanguageStore({
     return canonicalLanguage;
   }
 
-  return { resolveCallerLanguage, setCallerLanguage };
+  async function getPreferredCallerLanguage(callerNumber: string): Promise<string | null> {
+    const number = normalizePlivoCallerNumber(callerNumber);
+    return number ? readLanguage(preferenceFile(fileKey(number))) : null;
+  }
+
+  return { getPreferredCallerLanguage, resolveCallerLanguage, setCallerLanguage };
 }
 
-export const { resolveCallerLanguage, setCallerLanguage } = createCallerLanguageStore();
+export const { getPreferredCallerLanguage, resolveCallerLanguage, setCallerLanguage } =
+  createCallerLanguageStore();
