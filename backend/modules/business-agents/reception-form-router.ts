@@ -10,6 +10,7 @@ import {
   publishBusinessReceptionForm,
   setBusinessReceptionFormSelection,
 } from './reception-form-store';
+import type { createBusinessReceptionWhatsApp } from './reception-form-whatsapp';
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const language = z.enum(chintuLanguages);
@@ -18,6 +19,16 @@ const publishBody = z.strictObject({
   choiceLists: z.record(language, z.unknown()).optional(),
 });
 const selectionBody = z.strictObject({ formRevisionId: id.nullable() });
+const assetParams = z.object({ formRevisionId: id, language });
+const whatsAppAsset = z.strictObject({
+  asset: z
+    .strictObject({
+      flowId: z.string().regex(/^\d{1,30}$/),
+      templateName: z.string().regex(/^[a-z][a-z0-9_]{0,99}$/),
+      templateLanguage: z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
+    })
+    .nullable(),
+});
 const receiptsQuery = z.strictObject({
   limit: z
     .string()
@@ -58,12 +69,20 @@ function selectionResponse(
 }
 
 /** Mounted at /api/business/reception-forms. A URL business ID selects a workspace for the verified owner. */
-export function createBusinessReceptionFormRouter(prisma: PrismaClient, jwtSecret: string) {
+export function createBusinessReceptionFormRouter(
+  prisma: PrismaClient,
+  jwtSecret: string,
+  whatsapp?: Pick<ReturnType<typeof createBusinessReceptionWhatsApp>, 'preview' | 'configure'>,
+) {
   const router = Router();
   const audit = createAuditLog(prisma);
   function record(
     binding: OwnerBinding,
-    action: 'reception_form.publish' | 'reception_form.select' | 'reception_form.receipts.read',
+    action:
+      | 'reception_form.publish'
+      | 'reception_form.select'
+      | 'reception_form.receipts.read'
+      | 'reception_form.whatsapp.configure',
     revisionId?: string,
   ) {
     audit.enqueue({
@@ -143,6 +162,39 @@ export function createBusinessReceptionFormRouter(prisma: PrismaClient, jwtSecre
       record(binding, 'reception_form.select', result.selection?.formRevisionId);
     selectionResponse(res, result);
   });
+
+  if (whatsapp) {
+    const assetPath = '/:businessId/whatsapp/:formRevisionId/:language';
+    router.get(assetPath + '/flow', async (req, res) => {
+      const params = assetParams.safeParse(req.params);
+      if (!params.success) {
+        res.status(400).json({ code: 'INVALID_REQUEST' });
+        return;
+      }
+      const result = await whatsapp.preview({ ...ownerBinding(res), ...params.data });
+      if (result.status === 'ready') res.json(result.document);
+      else if (result.status === 'invalid') res.status(422).json({ code: 'WHATSAPP_FORM_INCOMPATIBLE' });
+      else unavailable(res);
+    });
+    router.put(assetPath, async (req, res) => {
+      const params = assetParams.safeParse(req.params);
+      const body = whatsAppAsset.safeParse(req.body);
+      if (!params.success || !body.success) {
+        res.status(400).json({ code: 'INVALID_REQUEST' });
+        return;
+      }
+      const binding = ownerBinding(res);
+      const result = await whatsapp.configure({ ...binding, ...params.data }, body.data.asset);
+      if (result.status === 'invalid' || result.status === 'rejected') {
+        res.status(422).json({ code: 'WHATSAPP_FORM_ASSET_MISMATCH' });
+      } else if (result.status === 'unavailable') {
+        res.status(409).json({ code: 'WHATSAPP_FORM_UNAVAILABLE' });
+      } else {
+        record(binding, 'reception_form.whatsapp.configure', params.data.formRevisionId);
+        res.json(result);
+      }
+    });
+  }
 
   router.get('/:businessId/receipts', async (req, res) => {
     const query = receiptsQuery.safeParse(req.query);

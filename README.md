@@ -28,7 +28,11 @@ A verified workspace owner can publish an immutable revision with `POST /api/bus
 
 On a verified business call, Chintu asks for permission to open the selected form. It reads back each answer and asks for explicit submission after reviewing the answers. Carrier playback acknowledgements gate confirmation. The business owner can read submitted receipts with `GET /api/business/reception-forms/:businessId/receipts`. Each receipt names its form revision, and the recorded text preserves the caller's script.
 
-These business forms currently complete by voice. The D10 WhatsApp signer and approved Chintu Details template belong to the shared signup route. Business WhatsApp continuation requires a matching published form and template, a verified sender, and consent tied to the same intake.
+To offer WhatsApp continuation, the workspace owner can export a locale's resume-enabled Flow from `GET /api/business/reception-forms/:businessId/whatsapp/:formRevisionId/:language/flow`. Upload and publish that exact JSON in the connected Meta account, then obtain approval for a utility template with a Flow button. Link it using `PUT /api/business/reception-forms/:businessId/whatsapp/:formRevisionId/:language` with `{ "asset": { "flowId": "…", "templateName": "…", "templateLanguage": "…" } }`. Pass `{ "asset": null }` to revoke the route. Chintu checks the account, Flow document and template before accepting the binding and before sending. [Meta Flow templates](https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/guides/sendingaflow)
+
+During the call, a WhatsApp handoff asks whether to send the form and confirmed answers to the signed caller number. A played prompt and explicit yes queue one send. The Flow prefills eligible draft answers. Its signed reply must match the pending grant, sender account, caller and accepted message ID to return a receipt. A stale handoff cannot overwrite newer voice edits. Voice remains available for all 13 languages. Meta's template list currently omits Odia and Assamese, so calls in those languages continue by voice when no approved route exists. [Meta template languages](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/supported-languages)
+
+The D10 WhatsApp signer and approved Chintu Details template belong to the shared signup route. Business form continuation uses a separately approved asset from the workspace's connected Meta account. Native handset and production delivery verification are pending.
 
 ## Manage production from the local admin
 

@@ -74,6 +74,7 @@ model BusinessReceptionFormRevision {
   publishedAt       DateTime @default(now())
   selections        BusinessReceptionFormSelection[]
   intakes           BusinessReceptionFormIntake[]
+  whatsAppAssets    BusinessReceptionWhatsAppAsset[]
 
   @@unique([businessId, id])
   @@unique([businessId, formId, formVersion], map: "BusinessReceptionFormRevision_business_form_version_key")
@@ -108,6 +109,64 @@ model BusinessReceptionFormIntake {
   submittedAt     DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  whatsAppHandoff BusinessReceptionWhatsAppHandoff?
 
   @@index([businessId, status, submittedAt], map: "BusinessReceptionFormIntake_business_status_submitted_idx")
+}
+
+model BusinessReceptionWhatsAppAsset {
+  id                  String @id @default(cuid())
+  businessId          String
+  formRevisionId      String
+  formRevision        BusinessReceptionFormRevision @relation(fields: [businessId, formRevisionId], references: [businessId, id], onDelete: Cascade)
+  language            String
+  ownerUserId         String
+  accountId           String
+  wabaId              String
+  phoneNumberId       String
+  flowId              String
+  templateName        String
+  templateLanguage    String
+  approvalFingerprint String
+  body                String
+  fingerprint         String
+  updatedAt           DateTime @updatedAt
+
+  @@unique([businessId, formRevisionId, language], map: "BusinessReceptionWhatsAppAsset_tenant_revision_locale_key")
+}
+
+enum BusinessReceptionWhatsAppStatus {
+  PENDING
+  DISPATCHING
+  ACCEPTED
+  REJECTED
+  UNCERTAIN
+}
+
+model BusinessReceptionWhatsAppHandoff {
+  id                  String @id
+  intakeId            String @unique
+  intake              BusinessReceptionFormIntake @relation(fields: [intakeId], references: [id], onDelete: Cascade)
+  expectedRevision    Int
+  ownerUserId         String
+  language            String
+  assetId             String
+  assetFingerprint    String
+  accountId           String
+  wabaId              String
+  phoneNumberId       String
+  recipient           String
+  /// Handoff tokens are derived with a private key. Only their hash is persisted.
+  tokenHash           String @unique
+  status              BusinessReceptionWhatsAppStatus @default(PENDING)
+  attemptToken        String?
+  claimExpiresAt      DateTime?
+  providerMessageId   String? @unique
+  acceptedAt          DateTime?
+  expiresAt           DateTime
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([status, createdAt], map: "BusinessReceptionWhatsAppHandoff_status_created_idx")
+  @@index([status, claimExpiresAt], map: "BusinessReceptionWhatsAppHandoff_status_claim_idx")
 }

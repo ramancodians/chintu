@@ -13,7 +13,7 @@ import {
   type HermesRuntime,
 } from './hermes-client';
 import type { BusinessReceptionRoute } from './reception-route';
-import { createBusinessVoiceForm } from './reception-voice-form';
+import { createBusinessVoiceForm, type VoiceFormWhatsApp } from './reception-voice-form';
 import type { BusinessAgentUseFence } from './runtime-demand';
 
 type ResolveRuntime = (route: BusinessReceptionRoute) => Promise<HermesRuntime | null>;
@@ -22,12 +22,17 @@ const receptionDecision = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('offer_form'), channel: z.enum(['voice', 'whatsapp']) }).strict(),
 ]);
 
-export function createBusinessReceptionDialogue(db: PrismaClient, resolveRuntime: ResolveRuntime) {
+export function createBusinessReceptionDialogue(
+  db: PrismaClient,
+  resolveRuntime: ResolveRuntime,
+  handoff?: VoiceFormWhatsApp,
+) {
   return async (
     route: BusinessReceptionRoute,
     callId: string,
     use?: BusinessAgentUseFence,
     voiceClient?: ReturnType<typeof createOpenRouterClient>,
+    callerNumber?: string,
   ): Promise<ReceptionDialogue | null> => {
     const [runtime, context] = await Promise.all([
       resolveRuntime(route),
@@ -36,7 +41,16 @@ export function createBusinessReceptionDialogue(db: PrismaClient, resolveRuntime
     if (!runtime || !context || !(await hasNoEnabledHermesToolsets(runtime))) return null;
     const admittedRuntime = runtime;
     const voiceForm =
-      use && voiceClient ? createBusinessVoiceForm(db, route, use, voiceClient, context.timezone) : undefined;
+      use && voiceClient
+        ? createBusinessVoiceForm(
+            db,
+            route,
+            use,
+            voiceClient,
+            context.timezone,
+            handoff && callerNumber ? { handoff, callerNumber } : undefined,
+          )
+        : undefined;
     const sessionId = createHash('sha256')
       .update(JSON.stringify(['chintu-customer-call', route.profileName, route.generation, callId]))
       .digest('hex');

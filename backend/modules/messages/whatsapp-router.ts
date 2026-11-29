@@ -279,6 +279,8 @@ export function createWhatsAppRouter(
  */
 export interface WhatsAppFlowReply {
   businessId: string;
+  signedMeta?: true;
+  wabaId?: string;
   phoneNumberId: string;
   callerNumber: string;
   providerMessageId: string;
@@ -290,7 +292,7 @@ export interface WhatsAppFlowReply {
 export function createWhatsAppWebhookRouter(
   providers: WhatsAppProviders,
   sink: WhatsAppInboundSink,
-  onFlowReply?: (reply: WhatsAppFlowReply) => Promise<boolean>,
+  onFlowReply?: (reply: WhatsAppFlowReply) => Promise<boolean | 'retry'>,
 ): Router {
   const router = Router();
   const { config, meta } = providers;
@@ -340,17 +342,24 @@ export function createWhatsAppWebhookRouter(
           const businessId = await meta.businessForPhoneNumberId(event.route.phoneNumberId);
           if (!businessId) continue;
           if (event.kind === 'inbound_message') {
-            if (
-              event.flowResponseJson &&
-              (await onFlowReply?.({
-                businessId,
-                phoneNumberId: event.route.phoneNumberId,
-                callerNumber: `+${event.senderWaId}`,
-                providerMessageId: event.providerMessageId,
-                receivedAt: event.occurredAt,
-                responseJson: event.flowResponseJson,
-              }))
-            ) {
+            const flowResult = event.flowResponseJson
+              ? await onFlowReply?.({
+                  businessId,
+                  ...(config.appSecret && signature ? { signedMeta: true } : {}),
+                  wabaId: event.route.wabaId,
+                  phoneNumberId: event.route.phoneNumberId,
+                  callerNumber: `+${event.senderWaId}`,
+                  providerMessageId: event.providerMessageId,
+                  inReplyToProviderMessageId: event.contextMessageId,
+                  receivedAt: event.occurredAt,
+                  responseJson: event.flowResponseJson,
+                })
+              : false;
+            if (flowResult === 'retry') {
+              res.status(503).json({ code: 'FLOW_REPLY_RETRY' });
+              return;
+            }
+            if (flowResult) {
               handled += 1;
               continue;
             }

@@ -192,7 +192,7 @@ function normalizePublication(input: { variants: unknown; choiceLists?: unknown 
   return { variants, choiceLists: localizedLists };
 }
 
-async function verifiedOwner(tx: Tx, owner: Owner, lock = false) {
+export async function verifyBusinessReceptionFormOwner(tx: Tx, owner: Owner, lock = false) {
   const [row] = await tx.$queryRaw<Array<{ id: string }>>`
     WITH verified_user AS MATERIALIZED (
       SELECT "id" FROM "User" WHERE "id" = ${owner.ownerUserId} AND "isVerified"
@@ -235,7 +235,7 @@ export async function publishBusinessReceptionForm(
   }
   const { id: formId, version: formVersion } = content.variants.en;
   return db.$transaction(async (tx) => {
-    if (!(await verifiedOwner(tx, input, true))) return { status: 'unavailable' };
+    if (!(await verifyBusinessReceptionFormOwner(tx, input, true))) return { status: 'unavailable' };
     const key = { businessId: input.businessId, formId, formVersion };
     const current = await tx.businessReceptionFormRevision.findUnique({
       where: { businessId_formId_formVersion: key },
@@ -267,7 +267,7 @@ export async function publishBusinessReceptionForm(
 export async function getBusinessReceptionFormSelection(db: FormDb, owner: Owner): Promise<SelectionResult> {
   return db.$transaction(
     async (tx) => {
-      if (!(await verifiedOwner(tx, owner))) return { status: 'unavailable' };
+      if (!(await verifyBusinessReceptionFormOwner(tx, owner))) return { status: 'unavailable' };
       const selected = await tx.businessReceptionFormSelection.findFirst({
         where: { businessId: owner.businessId, selectedByUserId: owner.ownerUserId },
         select: { formRevision: { select: selectedFields } },
@@ -283,7 +283,7 @@ export async function setBusinessReceptionFormSelection(
   input: Owner & { formRevisionId: string | null },
 ): Promise<SelectionResult> {
   return db.$transaction(async (tx) => {
-    if (!(await verifiedOwner(tx, input, true))) return { status: 'unavailable' };
+    if (!(await verifyBusinessReceptionFormOwner(tx, input, true))) return { status: 'unavailable' };
     if (input.formRevisionId === null) {
       await tx.businessReceptionFormSelection.deleteMany({ where: { businessId: input.businessId } });
       return { status: 'selected', selection: null };
@@ -387,25 +387,60 @@ async function loadSelection(tx: Tx, route: BusinessReceptionRoute) {
   return selection?.formRevision ?? null;
 }
 
+export function localizeBusinessReceptionForm(row: Revision, language: ChintuLanguage): Localized | null {
+  const definition = (row.variants as unknown as Record<ChintuLanguage, FormDefinition>)[language];
+  const choiceLists = (row.choiceLists as unknown as Record<ChintuLanguage, FormChoiceLists>)[language];
+  if (!definition || !choiceLists) return null;
+  return { definition, choiceLists };
+}
+
+/** Lock the pinned intake after proving the exact active caller binding. */
+export async function lockBusinessReceptionFormCallIntake(tx: Tx, input: Call) {
+  const hash = await callBinding(tx, input, true);
+  if (!hash) return null;
+  const [row] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "BusinessReceptionFormIntake"
+    WHERE "callUseId" = ${input.use.id} AND "businessId" = ${input.route.businessId} AND "callBindingHash" = ${hash}
+    FOR UPDATE
+  `;
+  return row ? loadIntake(tx, input.use.id) : null;
+}
+
 function formSnapshot(
   row: Revision,
   language: ChintuLanguage,
   intake?: Intake,
 ): ReceptionFormSnapshot | null {
-  const definition = (row.variants as unknown as Record<ChintuLanguage, FormDefinition>)[language];
-  const choiceLists = (row.choiceLists as unknown as Record<ChintuLanguage, FormChoiceLists>)[language];
-  if (!definition || !choiceLists) return null;
+  const localized = localizeBusinessReceptionForm(row, language);
+  if (!localized) return null;
   return {
+    ...localized,
     formRevisionId: row.id,
     intakeId: intake?.id ?? null,
-    definition,
     language,
-    choiceLists,
     revision: intake?.revision ?? 0,
     answers: (intake?.answers ?? {}) as FormAnswers,
     status: intake?.status ?? 'DRAFT',
     receiptId: intake?.receiptId ?? null,
   };
+}
+
+/** Both channels commit validated answers through the same revision fence and receipt. */
+export function persistBusinessReceptionFormSubmission(
+  tx: Tx,
+  { id, revision }: { id: string; revision: number },
+  answers: FormAnswers,
+) {
+  return tx.businessReceptionFormIntake.updateMany({
+    where: { id, revision, status: 'DRAFT' },
+    data: {
+      revision: { increment: 1 },
+      answers,
+      status: 'SUBMITTED',
+      receiptId: randomUUID(),
+      submittedAt: new Date(),
+    },
+  });
 }
 
 /** Read the pinned revision when a draft exists, or preview the current selection without taking locks. */
@@ -511,14 +546,12 @@ async function changeIntake(
       return { status: 'invalid', issues: [{ fieldId: change.fieldId, code: 'invalid' }] };
     }
 
-    const { count } = await tx.businessReceptionFormIntake.updateMany({
-      where: { id: intake.id, revision: input.expectedRevision, status: 'DRAFT' },
-      data: {
-        revision: { increment: 1 },
-        answers: validated.answers,
-        ...(change ? {} : { status: 'SUBMITTED', receiptId: randomUUID(), submittedAt: new Date() }),
-      },
-    });
+    const { count } = change
+      ? await tx.businessReceptionFormIntake.updateMany({
+          where: { id: intake.id, revision: input.expectedRevision, status: 'DRAFT' },
+          data: { revision: { increment: 1 }, answers: validated.answers },
+        })
+      : await persistBusinessReceptionFormSubmission(tx, intake, validated.answers);
     const latest = await readMutationSnapshot(tx, input, hash);
     if (!latest) return { status: 'unavailable' };
     if (count === 1) return { status: change ? 'updated' : 'submitted', form: latest.form };

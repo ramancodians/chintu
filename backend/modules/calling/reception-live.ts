@@ -91,6 +91,7 @@ interface Options {
     callId: string,
     use?: BusinessAgentUseFence,
     client?: ReturnType<typeof createOpenRouterClient>,
+    callerNumber?: string,
   ) => Promise<ReceptionDialogue | null>;
   businessUse?: {
     activate(use: BusinessAgentUseFence): Promise<boolean>;
@@ -237,7 +238,8 @@ export function createReceptionLive(
     const mac = createHmac('sha256', signingKey!).update(
       `chintu-reception-stream\n${ticket.callId}\n${ticket.expires}\n${nonce}`,
     );
-    if (ticket.businessRoute) mac.update(`\nbusiness\n${JSON.stringify(ticket.businessRoute)}`);
+    if (ticket.businessRoute)
+      mac.update(`\nbusiness\n${JSON.stringify([ticket.businessRoute, ticket.callerNumber])}`);
     if (ticket.businessUse) mac.update(`\nuse\n${JSON.stringify(ticket.businessUse)}`);
     return mac.digest();
   }
@@ -484,7 +486,13 @@ export function createReceptionLive(
           trackFinalizer(activation, 'business_use_activation_failed');
           if (!(await activation) || ended) return finish('business_use_unavailable');
         }
-        const dialogue = await businessReception?.(businessRoute, ticket.callId, use, businessGateway);
+        const dialogue = await businessReception?.(
+          businessRoute,
+          ticket.callId,
+          use,
+          businessGateway,
+          ticket.callerNumber ?? undefined,
+        );
         if (ended) return;
         if (!dialogue || !businessGateway || !businessVoice) return finish('business_reception_unavailable');
         conversation = createReceptionConversation({
@@ -789,14 +797,19 @@ export function createReceptionLive(
     getOpeningAudio: (token: string) => openingAudio?.read(token),
     issueStreamUrl,
     businessMediaAvailable: Boolean(businessVoice),
-    businessStreamXml(route: BusinessReceptionRoute, callId: string, use?: BusinessAgentUseFence) {
+    businessStreamXml(
+      route: BusinessReceptionRoute,
+      callId: string,
+      use?: BusinessAgentUseFence,
+      callerNumber?: string | null,
+    ) {
       if (
         !businessVoice ||
         (businessUse && (!use || use.businessId !== route.businessId || use.generation !== route.generation))
       )
         return undefined;
       const bound = use ? { ...route, runtimeLeaseToken: use.runtimeLeaseToken } : route;
-      const url = issueStreamUrl(callId, '', false, bound, use);
+      const url = issueStreamUrl(callId, callerNumber ?? '', false, bound, use);
       return url ? streamXml(url) : undefined;
     },
     attach,

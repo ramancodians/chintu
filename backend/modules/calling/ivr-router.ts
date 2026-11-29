@@ -9,6 +9,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { selectBusinessReception, type BusinessReceptionRoute } from '../business-agents/reception-route';
 import { recordReceptionCall } from './reception-history';
 import { validPlivoPost } from './reception-recording';
@@ -22,7 +23,11 @@ export interface LiveIvr {
 
 export interface IvrRouterOptions {
   liveIvr: (businessId: string) => Promise<LiveIvr | null>;
-  businessReception?: (route: BusinessReceptionRoute, callId: string) => Promise<string | undefined>;
+  businessReception?: (
+    route: BusinessReceptionRoute,
+    callId: string,
+    callerNumber: string | null,
+  ) => Promise<string | undefined>;
   /** Public API origin Plivo calls (used for action URLs and signature checks). */
   publicBaseUrl: string;
   /** Dedicated Chintu number in E.164 format, with no business assignment. */
@@ -149,7 +154,10 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
               { requireReady: false },
             )
           : null;
-        if (route) businessStream = await options.businessReception(route, callId.toLowerCase());
+        if (route) {
+          const callerNumber = normalizePlivoCallerNumber(field(req, 'From'));
+          businessStream = await options.businessReception(route, callId.toLowerCase(), callerNumber);
+        }
         if (businessStream) {
           res.set('Cache-Control', 'no-store');
         }

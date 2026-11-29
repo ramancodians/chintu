@@ -9,6 +9,7 @@ import {
 } from '../../../packages/core/src/form-definition';
 import { openRouterModels } from '../../config/ai-models';
 import { receptionFormCopy } from '../../config/reception-form-copy';
+import { receptionFormWhatsAppCopy } from '../../config/reception-form-whatsapp-copy';
 import type { PrismaClient } from '../../generated/prisma/client';
 import type { createOpenRouterClient } from '../ai/openrouter-client';
 import { createAuditLog } from '../audit';
@@ -26,10 +27,29 @@ import type { BusinessAgentUseFence } from './runtime-demand';
 type Client = ReturnType<typeof createOpenRouterClient>;
 type Form = NonNullable<Awaited<ReturnType<typeof readBusinessReceptionFormOptions>>>;
 type Spoken = Exclude<Awaited<ReturnType<ReceptionDialogue>>, string>;
-type State =
+type VoiceState =
   | { kind: 'offer' | 'review'; form: Form }
   | { kind: 'field'; form: Form; field: FormField }
   | { kind: 'answer'; form: Form; field: FormField; value: FormAnswer };
+
+type State = VoiceState | { kind: 'whatsapp'; form: Form; previous?: VoiceState; assetFingerprint: string };
+
+export interface VoiceFormWhatsApp {
+  readAsset(input: {
+    businessId: string;
+    ownerUserId: string;
+    formRevisionId: string;
+    language: ChintuLanguage;
+  }): Promise<{ fingerprint: string } | null>;
+  queue(input: {
+    route: BusinessReceptionRoute;
+    use: BusinessAgentUseFence;
+    language: ChintuLanguage;
+    callerNumber: string;
+    expectedRevision: number;
+    assetFingerprint: string;
+  }): Promise<'queued' | 'accepted' | 'uncertain' | 'unavailable'>;
+}
 
 const commands = {
   yes: [
@@ -176,6 +196,7 @@ export function createBusinessVoiceForm(
   use: BusinessAgentUseFence,
   client: Client,
   timezone: string,
+  whatsapp?: { handoff: VoiceFormWhatsApp; callerNumber: string },
 ) {
   const binding = { route, use };
   const audit = createAuditLog(db);
@@ -196,6 +217,9 @@ export function createBusinessVoiceForm(
     switch (current.kind) {
       case 'offer':
         text = copy.start.replace('{title}', () => form.definition.title);
+        break;
+      case 'whatsapp':
+        text = receptionFormWhatsAppCopy[form.language].consent;
         break;
       case 'field': {
         const options = fieldOptions(form, current.field).map(({ label }) => label);
@@ -258,16 +282,33 @@ export function createBusinessVoiceForm(
     return speak(form.language, receptionFormCopy[form.language][outcome]);
   }
 
+  async function offerWhatsApp(form: Form, previous?: VoiceState) {
+    const asset = await whatsapp?.handoff.readAsset({
+      businessId: route.businessId,
+      ownerUserId: route.ownerUserId,
+      formRevisionId: form.formRevisionId,
+      language: form.language,
+    });
+    if (!asset)
+      return present(previous ?? { kind: 'offer', form }, receptionFormCopy[form.language].continueOnCall);
+    return present({ kind: 'whatsapp', form, previous, assetFingerprint: asset.fingerprint });
+  }
+
+  function localizeState(current: VoiceState, form: Form): VoiceState {
+    if (current.kind === 'field' || current.kind === 'answer') {
+      const field = form.definition.fields.find(({ id }) => id === current.field.id)!;
+      return { ...current, form, field };
+    }
+    return { ...current, form };
+  }
+
   return {
     available(language: ChintuLanguage) {
       return readBusinessReceptionFormOptions(db, { ...binding, language });
     },
     offer(form: Form, channel: 'voice' | 'whatsapp') {
       if (form.status === 'SUBMITTED') return finished(form, 'saved');
-      return present(
-        { kind: 'offer', form },
-        channel === 'whatsapp' ? receptionFormCopy[form.language].continueOnCall : '',
-      );
+      return channel === 'whatsapp' ? offerWhatsApp(form) : present({ kind: 'offer', form });
     },
     async respond(transcript: string, signal: AbortSignal): Promise<Spoken | null> {
       const current = state;
@@ -278,12 +319,38 @@ export function createBusinessVoiceForm(
       const yes = commands.yes.includes(word);
       const no = commands.no.includes(word);
       if (current.kind !== 'field' && (yes || no)) {
-        if (no)
-          return current.kind === 'answer'
-            ? present({ kind: 'field', form, field: current.field })
-            : finished(form, 'declined');
+        if (no) {
+          if (current.kind === 'answer') return present({ kind: 'field', form, field: current.field });
+          if (current.kind === 'whatsapp' && current.previous) return present(current.previous);
+          return finished(form, 'declined');
+        }
         if (played !== current) return present({ ...current }, copy.repeat);
         signal.throwIfAborted();
+        if (current.kind === 'whatsapp' && whatsapp) {
+          const opened = form.intakeId
+            ? form
+            : await openBusinessReceptionForm(db, {
+                ...binding,
+                language: form.language,
+                formRevisionId: form.formRevisionId,
+              });
+          signal.throwIfAborted();
+          if (opened?.status === 'SUBMITTED') return finished(opened, 'saved');
+          const outcome =
+            opened && (form.intakeId || opened.revision === 1)
+              ? await whatsapp.handoff.queue({
+                  ...binding,
+                  language: opened.language,
+                  callerNumber: whatsapp.callerNumber,
+                  expectedRevision: opened.revision,
+                  assetFingerprint: current.assetFingerprint,
+                })
+              : 'unavailable';
+          if (outcome !== 'queued' && outcome !== 'accepted')
+            return present(current.previous ?? { kind: 'offer', form }, copy.continueOnCall);
+          state = played = undefined;
+          return speak(form.language, receptionFormWhatsAppCopy[form.language][outcome]);
+        }
         if (current.kind === 'offer') {
           const opened = await openBusinessReceptionForm(db, {
             ...binding,
@@ -352,7 +419,8 @@ export function createBusinessVoiceForm(
       const decision = explicitOptIn ? null : await interpret(client, current, transcript, timezone, signal);
       signal.throwIfAborted();
       if (decision?.action === 'stop') return finished(form, 'stopped');
-      if (decision?.action === 'whatsapp') return present({ ...current }, copy.continueOnCall);
+      if (decision?.action === 'whatsapp')
+        return offerWhatsApp(form, current.kind === 'whatsapp' ? current.previous : current);
       if (decision?.action === 'switch_language') {
         const language = z.enum(chintuLanguages).safeParse(decision.value);
         if (language.success) {
@@ -366,14 +434,14 @@ export function createBusinessVoiceForm(
             localized.revision !== form.revision
           )
             return finished(form, 'unavailable');
-          if (current.kind === 'field' || current.kind === 'answer') {
-            const field = localized.definition.fields.find(({ id }) => id === current.field.id)!;
-            return present({ ...current, form: localized, field }, '', true);
+          if (current.kind === 'whatsapp') {
+            const previous = current.previous ? localizeState(current.previous, localized) : undefined;
+            return { ...(await offerWhatsApp(localized, previous)), selectLanguage: true };
           }
-          return present({ ...current, form: localized }, '', true);
+          return present(localizeState(current, localized), '', true);
         }
       }
-      if (decision?.action === 'edit' && current.kind !== 'offer') {
+      if (decision?.action === 'edit' && current.kind !== 'offer' && current.kind !== 'whatsapp') {
         const field = form.definition.fields.find(
           (item) => item.id === decision.value && Object.hasOwn(form.answers, item.id),
         );
