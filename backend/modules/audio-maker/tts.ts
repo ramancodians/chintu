@@ -33,6 +33,7 @@ export async function synthesize(input: {
   voice: string;
   style?: string;
   signal?: AbortSignal;
+  ephemeral?: boolean;
 }): Promise<TtsResult> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new TtsError('Gemini TTS is not configured', 'not_configured');
@@ -46,6 +47,7 @@ export async function synthesize(input: {
       headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: TTS_MODEL,
+        ...(input.ephemeral ? { store: false } : {}),
         input: [
           {
             type: 'user_input',
@@ -93,4 +95,16 @@ export async function synthesize(input: {
     inputTokens: Number(data?.usage?.total_input_tokens) || 0,
     outputTokens: Number(data?.usage?.total_output_tokens) || 0,
   };
+}
+
+/** Ephemeral phone audio. Do not save the caller's reply as a reusable IVR clip. */
+export async function synthesizeReceptionSpeech(text: string, signal: AbortSignal): Promise<Int16Array> {
+  const { wav } = await synthesize({
+    text,
+    voice: 'Charon',
+    style: 'A warm, conversational Indian man speaking clearly on a phone call.',
+    signal,
+    ephemeral: true,
+  });
+  return parseWav(wav).samples;
 }

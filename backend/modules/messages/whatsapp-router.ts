@@ -277,7 +277,20 @@ export function createWhatsAppRouter(
  * /api/messages/whatsapp/webhook BEFORE express.json(): the HMAC covers the raw body.
  * From ../d10/backend/routes/whatsapp.ts; events go straight to MessagesService.
  */
-export function createWhatsAppWebhookRouter(providers: WhatsAppProviders, sink: WhatsAppInboundSink): Router {
+export interface WhatsAppFlowReply {
+  businessId: string;
+  phoneNumberId: string;
+  callerNumber: string;
+  providerMessageId: string;
+  receivedAt: Date;
+  responseJson: string;
+}
+
+export function createWhatsAppWebhookRouter(
+  providers: WhatsAppProviders,
+  sink: WhatsAppInboundSink,
+  onFlowReply?: (reply: WhatsAppFlowReply) => Promise<boolean>,
+): Router {
   const router = Router();
   const { config, meta } = providers;
 
@@ -326,6 +339,20 @@ export function createWhatsAppWebhookRouter(providers: WhatsAppProviders, sink: 
           const businessId = await meta.businessForPhoneNumberId(event.route.phoneNumberId);
           if (!businessId) continue;
           if (event.kind === 'inbound_message') {
+            if (
+              event.flowResponseJson &&
+              (await onFlowReply?.({
+                businessId,
+                phoneNumberId: event.route.phoneNumberId,
+                callerNumber: `+${event.senderWaId}`,
+                providerMessageId: event.providerMessageId,
+                receivedAt: event.occurredAt,
+                responseJson: event.flowResponseJson,
+              }))
+            ) {
+              handled += 1;
+              continue;
+            }
             await sink.recordInbound({
               businessId,
               channel: 'WHATSAPP',

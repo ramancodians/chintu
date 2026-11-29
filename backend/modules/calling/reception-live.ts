@@ -1,10 +1,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Server } from 'node:http';
-import { GoogleGenAI, Modality, Type, type Session } from '@google/genai';
+import { GoogleGenAI, Modality, Type, type LiveConnectParameters, type Session } from '@google/genai';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { getPreferredCallerLanguage, setCallerLanguage } from './caller-language';
+import { createReceptionConversation, type SpeakReceptionText } from './reception-conversation';
+import { openReceptionIntake, type QueueReceptionDetailsForm } from './reception-intake';
 import { callerAudioToPcm, createAssistantAudioEncoder } from './reception-live-audio';
+import { receptionProfiles } from './reception-profile';
 
 const STREAM_PATH = '/api/calls/ivr/reception-stream';
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -16,6 +19,23 @@ const CALL_SECONDS = 600;
 const TICKET_MILLISECONDS = 30_000;
 const LANGUAGES = ['hi', 'kn', 'ta', 'te', 'ml', 'mr', 'bn', 'gu', 'pa', 'or', 'as', 'ur', 'en'] as const;
 type Language = (typeof LANGUAGES)[number];
+const GREETINGS: Record<Language, string> = {
+  hi: 'नमस्ते, मैं चिंटू हूँ, आपका एआई सहायक। मैं आपकी कैसे मदद करूँ?',
+  kn: 'ನಮಸ್ಕಾರ, ನಾನು ಚಿಂಟು, ನಿಮ್ಮ ಎಐ ಸಹಾಯಕ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?',
+  ta: 'வணக்கம், நான் சின்டு, உங்கள் ஏஐ உதவியாளர். உங்களுக்கு எப்படி உதவலாம்?',
+  te: 'నమస్కారం, నేను చింటూ, మీ ఏఐ సహాయకుడిని. మీకు ఎలా సహాయం చేయగలను?',
+  ml: 'നമസ്കാരം, ഞാൻ ചിന്റു, നിങ്ങളുടെ എഐ സഹായി. എങ്ങനെ സഹായിക്കാം?',
+  mr: 'नमस्कार, मी चिंटू, तुमचा एआय सहाय्यक. मी तुम्हाला कशी मदत करू?',
+  bn: 'নমস্কার, আমি চিন্টু, আপনার এআই সহকারী। কীভাবে সাহায্য করতে পারি?',
+  gu: 'નમસ્તે, હું ચિંટુ, તમારો એઆઈ સહાયક. હું તમને કેવી રીતે મદદ કરી શકું?',
+  pa: 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ਚਿੰਟੂ ਹਾਂ, ਤੁਹਾਡਾ ਏਆਈ ਸਹਾਇਕ। ਮੈਂ ਤੁਹਾਡੀ ਕਿਵੇਂ ਮਦਦ ਕਰਾਂ?',
+  or: 'ନମସ୍କାର, ମୁଁ ଚିଣ୍ଟୁ, ଆପଣଙ୍କ ଏଆଇ ସହାୟକ। ମୁଁ କିପରି ସାହାଯ୍ୟ କରିପାରିବି?',
+  as: 'নমস্কাৰ, মই চিন্টু, আপোনাৰ এআই সহায়ক। মই আপোনাক কেনেকৈ সহায় কৰিব পাৰোঁ?',
+  ur: 'آداب، میں چنٹو ہوں، آپ کا اے آئی معاون۔ میں آپ کی کیسے مدد کروں؟',
+  en: 'Hello, I’m Chintu, your AI assistant. How can I help?',
+};
+
+type LiveSession = Pick<Session, 'close' | 'sendRealtimeInput' | 'sendToolResponse'>;
 
 interface Recorder {
   appendCaller(audio: Uint8Array, timestampMs?: number): void;
@@ -28,6 +48,10 @@ interface Recorder {
 interface Options {
   env?: NodeJS.ProcessEnv;
   recording?: { open(callId: string): Promise<Recorder | undefined> };
+  speak?: SpeakReceptionText;
+  queueDetailsForm?: QueueReceptionDetailsForm;
+  intakeProfiles?: typeof receptionProfiles;
+  connectGemini?: (params: LiveConnectParameters) => Promise<LiveSession>;
 }
 
 interface CallTicket {
@@ -44,6 +68,7 @@ type RecordingFrame =
 interface PlivoFrame {
   event?: string;
   streamId?: string;
+  name?: string;
   start?: {
     callId?: string;
     streamId?: string;
@@ -83,15 +108,30 @@ function asFrame(data: RawData): PlivoFrame | null {
   }
 }
 
-export function createReceptionLive(publicBaseUrl: string, { env = process.env, recording }: Options = {}) {
+export function createReceptionLive(
+  publicBaseUrl: string,
+  {
+    env = process.env,
+    recording,
+    speak,
+    queueDetailsForm,
+    intakeProfiles = receptionProfiles,
+    connectGemini,
+  }: Options = {},
+) {
   if (env.CHINTU_LIVE_ENABLED !== 'true') return;
   const apiKey = env.GEMINI_API_KEY?.trim();
   const signingKey = env.PLIVO_AUTH_TOKEN?.trim();
   const accountId = env.PLIVO_AUTH_ID?.trim();
+  const provider = env.CHINTU_LIVE_PROVIDER?.trim() || 'gemini-live';
+  const deepSeek = provider === 'deepseek-flash';
+  const deepSeekKey = env.DEEPSEEK_API_KEY?.trim();
   if (
     !apiKey ||
     !signingKey ||
     !accountId ||
+    (provider !== 'gemini-live' && !deepSeek) ||
+    (deepSeek && (!deepSeekKey || !speak)) ||
     !publicBaseUrl.startsWith('https://') ||
     !URL.canParse(publicBaseUrl)
   ) {
@@ -101,7 +141,7 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
 
   const stream = new URL(STREAM_PATH, publicBaseUrl);
   stream.protocol = 'wss:';
-  const model = env.CHINTU_LIVE_MODEL?.trim() || 'gemini-3.8-live';
+  const model = deepSeek ? 'gemini-3.5-transcribe-live' : env.CHINTU_LIVE_MODEL?.trim() || 'gemini-3.8-live';
   const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
   const tickets = new Map<string, CallTicket>();
   const active = new Map<string, () => void>();
@@ -133,7 +173,9 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
   }
 
   function accept(ws: WebSocket, ticket: CallTicket) {
-    let session: Session | undefined;
+    let session: LiveSession | undefined;
+    let conversation: ReturnType<typeof createReceptionConversation> | undefined;
+    let initialLanguage: Language | undefined;
     let streamId: string | undefined;
     let recorder: Recorder | undefined;
     let recordingStarting = false;
@@ -179,6 +221,7 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
       clearTimeout(callTimeout);
       active.delete(ticket.callId);
       if (recorder) completeRecording(recorder.finish(), 'recording_finish_failed');
+      conversation?.close();
       try {
         session?.close();
       } catch {
@@ -193,7 +236,7 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
       log(reason, { inputFrames, outputFrames });
     }
 
-    const startTimeout = setTimeout(() => finish('start_timeout'), 8_000);
+    const startTimeout = setTimeout(() => finish('start_timeout'), deepSeek ? 15_000 : 8_000);
     const callTimeout = setTimeout(() => finish('call_timeout'), CALL_SECONDS * 1_000);
     active.set(ticket.callId, () => {
       finish('server_shutdown');
@@ -203,16 +246,18 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
     function beginSpeech() {
       if (!session || !setupComplete || speaking || ended) return;
       speaking = true;
-      session.sendRealtimeInput({
-        text: 'Start the call now. Greet the caller once in the starting language and ask how you can help.',
-      });
+      if (conversation) conversation.greet(GREETINGS[initialLanguage ?? 'hi']);
+      else
+        session.sendRealtimeInput({
+          text: 'Start the call now. Greet the caller once in the starting language and ask how you can help.',
+        });
       for (const audio of queued.splice(0)) toGemini(audio);
     }
 
     function toGemini(audio: Buffer) {
-      // Most Plivo frames contain 20 ms. Group short frames for a 40 ms Gemini input cadence.
+      // Group ~20 ms Plivo frames for the selected Gemini input cadence.
       if (inputRemainder) audio = Buffer.concat([inputRemainder, audio]);
-      if (audio.length < 320) {
+      if (audio.length < (deepSeek ? 800 : 320)) {
         inputRemainder = audio;
         return;
       }
@@ -222,39 +267,101 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
       });
     }
 
+    function playAudio(audio: Buffer) {
+      if (ended || !audio.length) return;
+      if (++outputFrames === 1) {
+        clearTimeout(startTimeout);
+        log('first_assistant_audio', { latencyMs: Date.now() - startedAt });
+      }
+      record({ track: 'assistant', audio });
+      send({
+        event: 'playAudio',
+        media: { contentType: MIME, sampleRate: RATE, payload: audio.toString('base64') },
+      });
+    }
+
+    function clearAudio() {
+      encoder.reset();
+      record({ track: 'clear' });
+      send({ event: 'clearAudio', streamId });
+    }
+
     async function connect() {
       const number = ticket.callerNumber;
       const preferred = number ? await getPreferredCallerLanguage(number).catch(() => null) : null;
       if (ended) return;
-      const initialLanguage = languageCode(preferred);
-      const connected = await ai.live.connect({
+      initialLanguage = languageCode(preferred);
+      const rememberLanguage = async (value: unknown) => {
+        const language = languageCode(value);
+        if (!number || !language) return false;
+        return setCallerLanguage(number, language).then(
+          () => true,
+          () => false,
+        );
+      };
+      if (deepSeek && deepSeekKey && speak) {
+        const intake =
+          env.CHINTU_RECEPTION_INTAKE_ENABLED !== 'false'
+            ? await openReceptionIntake({
+                callerNumber: number,
+                callId: ticket.callId,
+                language: initialLanguage,
+                languages: LANGUAGES,
+                store: intakeProfiles,
+                queueDetailsForm,
+              }).catch(() => {
+                log('intake_profile_unavailable');
+                return undefined;
+              })
+            : undefined;
+        if (ended) return;
+        conversation = createReceptionConversation({
+          apiKey: deepSeekKey,
+          system: `${instructions(initialLanguage)} Your first greeting is already handled. Write only natural words to be spoken aloud, without Markdown, speech tags or stage directions.`,
+          languages: LANGUAGES,
+          rememberLanguage: number ? rememberLanguage : undefined,
+          intake,
+          speak,
+          play: playAudio,
+          checkpoint: (name) => send({ event: 'checkpoint', streamId, name }),
+          clearAudio,
+          fail: () => finish('conversation_turn_failed'),
+        });
+      }
+      const params: LiveConnectParameters = {
         model,
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } },
-          systemInstruction: instructions(initialLanguage),
-          realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 600 } },
-          ...(number
-            ? {
-                tools: [
-                  {
-                    functionDeclarations: [
+        config: conversation
+          ? {
+              responseModalities: [Modality.TEXT],
+              inputAudioTranscription: { languageCodes: [] },
+              realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 600 } },
+            }
+          : {
+              responseModalities: [Modality.AUDIO],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } },
+              systemInstruction: instructions(initialLanguage),
+              realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 600 } },
+              ...(number
+                ? {
+                    tools: [
                       {
-                        name: 'remember_language',
-                        description:
-                          'Save the caller’s preferred language only when they explicitly ask to remember it for future calls.',
-                        parameters: {
-                          type: Type.OBJECT,
-                          required: ['language'],
-                          properties: { language: { type: Type.STRING, enum: [...LANGUAGES] } },
-                        },
+                        functionDeclarations: [
+                          {
+                            name: 'remember_language',
+                            description:
+                              'Save the caller’s preferred language only when they explicitly ask to remember it for future calls.',
+                            parameters: {
+                              type: Type.OBJECT,
+                              required: ['language'],
+                              properties: { language: { type: Type.STRING, enum: [...LANGUAGES] } },
+                            },
+                          },
+                        ],
                       },
                     ],
-                  },
-                ],
-              }
-            : {}),
-        },
+                  }
+                : {}),
+            },
         callbacks: {
           onopen: () => log('gemini_connected'),
           onmessage: (message) => {
@@ -264,15 +371,18 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
                 setupComplete = true;
                 beginSpeech();
               }
+              const content = message.serverContent;
+              if (conversation) {
+                if (content?.interimInputTranscription?.text?.trim()) conversation.interrupt();
+                if (content?.inputTranscription?.text)
+                  conversation.onTranscript(content.inputTranscription.text);
+                return;
+              }
               for (const call of message.toolCall?.functionCalls ?? []) {
                 if (!call.id) continue;
-                const language = languageCode(call.args?.language);
                 const saved =
-                  call.name === 'remember_language' && number && language
-                    ? setCallerLanguage(number, language).then(
-                        () => true,
-                        () => false,
-                      )
+                  call.name === 'remember_language'
+                    ? rememberLanguage(call.args?.language)
                     : Promise.resolve(false);
                 void saved
                   .then((ok) => {
@@ -283,27 +393,14 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
                   })
                   .catch(() => finish('gemini_tool_reply_failed'));
               }
-              const content = message.serverContent;
               if (content?.interrupted) {
-                encoder.reset();
-                record({ track: 'clear' });
-                send({ event: 'clearAudio', streamId });
+                clearAudio();
                 return;
               }
               for (const part of content?.modelTurn?.parts ?? []) {
                 const blob = part.inlineData;
                 if (part.thought || !blob?.data || !blob.mimeType?.startsWith('audio/pcm')) continue;
-                const audio = encoder.encode(Buffer.from(blob.data, 'base64'));
-                if (!audio.length) continue;
-                if (++outputFrames === 1) {
-                  clearTimeout(startTimeout);
-                  log('first_assistant_audio', { latencyMs: Date.now() - startedAt });
-                }
-                record({ track: 'assistant', audio });
-                send({
-                  event: 'playAudio',
-                  media: { contentType: MIME, sampleRate: RATE, payload: audio.toString('base64') },
-                });
+                playAudio(encoder.encode(Buffer.from(blob.data, 'base64')));
               }
             } catch {
               finish('gemini_message_failed');
@@ -312,7 +409,8 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
           onerror: () => finish('gemini_error'),
           onclose: () => finish('gemini_closed'),
         },
-      });
+      };
+      const connected = await (connectGemini ? connectGemini(params) : ai.live.connect(params));
       if (ended) return connected.close();
       session = connected;
       beginSpeech();
@@ -366,6 +464,10 @@ export function createReceptionLive(publicBaseUrl: string, { env = process.env, 
         }
         if (frame.streamId && frame.streamId !== streamId) return;
         if (frame.event === 'stop') return finish('plivo_stopped');
+        if (frame.event === 'playedStream' && frame.streamId === streamId && typeof frame.name === 'string') {
+          conversation?.onPlayedCheckpoint(frame.name);
+          return;
+        }
         if (frame.event === 'dtmf' && frame.dtmf?.digit === '2' && !declined) {
           declined = true;
           earlyRecording.length = 0;
