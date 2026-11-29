@@ -138,7 +138,9 @@ export function createAiEngine(options: AiEngineOptions = {}): AiEngine {
       const succeeded = call.status === 'ok';
       auditTool(call.name, succeeded ? 'success' : 'failure', succeeded ? undefined : 'TOOL_FAILED', durationMs);
     };
-    const adkTools = tools.list(input.tools).map((tool) => new BusinessTool(tool, ctx, recordToolCall));
+    const adkTools = tools
+      .list(input.tools)
+      .map((tool) => new BusinessTool(tool, ctx, recordToolCall, input.onToolCallStart));
 
     const system = input.system ?? options.defaultSystem ?? (await defaultSystemFor(input.businessId));
     const callerSystem = input.messages.filter((m) => m.role === 'system').map((m) => m.content);
