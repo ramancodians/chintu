@@ -9,7 +9,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { selectBusinessReception, type BusinessReceptionRoute } from '../business-agents/reception-route';
 import { recordReceptionCall } from './reception-history';
+import { validPlivoPost } from './reception-recording';
 
 export interface LiveIvr {
   greetingUrl: string;
@@ -20,6 +22,11 @@ export interface LiveIvr {
 
 export interface IvrRouterOptions {
   liveIvr: (businessId: string) => Promise<LiveIvr | null>;
+  businessReception?: (
+    route: BusinessReceptionRoute,
+    callId: string,
+    callerNumber: string,
+  ) => Promise<string | undefined>;
   /** Public API origin Plivo calls (used for action URLs and signature checks). */
   publicBaseUrl: string;
   /** Dedicated Chintu number in E.164 format, with no business assignment. */
@@ -60,7 +67,12 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
   const router = Router();
   router.use(express.urlencoded({ extended: false, limit: '32kb' }));
   router.use((req, res, next) => {
-    if (validPlivoSignature(req, options.publicBaseUrl)) next();
+    const authToken = process.env.PLIVO_AUTH_TOKEN?.trim();
+    const verifiedBusinessAnswer =
+      Boolean(options.businessReception && req.method === 'POST' && req.path === '/answer') &&
+      Boolean(authToken && validPlivoPost(req, options.publicBaseUrl, authToken));
+    res.locals.verifiedBusinessAnswer = verifiedBusinessAnswer;
+    if (verifiedBusinessAnswer || validPlivoSignature(req, options.publicBaseUrl)) next();
     else res.status(403).end();
   });
 
@@ -74,7 +86,7 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
     const to = field(req, 'To').replace(/^(?!\+)/, '+');
     const rental = await prisma.businessPhoneNumber.findUnique({
       where: { phoneNumber: to },
-      select: { businessId: true, status: true },
+      select: { id: true, businessId: true, status: true },
     });
     const number = rental && (await businessExists(rental.businessId)) ? rental : null;
     if (!number && to === options.receptionNumber) {
@@ -124,6 +136,32 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
     if (number?.status !== 'ACTIVE') {
       xml(res, '<Hangup reason="rejected"/>');
       return;
+    }
+    if (
+      res.locals.verifiedBusinessAnswer &&
+      options.businessReception &&
+      field(req, 'Direction').toLowerCase() === 'inbound'
+    ) {
+      try {
+        const callId = field(req, 'CallUUID');
+        const route = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(callId)
+          ? await selectBusinessReception(
+              prisma,
+              { businessId: number.businessId, phoneNumberId: number.id },
+              new Date(),
+            )
+          : null;
+        const response = route
+          ? await options.businessReception(route, callId.toLowerCase(), field(req, 'From'))
+          : undefined;
+        if (response) {
+          res.set('Cache-Control', 'no-store');
+          xml(res, response);
+          return;
+        }
+      } catch {
+        console.warn('[chintu:ivr] Business reception unavailable; using the assigned IVR');
+      }
     }
     const ivr = await options.liveIvr(number.businessId);
     if (!ivr) {

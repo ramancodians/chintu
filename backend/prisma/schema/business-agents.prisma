@@ -1,0 +1,22 @@
+enum BusinessAgentStatus {
+  QUEUED
+  STARTING
+  READY
+  FAILED
+}
+
+model BusinessAgent {
+  businessId     String              @id
+  business       Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// The verified owner for the current generation. Changes invalidate prior runtime grants.
+  ownerUserId    String
+  profileName    String              @unique
+  profileVersion Int
+  generation     Int                 @default(1)
+  status         BusinessAgentStatus @default(QUEUED)
+  readyAt        DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([status, updatedAt])
+}

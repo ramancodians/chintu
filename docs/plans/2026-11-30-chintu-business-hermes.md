@@ -72,3 +72,9 @@ Use `backend/config/ai-models.ts` for OpenRouter task and subscription policy. R
 - Keep migrations in release review and verify them on the intended database before dependent deployments. Keep the public line on the existing path until the pilot passes.
 
 The first demonstrable release is two synthetic business agents, a guest intake, and the operator profile. The phone pilot then verifies that the same business agent is resumed on a second call and that one authorized action produces one receipt.
+
+## Pilot evidence
+
+- Two Hermes v0.18 gateways used separate disposable homes and bearer keys, with a loopback-only synthetic model. They kept independent histories under the same explicit session ID and rejected cross-profile access. The model received no built-in tools.
+- Migration `20261130110000_business_agent_binding` was applied to a disposable PostgreSQL schema. Parallel onboarding of the same verified owner produced one owned business and one agent binding. A second business had a different profile. Unverified enrollment and cross-business FAQs were denied. An ownership change advanced the generation, and deleting the fixture business removed its binding.
+- The real local Express answer route accepted V3-authenticated tenant selection, skipped the agent for a legacy V2-only request, rejected an inactive rental, and honored after-hours windows in IST. The injected pilot answer was synthetic. The business agent still needs media startup, recording consent and scoped tools connected through the live stream.

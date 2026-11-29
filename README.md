@@ -4,7 +4,11 @@ Chintu is a business automation platform with live phone reception, voice signup
 
 ## Business on-call agents
 
-The [Hermes engineering plan](docs/plans/2026-11-30-chintu-business-hermes.md) defines one persistent agent per verified business, guest reception on the shared line, and a separate engineering on-call agent. The first implementation includes the [role and skill policy](backend/config/business-agents.ts), [eight skills](ops/hermes/skills), and a [private dialogue adapter](backend/modules/business-agents/hermes-client.ts). Run `bun --no-env-file ops/hermes/check-profiles.ts --hermes` with Hermes available to check skill discovery in four synthetic profiles. The adapter passed a mocked reply, bound session, and timeout check. Live call routing and scoped capability execution are pending.
+The [Hermes engineering plan](docs/plans/2026-11-30-chintu-business-hermes.md) defines one persistent agent per verified business, guest reception on the shared line, and a separate engineering on-call agent. The implementation branch includes the [role and skill policy](backend/config/business-agents.ts), [eight skills](ops/hermes/skills), and the [private dialogue adapter](backend/modules/business-agents/hermes-client.ts).
+
+Verified business onboarding queues one durable agent binding per business. Concurrent onboarding, owner changes, deletion and the customer-safe FAQ adapter passed on a disposable PostgreSQL schema. The business answer route selects only a ready agent on the exact signed Plivo rental and an active, owner-approved reception policy. A signed local answer callback verified agent selection, IST business hours and the existing IVR fallback. The production rollout still needs a runner, the authorized media and tool bridge, and a verified pilot number.
+
+Use `bun --no-env-file ops/hermes/check-profiles.ts --hermes` for skill discovery and `bun --no-env-file ops/hermes/check-gateway.ts` for the two-profile gateway smoke. The smoke uses synthetic inference over loopback and checks independent session state and an empty built-in tool inventory.
 
 ## Manage production from the local admin
 

@@ -65,7 +65,7 @@ export async function runHermesTurn(runtime: HermesRuntime, turn: HermesTurn): P
       signal,
     });
     if (!response.ok) throw new HermesTurnError('unavailable');
-    data = await response.json();
+    data = (await response.json()) as typeof data;
   } catch {
     throw new HermesTurnError(signal.aborted ? 'interrupted' : 'unavailable');
   }

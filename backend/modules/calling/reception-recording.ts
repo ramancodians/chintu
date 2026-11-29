@@ -406,7 +406,7 @@ export function createReceptionRecording({
 
 type ReceptionRecording = NonNullable<ReturnType<typeof createReceptionRecording>>;
 
-function validPlivoPost(req: Request, origin: string, authToken: string): boolean {
+export function validPlivoPost(req: Request, origin: string, authToken: string): boolean {
   const nonce = req.get('X-Plivo-Signature-V3-Nonce');
   if (!nonce || req.originalUrl.includes('?')) return false;
   const fields = Object.entries((req.body ?? {}) as Record<string, unknown>);
