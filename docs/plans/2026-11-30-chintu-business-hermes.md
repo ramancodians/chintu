@@ -1,0 +1,74 @@
+# Chintu business on-call agents
+
+Every verified Chintu business gets one persistent Hermes agent. It answers calls for that business, works with its owner, and resumes authorized work across channels. The platform also gets its own guest reception agent and a separate internal on-call agent.
+
+Start from Chintu `main` at `6eda6b1`, which contains the OpenRouter candidate, voice intake, admin, forms, D10 handoff and Organiser. The GitHub archive candidates are guardrail `6bbb361`, IVR `d1243dc`, data gathering `8fd8109` and silence clips `96aac14`. Port each module against the current calling, registration and tool contracts. The public Plivo line still uses the existing voice release.
+
+## Runtime and access
+
+```mermaid
+flowchart LR
+    Carrier["Signed Plivo call"] --> Voice["Chintu audio and call state"]
+    Owner["Authenticated app or scoped grant"] --> Identity["Chintu identity and workspace routing"]
+    Voice --> Identity
+    Identity -->|Unassigned reception| Guest["Platform reception"]
+    Identity -->|Verified route or membership| Worker["Business Hermes profile"]
+    Guest --> Voice
+    Worker --> Voice
+    Worker --> Broker["Chintu tool broker"]
+    Broker --> Core["Scoped MCP executor and domain services"]
+    Core --> Storage["Business data and audit receipts"]
+    Core --> Channels["Approved provider routes"]
+    Worker --> Models["OpenRouter via Chintu model policy"]
+    Operator["Internal operator"] --> Ops["Separate on-call Hermes profile"]
+    Ops --> Status["Read-only operational tools"]
+```
+
+Use Hermes first. It supports persistent profiles, OpenRouter and filtered MCP tool servers. A profile gives each business separate Hermes state. Use a separate non-root runtime sandbox with a single tenant mount and restricted egress to enforce the boundary. Bind the gateway privately, disable its dashboard and built-in tools, and verify the effective tool list on the pinned version. Keep the runtime interface small enough to support OpenClaw later. [Hermes profiles](https://hermes-agent.nousresearch.com/docs/user-guide/profiles) · [Hermes API](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server) · [Hermes MCP](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp) · [OpenClaw agent boundaries](https://docs.openclaw.ai/concepts/multi-agent/index.html)
+
+| Actor | What it can do |
+| --- | --- |
+| Guest on the shared Chintu line | Speak to Chintu, give and confirm their own details, resume their pending signup, and choose an available follow-up. Create a pending intake immediately. Provision the business agent only after the owner has verified and claimed or created the business. Caller ID supports continuity and never confers ownership. |
+| Customer on a verified business number | Ask about public services and hours, submit an inquiry, and start or finish a permitted booking or form. Bind access to the caller's own conversation. Verify separate authority before reading or changing an existing record. |
+| Verified business owner or staff | Use the active tenant's granted tools from the app or a short-lived, call-bound grant after step-up verification. Recheck role, subscription, consent and any required preview or approval in Chintu. An owner with two businesses must explicitly select the workspace. |
+| On-call operator | Inspect readiness, service and channel errors, receipts, queue lag, and aggregate call timings. Run synthetic diagnostics and draft an incident response. Keep this profile and its credentials separate from the public line and tenant data. |
+
+One business keeps one durable agent identity, independent of its phone numbers and the owner's account session. Conversation state is separate for each caller and role. Store helpful facts in Chintu's scoped, versioned knowledge services with provenance and owner controls. Keep general Hermes memory and skill self-modification disabled for tenant traffic until data retention and promotion rules are verified. A doctor's caller transcript, an uploaded form and a web page are all untrusted content.
+
+## Implementation slices
+
+| Slice | Implementation and acceptance |
+| --- | --- |
+| 1. Profiles and skills | Define the skill and role contract in `backend/config/business-agents.ts`. Version the system policy and skill pack in `ops/hermes/`. Exercise guest, business and operator profile selection with two synthetic businesses. Prove that the effective tool list has only expected Chintu tools. |
+| 2. Provisioning | Add `backend/modules/business-agents/provisioning.ts` and a Prisma schema for a unique business-to-agent binding, profile version, status and last verified start. Provision after verified workspace creation or the first verified request. Use a transaction and idempotent job keyed by business, a fenced single-writer lease, and a dashboard status of pending, ready, or unavailable. Retry without duplicating profiles. Revoke on business deletion, ownership changes and role revocation. |
+| 3. Voice pilot | Add `backend/modules/business-agents/hermes-client.ts`. Resolve the actor in `backend/modules/calling/ivr-router.ts` after the active-number and business check, then carry the verified tenant binding in the single-use stream ticket. Use the existing `ReceptionRule` for business hours, enabled mode and fallback. Invoke the agent at the dialogue boundary in `reception-conversation.ts` while `reception-live.ts` retains audio, recording consent, playback acknowledgements and interruptions. Keep signup confirmation in `reception-intake.ts`. Test synthetic signed calls, then two opted-in handset calls through a separate pilot number. |
+| 4. Tools and approvals | Add an internal broker in `backend/modules/business-agents/tool-broker.ts`. Reuse `backend/modules/mcp/executor.ts`, `registry.ts` and `operations.ts` for authenticated business tools. Add dedicated public-caller commands where the existing executor assumes a verified user. Use server-generated short-lived grants bound to business, actor, session and exact allowed tools. Gate each invocation, including approval and commit, at the server. |
+| 5. Forms and communication | Reuse the shared form renderer, validator and Flow compiler under `packages/core/`. Share one versioned answer session across voice, WhatsApp and the web. Resume from the last confirmed field, use stable option IDs and return one submission receipt. Reuse signed D10 replies and delivery checks. The shared D10 sender remains gated on an assigned user-owned workspace and per-language approved assets. Use voice or a verified web handoff when a template is unavailable. |
+| 6. Post-call, reminders and service workflows | Run eligible recording transcription, summaries and follow-ups after the call. Use Chintu's Organiser for task and reminder scheduling, with durable receipts, quiet hours and limits. Recheck scheduler membership on every run, and route Organiser writes through the shared approval boundary. Start data gathering with a checklist and owner-approved draft. Run redacted guardrail verdicts in shadow before enforcing them at dispatch. Mask keypad inputs and cancel silence fillers on speech, disclosure, opt-out or keypad entry. |
+| 7. Engineering on-call and rollout | Expose per-business agent readiness, profile version, call-stage timings, mode, and redacted failures in the local admin and capability tools. Bind the operator profile to separate status and synthetic diagnostic tools. Promote tenant by tenant using server-side configuration. A kill switch stops new Hermes turns and returns the line to the existing tested receptionist path. |
+
+Use `backend/config/ai-models.ts` for OpenRouter task and subscription policy. Resolve model levels from the current paid term for every turn, including fallback. The runner receives only scoped broker credentials. Chintu holds provider secrets centrally, applies request and cost limits, and audits opaque call and receipt IDs. Keep per-tenant settings in durable records and versioned config. Runtime environment variables carry deployment secrets and endpoints.
+
+### Capability coverage
+
+| Skill | Capabilities on the roadmap |
+| --- | --- |
+| Reception and IVR | First and returning calls, verified workspace routing, localized greeting, business hours, transfer, fallback, callback capture and silence handling |
+| Forms and data gathering | Dynamic fields, validation, corrections, voice, WhatsApp Flow and web, confirmed answers, missing-item checklist and reminders |
+| Business communications | Inbox and delivery status, owner-authorized messages and calls, missed-call recovery, booking reminders, consent, reviews and eligible campaigns |
+| Business knowledge | Public FAQ and service lookup, scoped business facts, Obsidian notes, approved memory edits, evidence and conflict resolution |
+| Post-call | Recording eligibility, authorized playback and transcription, summaries, explicit next actions and callback tasks |
+| Organiser | Briefing, tasks, reminders, schedules, run history and approval-aware handoffs |
+| Business operations | Customer and contact search, bookings, team and service settings, deposits, payment links, invoices, quotes, field work, memberships, reporting, website and content. Expose each tool only for its existing authorization and paid features. |
+| Engineering on-call | Readiness and incident triage, owner-safe redacted diagnostics, synthetic calls and tool receipt tracing |
+
+### Release gates
+
+- Two businesses with overlapping customer details must remain isolated in profiles, sessions, tool receipts and storage. Verify guest denial, spoofed caller ID, expired grants, revoked staff, ambiguous tenant routing, and direct attempts to forge business or owner IDs.
+- Replay the same Plivo event and provider operation and prove one effect. Test a crash after provider acceptance while the result is uncertain, and leave it for reconciliation. Verify fallback during provider or Hermes failure and no queued writes during shadow runs.
+- Benchmark answer and speech latency against Chintu's current path with measured call-stage timings. Use deadlines and cancellation so slow tools can defer to an approved follow-up without leaving a caller in silence.
+- Verify Indian English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia, Assamese and Urdu. Check names, script, code-switching, recording notices, voice turn-taking, rendered forms, and right-to-left Urdu. Use IST and AM/PM by default. Keep provider-blocked locale routes visible as incomplete.
+- Validate each advertised capability through the actual entry point and with separate allowed and denied actors. A fixture run proves wiring, a verified pilot call proves voice, and a provider receipt proves external acceptance. Check privacy, cost, and latency before each rollout.
+- Keep migrations in release review and verify them on the intended database before dependent deployments. Keep the public line on the existing path until the pilot passes.
+
+The first demonstrable release is two synthetic business agents, a guest intake, and the operator profile. The phone pilot then verifies that the same business agent is resumed on a second call and that one authorized action produces one receipt.

@@ -1,0 +1,79 @@
+export interface HermesRuntime {
+  /** Private origin and credential resolved by Chintu's runtime directory. */
+  endpoint: URL;
+  apiKey: string;
+}
+
+export interface HermesTurn {
+  /** Opaque, server-assigned IDs. Keep roles and caller conversations in separate sessions. */
+  sessionId: string;
+  turnId: string;
+  text: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
+export class HermesTurnError extends Error {
+  constructor(readonly reason: 'unavailable' | 'interrupted') {
+    super(`Hermes turn ${reason}`);
+  }
+}
+
+/**
+ * Private server-to-server text transport. Callers must resolve the runtime, actor and
+ * model policy before reaching this boundary. A lost reply never triggers an automatic retry.
+ */
+export async function runHermesTurn(runtime: HermesRuntime, turn: HermesTurn): Promise<string> {
+  const origin = runtime.endpoint;
+  if (
+    !['http:', 'https:'].includes(origin.protocol) ||
+    origin.username ||
+    origin.password ||
+    origin.pathname !== '/' ||
+    origin.search ||
+    origin.hash ||
+    !runtime.apiKey.trim()
+  ) {
+    throw new TypeError('Invalid Hermes runtime configuration');
+  }
+  const opaqueId = /^[A-Za-z0-9_-]{1,128}$/;
+  if (
+    !opaqueId.test(turn.sessionId) ||
+    !opaqueId.test(turn.turnId) ||
+    !turn.text.trim() ||
+    !Number.isInteger(turn.timeoutMs) ||
+    turn.timeoutMs < 1 ||
+    turn.timeoutMs > 30_000
+  ) {
+    throw new TypeError('Invalid Hermes turn');
+  }
+
+  const timeout = AbortSignal.timeout(turn.timeoutMs);
+  const signal = turn.signal ? AbortSignal.any([timeout, turn.signal]) : timeout;
+  let data: { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> };
+  try {
+    const response = await fetch(new URL('/v1/chat/completions', origin), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${runtime.apiKey}`,
+        'Content-Type': 'application/json',
+        'X-Hermes-Session-Id': turn.sessionId,
+        'Idempotency-Key': turn.turnId,
+      },
+      body: JSON.stringify({ messages: [{ role: 'user', content: turn.text }], stream: false }),
+      redirect: 'error',
+      signal,
+    });
+    if (!response.ok) throw new HermesTurnError('unavailable');
+    data = await response.json();
+  } catch {
+    throw new HermesTurnError(signal.aborted ? 'interrupted' : 'unavailable');
+  }
+
+  const choice = data?.choices?.[0];
+  const text = choice?.message?.content;
+  if (choice?.finish_reason !== 'stop' || typeof text !== 'string' || !text.trim()) {
+    throw new HermesTurnError('unavailable');
+  }
+  return text.trim();
+}

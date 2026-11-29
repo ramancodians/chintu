@@ -2,6 +2,10 @@
 
 Chintu is a business automation platform with live phone reception, voice signup, WhatsApp intake, business knowledge, and agent tools over MCP.
 
+## Business on-call agents
+
+The [Hermes engineering plan](docs/plans/2026-11-30-chintu-business-hermes.md) defines one persistent agent per verified business, guest reception on the shared line, and a separate engineering on-call agent. The first implementation includes the [role and skill policy](backend/config/business-agents.ts), [eight skills](ops/hermes/skills), and a [private dialogue adapter](backend/modules/business-agents/hermes-client.ts). Run `bun --no-env-file ops/hermes/check-profiles.ts --hermes` with Hermes available to check skill discovery in four synthetic profiles. The adapter passed a mocked reply, bound session, and timeout check. Live call routing and scoped capability execution are pending.
+
 ## Manage production from the local admin
 
 Open [Chintu admin](http://localhost:6173/admin). The **Production data** badge identifies the preview connected to live PostgreSQL over SSH. The admin reads reception history, eligible recordings, saved transcripts and Markdown knowledge from the VPS. It requires no local database.
