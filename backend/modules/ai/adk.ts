@@ -217,6 +217,8 @@ export class BusinessTool extends BaseTool {
     private readonly definition: ToolDefinition<any>,
     private readonly ctx: ToolContext,
     private readonly onCall: (record: ToolCallRecord, durationMs: number) => void,
+    /** Fired before the handler runs (voice pipelines use it to pick a contextual Silence Killer filler). */
+    private readonly onStart?: (name: string) => void,
   ) {
     super({ name: definition.name, description: definition.description });
   }
@@ -237,6 +239,7 @@ export class BusinessTool extends BaseTool {
   async execute(args: Record<string, unknown>, id: string): Promise<unknown> {
     const started = Date.now();
     const record: ToolCallRecord = { id, name: this.name, arguments: args ?? {}, status: 'ok' };
+    this.onStart?.(this.name);
     try {
       if (!args || typeof args !== 'object' || Array.isArray(args))
         throw new Error('The model returned non-object tool parameters');

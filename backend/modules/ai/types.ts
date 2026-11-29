@@ -59,6 +59,8 @@ export interface AiRunInput {
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
+  /** Called as each tool call starts (e.g. Silence Killer `onToolCallStart` on a voice call). */
+  onToolCallStart?: (toolName: string) => void;
 }
 
 export interface AiToolCallRecord {

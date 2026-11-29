@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-30
+
+- **Silence Killer (voice loading agent).** New `backend/modules/silence-killer`: fills the 3–5 s processing gap on
+  live calls with pre-generated Hinglish fillers in the reception voice (Charon, male first person). 40 content-addressed
+  Gemini TTS clips (20 generic, 4 each for search / booking / customer / payment / knowledge) are committed under
+  `clips/` and loaded into memory at boot as 8 kHz μ-law; nothing calls TTS during a call. Per-call controller: first
+  filler 800 ms after the caller's turn, contextual filler on tool start, another every 3 s (max 3 per gap, 1 on
+  gemini-live), cut on reply unless under 400 ms left, stop on barge-in, never before the greeting; `suppressNextGap()`
+  for opt-out/goodbye. Hooked into `calling/reception-live.ts` for openrouter, gemini-flash-lite and gemini-live;
+  `reception-conversation` gains `onToolCall`, the AI engine gains `AiRunInput.onToolCallStart`. Timings in
+  `silence-killer/config.ts` (no env). Per-call `[silence-killer] call_summary` log (gaps, fillers, gapMs, deadAirMs).
+  Scripts: `backend/scripts/seed-silence-killer.ts`, `backend/scripts/simulate-silence-killer.ts`. Dev `/agents` card.
+
 ## 2026-11-29
 
 - **Integration of all Chintu work (branch `chintu-integration-20261129`).** Brings together the production-local
