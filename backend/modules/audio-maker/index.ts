@@ -11,3 +11,4 @@ export {
   saveIvrDraft,
 } from './service';
 export { DEFAULT_VOICE, TTS_MODEL, VOICES } from './config';
+export { synthesizeReceptionSpeech } from './tts';

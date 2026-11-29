@@ -25,7 +25,10 @@ export async function runAssistantWithCredits(
     channel: input.channel ?? 'api',
     admission,
     source: engine.model.name === 'mock' ? 'mock' : 'live',
-    request: { messages: input.messages, system: input.system ?? null, maxSteps: input.maxSteps ?? null },
+    request: {
+      messages: input.messages, system: input.system ?? null, maxSteps: input.maxSteps ?? null,
+      ...(input.modelLevel && input.modelLevel !== 'fast' ? { modelLevel: input.modelLevel } : {}),
+    },
     classifyFailure: (error) =>
       error instanceof ProviderError &&
       (['timeout', 'transport_error'].includes(error.code) || isUncertainAiHttpStatus(error.status))

@@ -41,6 +41,7 @@ export const FEATURES: readonly FeatureDefinition[] = [
       'list_missed_calls',
       'prepare_callback_task',
       'get_call_summary',
+      'transcribe_call_recording',
       'get_reception_status',
       'prepare_reception_rules',
       'list_call_audio',

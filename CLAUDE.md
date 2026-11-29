@@ -31,7 +31,7 @@ auto-published → connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in 
 - `frontend/` — Vite + React 19 + Tailwind v4 + shadcn/ui + React Query + React Router. Port 6173, proxies `/api`.
 - `packages/core/` (`@chintu/core`) — platform-agnostic API client, types, utils (consumed as TS source).
 - `shared/` — plain TS shared by backend and frontend.
-- `backend/modules/<name>/` — feature modules (router + service + README). Current: `ai` (Gemini via Google ADK `@google/adk`; loop design from github ramancodians/ai.dentnode.com),
+- `backend/modules/<name>/` — feature modules (router + service + README). Current: `ai` (DeepSeek via OpenRouter on Google ADK `@google/adk`; loop design from github ramancodians/ai.dentnode.com),
   `messages` (ref: D10 conversations/WhatsApp), `calling` (ref: github ramancodians/calling-service). One shared instance of each
   is created in `backend/index.ts`; modules talk in-process, never import each other's internals.
 - MCP contract: `backend/modules/mcp/contracts.ts`. Each module exports `mcpTools` / `mcpOperations` from
@@ -43,7 +43,7 @@ auto-published → connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in 
   `calling`, `payments` (ref: labdash-app), `website` (business sites on `<slug>.<APP_DOMAIN>`, no custom domains),
   `members` (invitations; roles MANAGER | STAFF | FRONT_DESK), `ai`, `mcp`, `business-profiler` (public profile from a
   Google place id), `knowledge-base` (per-business Obsidian vault of Markdown notes + Bases, at `KNOWLEDGE_BASE_ROOT`).
-- Media agents (Google only, `GEMINI_API_KEY`): `audio-maker` — all call audio is pre-created Gemini TTS clips + the IVR
+- Media agents (reasoning on the shared agent LLM; synthesis on Gemini models via OpenRouter): `audio-maker` — all call audio is pre-created Gemini TTS clips + the IVR
   menu (Plivo `<Play>` via `calling/ivr-router.ts`, never `<Speak>`); `image-maker` — on-brand Nano Banana images from a
   brand kit that MCP clients must collect first (`save_brand_kit`). Both are ADK agents and expose MCP tools.
 - Paid features (onboarding checkout → Razorpay → MCP tool gating → per-feature setup): `docs/PAID_FEATURES.md`;
@@ -51,8 +51,13 @@ auto-published → connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in 
 - Auth middleware: `backend/middleware/user-auth.ts` (`requireUserAuth`); `doctor-auth.ts` is a deprecated re-export.
 - Prisma schema is multi-file: `backend/prisma/schema/base.prisma` (generator, datasource, auth/user/business/membership) + one `<module>.prisma`
   per module. Cross-module ids are plain strings (no @relation) so modules don't need back-relations in base.
-- AI: Google only — Gemini through Google ADK (`backend/modules/ai/adk.ts`, `config.ts`; env `GEMINI_API_KEY`).
-  No other LLM providers or SDKs. Offline `mock` model when the key is unset.
+- AI (Raman, 2026-11-29): every text agent LLM (assistant, audio-maker/image-maker reasoning, business profiler,
+  web search, organiser runs, call summaries) = DeepSeek v4.1 Flash (`deepseek/deepseek-v4.1-flash`) via OpenRouter,
+  always the cheapest tool-capable provider (`provider: { sort: 'price' }`). Models live in `backend/config/ai-models.ts`;
+  runtime in `backend/modules/ai/adk.ts` + `openrouter-client.ts` (env `OPENROUTER_API_KEY`, plain fetch, no SDK).
+  Gemini stays for audio and images: TTS clips and Nano Banana (Gemini models through OpenRouter), the phone reception
+  conversation (`openRouterModels.voice`, Gemini Flash-Lite) and Gemini Live realtime voice (`GEMINI_API_KEY`).
+  Offline `mock` model when the OpenRouter key is unset. See `docs/runbooks/deploy.md`.
 - Auth: Google sign-in only, shares D10's `JWT_SECRET` and Google OAuth client (same token payload/expiry, same `dn_token` key).
 
 ## Tooling

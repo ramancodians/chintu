@@ -13,6 +13,13 @@ function encodeMuLaw(sample: number): number {
   return ~((sample < 0 ? 0x80 : 0) | (exponent << 4) | mantissa) & 0xff;
 }
 
+/** Convert already resampled 8 kHz PCM to the raw G.711 μ-law Plivo expects. */
+export function phonePcmToMuLaw(samples: Int16Array): Buffer {
+  const audio = Buffer.allocUnsafe(samples.length);
+  for (let i = 0; i < samples.length; i++) audio[i] = encodeMuLaw(samples[i]!);
+  return audio;
+}
+
 /** Plivo G.711 μ-law at 8 kHz to little-endian Gemini PCM at 16 kHz. */
 export function callerAudioToPcm(input: Uint8Array): Buffer {
   const pcm = Buffer.allocUnsafe(input.length * 4);

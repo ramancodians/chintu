@@ -1,17 +1,21 @@
+import { randomUUID } from 'node:crypto';
 import type { Content } from '@google/genai';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { aiAgents } from '../../config/ai-models';
+import { createAuditLog, type AuditEventInput } from '../audit';
 import { BusinessTool, createModelFromEnv, runAgent, type ModelHandle, type ToolCallRecord } from './adk';
 import { GENERIC_SYSTEM_PROMPT, loadSystemPrompt } from './system-prompt';
 import { createDefaultToolRegistry, ToolRegistry } from './tools/registry';
 import type { AiRunInput, AiRunResult, AiUsage, ChatMessage, ToolContext, ToolDefinition } from './types';
+import { resolveAiModelLevel } from './model-access';
 
 /** Same bound as ai.dentnode.com's D10_AGENT_MAX_MODEL_CALLS default. */
-export const DEFAULT_MAX_STEPS = 8;
+export const DEFAULT_MAX_STEPS = aiAgents.assistant.maximumSteps;
 const MAX_STEPS_CEILING = 32;
 const MAX_HISTORY_MESSAGES = 40;
 
 export interface AiEngineOptions {
-  /** ADK model; defaults to Gemini (GEMINI_API_KEY) or the offline mock. */
+  /** Explicit model injection. Otherwise use the workspace's available OpenRouter model or the offline mock. */
   model?: ModelHandle;
   tools?: ToolRegistry | ToolDefinition<any>[];
   /** When given, every run is recorded as an AiRun row (best-effort, never fails the run). */
@@ -61,6 +65,7 @@ export function createAiEngine(options: AiEngineOptions = {}): AiEngine {
         ? new ToolRegistry(options.tools)
         : createDefaultToolRegistry();
   const prisma = options.prisma;
+  const audit = prisma ? createAuditLog(prisma) : undefined;
 
   async function record(
     input: AiRunInput,
@@ -101,13 +106,39 @@ export function createAiEngine(options: AiEngineOptions = {}): AiEngine {
   }
 
   async function run(input: AiRunInput): Promise<AiRunResult> {
+    const level = await resolveAiModelLevel(prisma, input.businessId, input.modelLevel);
+    const selectedModel = options.model ?? (level === 'fast' ? model : createModelFromEnv(process.env, level));
     const maxSteps = Math.min(
       Math.max(1, input.maxSteps ?? options.maxSteps ?? DEFAULT_MAX_STEPS),
       MAX_STEPS_CEILING,
     );
     const ctx: ToolContext = { userId: input.userId, businessId: input.businessId ?? null };
     const toolCalls: ToolCallRecord[] = [];
-    const adkTools = tools.list(input.tools).map((t) => new BusinessTool(t, ctx, (r) => toolCalls.push(r)));
+    const requestId = audit ? randomUUID() : undefined;
+    const auditTool = (
+      action: string,
+      outcome: AuditEventInput['outcome'],
+      errorCode?: string,
+      durationMs?: number,
+    ) => {
+      audit?.enqueue({
+        source: 'agent',
+        action,
+        outcome,
+        actorUserId: ctx.userId,
+        businessId: ctx.businessId,
+        targetType: 'tool',
+        requestId,
+        errorCode,
+        durationMs,
+      });
+    };
+    const recordToolCall = (call: ToolCallRecord, durationMs: number) => {
+      toolCalls.push(call);
+      const succeeded = call.status === 'ok';
+      auditTool(call.name, succeeded ? 'success' : 'failure', succeeded ? undefined : 'TOOL_FAILED', durationMs);
+    };
+    const adkTools = tools.list(input.tools).map((tool) => new BusinessTool(tool, ctx, recordToolCall));
 
     const system = input.system ?? options.defaultSystem ?? (await defaultSystemFor(input.businessId));
     const callerSystem = input.messages.filter((m) => m.role === 'system').map((m) => m.content);
@@ -122,15 +153,17 @@ export function createAiEngine(options: AiEngineOptions = {}): AiEngine {
       .map(toContent)
       .filter((c): c is Content => c !== null);
 
-    const usage: AiUsage = { inputTokens: 0, outputTokens: 0, model: model.model };
+    const usage: AiUsage = { inputTokens: 0, outputTokens: 0, model: selectedModel.model };
     try {
       const result = await runAgent({
-        model,
+        model: selectedModel,
         userId: input.userId,
         instruction,
         history: prior,
         newMessage,
         tools: adkTools,
+        onToolRejected: (name, code) =>
+          auditTool(name ?? 'unknown_tool', code === 'TOOL_NOT_FOUND' ? 'denied' : 'failure', code),
         maxLlmCalls: maxSteps,
         maxOutputTokens: input.maxTokens,
         signal: input.signal,

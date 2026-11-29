@@ -1,9 +1,7 @@
-/**
- * Gemini TTS over the Interactions API (`POST /v1beta/interactions`, model gemini-3.8-flash-tts). The key goes in
- * the `x-goog-api-key` header; errors are sanitized (no provider bodies, no prompt text).
- */
-import { OUTPUT_SAMPLE_RATE, TTS_ENDPOINT, TTS_MODEL, TTS_TIMEOUT_MS } from './config';
-import { durationMs, encodeWav, parseWav, resample } from './wav';
+import { openRouterModels } from '../../config/ai-models';
+import { createOpenRouterClient, openRouterApiKey } from '../ai/openrouter-client';
+import { OUTPUT_SAMPLE_RATE, TTS_MODEL, TTS_TIMEOUT_MS } from './config';
+import { durationMs, encodeWav, resample, type Pcm16 } from './wav';
 
 export class TtsError extends Error {
   constructor(
@@ -17,80 +15,121 @@ export class TtsError extends Error {
 }
 
 export function ttsConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return Boolean(env.GEMINI_API_KEY?.trim());
+  return Boolean(openRouterApiKey(env));
 }
 
 export interface TtsResult {
   /** 8 kHz 16-bit mono WAV, ready for Plivo <Play>. */
   wav: Buffer;
   durationMs: number;
-  inputTokens: number;
-  outputTokens: number;
 }
 
-export async function synthesize(input: {
+interface SpeechInput {
   text: string;
   voice: string;
   style?: string;
   signal?: AbortSignal;
-}): Promise<TtsResult> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new TtsError('Gemini TTS is not configured', 'not_configured');
-  const timeout = AbortSignal.timeout(TTS_TIMEOUT_MS);
-  const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
+}
+
+interface SynthesisOptions {
+  client?: ReturnType<typeof createOpenRouterClient>;
+  timeoutMs?: number;
+}
+
+const maxSpeechBytes = 3_000_000;
+
+export async function synthesizePhonePcm(input: SpeechInput, options: SynthesisOptions = {}): Promise<Pcm16> {
+  let client = options.client;
+  if (!client) {
+    const apiKey = openRouterApiKey();
+    if (!apiKey) throw new TtsError('Speech generation is not configured', 'not_configured');
+    client = createOpenRouterClient({ apiKey });
+  }
 
   let response: Response;
   try {
-    response = await fetch(TTS_ENDPOINT, {
-      method: 'POST',
-      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    response = await client.post(
+      'audio/speech',
+      {
         model: TTS_MODEL,
-        input: [
-          {
-            type: 'user_input',
-            content: [
-              {
-                type: 'text',
-                text: input.text,
-                ...(input.style ? { annotations: [{ type: 'speech_metadata', style: input.style }] } : {}),
-              },
-            ],
-          },
-        ],
-        response_format: { type: 'audio', mime_type: 'audio/wav' },
-        generation_config: { speech_config: [{ voice: input.voice }] },
-      }),
-      signal,
-    });
+        input: input.text,
+        voice: input.voice,
+        response_format: 'pcm',
+        instructions: [
+          'Read only the supplied text. Preserve its language, code-switching, and proper names.',
+          input.style,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      },
+      { signal: input.signal, timeoutMs: options.timeoutMs ?? TTS_TIMEOUT_MS },
+    );
   } catch (err) {
     if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'))
       throw new TtsError('Speech generation timed out', 'timeout');
     throw new TtsError('Speech generation failed', 'transport_error');
   }
-  if (!response.ok) throw new TtsError('Speech generation failed', 'provider_http_error', response.status);
-
-  let data: any;
-  try {
-    data = await response.json();
-  } catch {
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
+    throw new TtsError('Speech generation failed', 'provider_http_error', response.status);
+  }
+  const type = response.headers.get('content-type') ?? '';
+  if (!/^audio\/pcm(?:\s*;|$)/i.test(type)) {
+    void response.body?.cancel().catch(() => undefined);
     throw new TtsError('Speech generation returned an invalid response', 'invalid_response');
   }
-  const audio = (Array.isArray(data?.steps) ? data.steps : [])
-    .flatMap((step: any) => (Array.isArray(step?.content) ? step.content : []))
-    .find((part: any) => part?.type === 'audio' && typeof part.data === 'string');
-  if (!audio) throw new TtsError('Speech generation returned no audio', 'no_audio');
-
-  let pcm;
-  try {
-    pcm = resample(parseWav(Buffer.from(audio.data, 'base64')), OUTPUT_SAMPLE_RATE);
-  } catch {
+  const sampleRate = Number(type.match(/;\s*rate\s*=\s*(\d+)/i)?.[1] ?? openRouterModels.speech.pcmSampleRate);
+  const channels = Number(type.match(/;\s*channels\s*=\s*(\d+)/i)?.[1] ?? 1);
+  if (sampleRate < OUTPUT_SAMPLE_RATE || sampleRate > 48_000 || channels !== 1) {
+    void response.body?.cancel().catch(() => undefined);
     throw new TtsError('Speech generation returned unreadable audio', 'bad_audio');
   }
+  const reader = response.body?.getReader();
+  if (!reader) throw new TtsError('Speech generation returned no audio', 'no_audio');
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      totalBytes += next.value.length;
+      if (totalBytes > maxSpeechBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new TtsError('Speech generation exceeded the audio limit', 'invalid_response');
+      }
+      chunks.push(next.value);
+    }
+  } catch (error) {
+    if (error instanceof TtsError) throw error;
+    throw new TtsError('Speech generation returned an invalid response', 'invalid_response');
+  } finally {
+    reader.releaseLock();
+  }
+  if (!totalBytes) throw new TtsError('Speech generation returned no audio', 'no_audio');
+  if (totalBytes % 2 !== 0) throw new TtsError('Speech generation returned unreadable audio', 'bad_audio');
+  const bytes = Buffer.concat(chunks, totalBytes);
+  const samples = new Int16Array(totalBytes / 2);
+  for (let i = 0; i < samples.length; i++) samples[i] = bytes.readInt16LE(i * 2);
+  const pcm = resample({ sampleRate, samples }, OUTPUT_SAMPLE_RATE);
+  if (!pcm.samples.length) throw new TtsError('Speech generation returned no audio', 'no_audio');
+  return pcm;
+}
+
+export async function synthesize(input: SpeechInput): Promise<TtsResult> {
+  const pcm = await synthesizePhonePcm(input);
   return {
     wav: encodeWav(pcm),
     durationMs: durationMs(pcm),
-    inputTokens: Number(data?.usage?.total_input_tokens) || 0,
-    outputTokens: Number(data?.usage?.total_output_tokens) || 0,
   };
+}
+
+/** Ephemeral phone audio. Do not save the caller's reply as a reusable IVR clip. */
+export async function synthesizeReceptionSpeech(text: string, signal: AbortSignal): Promise<Int16Array> {
+  const { samples } = await synthesizePhonePcm({
+    text,
+    voice: openRouterModels.speech.voice,
+    style: 'A warm, conversational Indian man speaking clearly on a phone call.',
+    signal,
+  });
+  return samples;
 }

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Capability console · Chintu</title>
+    <link rel="stylesheet" href="/capability/style.css" />
+    <script type="module" src="/capability/console.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="shell topbar-content">
+        <a class="brand" href="/">Chintu</a>
+        <span class="separator" aria-hidden="true"></span>
+        <span class="environment">Local development</span>
+        <span id="connection-badge" class="connection" data-state="offline">Disconnected</span>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="intro" aria-labelledby="page-title">
+        <h1 id="page-title">Capability console</h1>
+        <p>Inspect and run the tools available to your Chintu workspace.</p>
+      </section>
+
+      <section class="card session" aria-labelledby="session-title">
+        <div>
+          <h2 id="session-title">Workspace session</h2>
+          <p id="session-description">
+            Connect with the user token from your local Chintu sign-in or dev session.
+          </p>
+          <p id="session-feedback" class="feedback" role="status" hidden></p>
+        </div>
+        <form id="session-form" class="session-form" aria-label="Connect workspace session">
+          <label class="visually-hidden" for="session-token">Chintu session token</label>
+          <input
+            id="session-token"
+            type="password"
+            name="session-token"
+            placeholder="Paste session token"
+            autocomplete="off"
+            spellcheck="false"
+            required
+          />
+          <button id="connect" class="primary" type="submit">Connect</button>
+          <button id="local-session" type="button" hidden>Use local test workspace</button>
+        </form>
+        <div id="session-actions" class="session-actions" hidden>
+          <button id="refresh" type="button">Refresh tools</button>
+          <button id="disconnect" type="button">Disconnect</button>
+        </div>
+      </section>
+
+      <section id="presets" class="quick-access" aria-labelledby="preset-title" hidden>
+        <h2 id="preset-title">Quick actions</h2>
+        <div id="preset-list" class="preset-list"></div>
+      </section>
+
+      <div class="workspace">
+        <section class="card catalog" aria-labelledby="catalog-title">
+          <div class="card-header">
+            <h2 id="catalog-title">Tools</h2>
+            <span class="count" id="tool-count" aria-live="polite">0</span>
+          </div>
+          <div class="catalog-filters">
+            <label class="visually-hidden" for="tool-search">Find a tool</label>
+            <input id="tool-search" type="search" placeholder="Find a tool…" disabled />
+            <div id="tool-filters" class="filters" aria-label="Tool categories" role="group">
+              <button type="button" data-category="all" aria-pressed="true" disabled>All</button>
+              <button type="button" data-category="calls" aria-pressed="false" disabled>Calls</button>
+              <button type="button" data-category="messages" aria-pressed="false" disabled>Messages</button>
+              <button type="button" data-category="contacts" aria-pressed="false" disabled>Contacts</button>
+            </div>
+          </div>
+          <p id="catalog-empty" class="empty">Connect a workspace to load its tools.</p>
+          <ul id="tool-list" class="tool-list" aria-label="Available tools"></ul>
+        </section>
+
+        <section class="card request" aria-labelledby="request-title">
+          <div class="card-header">
+            <h2 id="request-title">Request</h2>
+            <span id="tool-kind" class="kind" hidden></span>
+          </div>
+          <p id="request-empty" class="empty">Select a tool to view its inputs.</p>
+          <div id="tool-detail" class="tool-detail" hidden>
+            <h3 id="tool-name"></h3>
+            <p id="tool-description"></p>
+            <p id="tool-scope" class="tool-scope"></p>
+            <form id="request-form">
+              <div class="arguments-heading">
+                <h4>Arguments</h4>
+                <button id="toggle-editor" class="subtle" type="button" aria-pressed="false">
+                  Edit JSON
+                </button>
+              </div>
+              <div id="fields" class="fields"></div>
+              <div id="raw-editor" hidden>
+                <label class="visually-hidden" for="raw-arguments">Arguments JSON</label>
+                <textarea id="raw-arguments" class="code-field" rows="8" spellcheck="false">{}</textarea>
+              </div>
+              <details class="schema">
+                <summary>Input schema</summary>
+                <pre id="input-schema"></pre>
+              </details>
+              <p id="request-error" class="feedback" role="alert" hidden></p>
+              <button id="run-tool" class="primary run" type="submit">Run tool</button>
+            </form>
+            <p id="commit-help" class="empty" hidden>
+              Prepare a change to review and commit it in the response panel.
+            </p>
+          </div>
+        </section>
+
+        <section class="card response" aria-labelledby="response-title">
+          <div class="card-header">
+            <h2 id="response-title">Response</h2>
+            <button id="copy-response" class="subtle" type="button" hidden>Copy JSON</button>
+          </div>
+          <p id="response-status" class="response-status" role="status">
+            Tool results and receipts appear here.
+          </p>
+          <div id="operation" class="operation" hidden>
+            <h3 id="operation-title">Prepared operation</h3>
+            <p id="operation-expiry"></p>
+            <pre id="operation-preview"></pre>
+            <div class="operation-actions">
+              <button id="review-operation" type="button" class="primary">Review and commit</button>
+              <button id="check-operation" type="button" hidden>Check status</button>
+            </div>
+          </div>
+          <pre id="response-body" class="response-body" tabindex="0" hidden></pre>
+        </section>
+      </div>
+    </main>
+
+    <dialog
+      id="confirmation"
+      role="alertdialog"
+      aria-labelledby="confirmation-title"
+      aria-describedby="confirmation-description"
+    >
+      <h2 id="confirmation-title">Confirm operation</h2>
+      <p id="confirmation-description"></p>
+      <pre id="confirmation-payload" tabindex="0"></pre>
+      <div class="dialog-actions">
+        <button id="cancel-confirmation" type="button" autofocus>Cancel</button>
+        <button id="confirm-operation" class="danger" type="button">Commit operation</button>
+      </div>
+    </dialog>
+  </body>
+</html>

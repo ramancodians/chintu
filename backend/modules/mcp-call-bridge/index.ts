@@ -138,6 +138,14 @@ export function createCallingReadBridge(
   async function reconcile(prisma: PrismaClient) {
     for (const binding of bindings.values()) {
       try {
+        const business = await prisma.business.findUnique({
+          where: { id: binding.business_id },
+          select: { id: true },
+        });
+        if (!business) {
+          failedAttempts.delete(binding.business_id);
+          continue;
+        }
         await syncCallingFeed(prisma, origin, client, binding);
         failedAttempts.delete(binding.business_id);
       } catch (error) {

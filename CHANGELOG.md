@@ -1,5 +1,48 @@
 # Changelog
 
+## 2026-11-29
+
+- **Integration of all Chintu work (branch `chintu-integration-20261129`).** Brings together the production-local
+  release branch (WhatsApp Flow management, phone intake + WhatsApp Flow handoff, Plivo numeric stream ids, voice
+  signup, known-caller greeting) and its uncommitted work (OpenRouter text agents with plan-gated model levels,
+  reception transcription and opening audio, D10 WhatsApp channel, local admin console, audit events, form
+  localisation), plus the Organiser, the dev `/agents` API and the native Android app source from the main checkout.
+  Migrations: `20261129200000_audit_events`, `20261129201000_restrict_business_owner_delete`,
+  `20261129220000_organiser`. VPS compose gains a pinned Redis 7 service for the Organiser (see `docs/runbooks/deploy.md`).
+  The React dev `/agents` page was not carried over because the React frontend was removed on main; `GET /api/dev/agents`
+  remains (non-production only).
+
+- **Agent LLM moved to DeepSeek v4.1 Flash via OpenRouter (cheapest provider).** Raman's decision overrides the old
+  "Google only" AI rule. Text agents run on OpenRouter through `backend/modules/ai/adk.ts` (`runOpenRouterAgent`, bounded
+  tool loop) and `openrouter-client.ts` (plain `fetch`, no SDK). Model `deepseek/deepseek-v4.1-flash`
+  (`openRouterModels.text.fast` in `backend/config/ai-models.ts`), routing `provider: { sort: 'price' }`
+  (+ `require_parameters` with tools); `ai-credits` meters OpenRouter's reported `usage.cost`. Env `OPENROUTER_API_KEY`;
+  unset = offline mock. Assistant, Organiser, Audio Maker and Image Maker agent loops, the Business Profiler merge and
+  web search, and call-recording summaries all use it. Gemini models stay for TTS and Nano Banana (through OpenRouter),
+  the phone reception dialogue (`openRouterModels.voice`, Gemini Flash-Lite) and Gemini Live (`GEMINI_API_KEY`).
+  Vertex (`VERTEX_PROJECT`) path removed.
+
+- **Organiser agent (reminders + scheduled agent tasks).** New `backend/modules/organiser`: per-business scheduled jobs
+  (max 5 active+paused, enforced server-side under a Postgres advisory lock). Schedules follow the Hermes agent's cron
+  design: `30m`/`2h`/`1d` (once), `every 2h` (interval), 5-field cron in the business timezone, or a local timestamp.
+  Each fire runs one assistant turn (DeepSeek via OpenRouter) on the stored prompt (AI credits via `runAssistantWithCredits`), writes a
+  `ScheduledJobRun` row and delivers the output as an INTERNAL message to the creator (`[SILENT]` skips delivery).
+  Trigger layer is BullMQ on `REDIS_URL` (delayed job for once, `upsertJobScheduler` for interval/cron); Postgres stays
+  the source of truth and active jobs are re-synced on boot; no Redis = warning, backend still boots. REST
+  `/api/organiser/jobs`, MCP tools `list_scheduled_jobs`, `get_scheduled_job`, `prepare_scheduled_job`,
+  `prepare_scheduled_job_update`, `prepare_scheduled_job_deletion`, `run_scheduled_job_now` (scopes
+  `biz:organiser:read|write`), Assistant tools `organiser_*` via `registerDefaultTools`, and an Organiser card on
+  `/agents`. Migration `20261129220000_organiser` (applied by `prisma migrate deploy` on the next deploy).
+
+- **Dev-only agents catalog (`/agents`).** `GET /api/dev/agents` (mounted only when `NODE_ENV !== 'production'`,
+  `backend/routes/dev-agents.ts`) lists every AI agent (Assistant, Audio Maker, Image Maker, Business Profiler, MCP
+  server instructions, AI call-answering stub) with model, step limit, internal tools and the exact system prompts,
+  plus every MCP toolkit from the real `mountMcp` contributions (tool name, description, scope, read/prepare,
+  owner-only, paid feature) and each module README's first paragraph. Prompts are rendered from exported builders
+  (`buildAudioMakerPrompt`, `buildImageMakerPrompt`, `PROFILER_SYSTEM_PROMPT`, `buildListingSearchPrompt`, MCP
+  `INSTRUCTIONS`); runtime behaviour unchanged. The React `DevAgents` page from the main checkout was not
+  carried into the integration because main no longer has the React frontend.
+
 ## 2026-11-21
 
 - **AI credit accounting (shadow mode).** New `modules/ai-credits`: per-business credit account, job, movement and

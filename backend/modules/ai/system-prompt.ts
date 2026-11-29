@@ -7,10 +7,13 @@ export interface SystemPromptBusiness {
   labels?: unknown;
 }
 
+const displayTimeInstruction =
+  'Show times using a 12-hour clock with AM and PM. Default to Indian Standard Time (IST) unless a time zone is specified.';
+
 /** Shown when no business is known (e.g. a user who has not finished onboarding). */
 export const GENERIC_SYSTEM_PROMPT =
   'You are a helpful assistant for a service business. Be concise, accurate and friendly. ' +
-  'If you do not know something, say so instead of guessing.';
+  'If you do not know something, say so instead of guessing. ' + displayTimeInstruction;
 
 function labelOverrides(value: unknown): Partial<IndustryLabels> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -32,6 +35,7 @@ export function buildSystemPrompt(business: SystemPromptBusiness | null | undefi
     `Use the business's own words: say "${labels.customer.toLowerCase()}" for a customer, ` +
       `"${labels.staff.toLowerCase()}" for a team member and "${labels.booking.toLowerCase()}" for a booking.`,
     'Be concise, accurate and friendly. If you do not know something, say so instead of guessing.',
+    displayTimeInstruction,
   ].join(' ');
 }
 

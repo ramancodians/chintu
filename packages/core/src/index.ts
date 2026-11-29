@@ -10,3 +10,4 @@ export * from './types';
 
 // Pure utils
 export * from './utils/date-labels';
+export * from './form-localization';

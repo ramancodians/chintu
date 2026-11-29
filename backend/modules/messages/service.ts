@@ -6,6 +6,7 @@ import type {
   MessageAuthor,
   MessageStatus,
 } from '../../generated/prisma/client';
+import { D10WhatsAppSendUnconfirmed } from './channels/d10-whatsapp';
 import { LogChannelAdapter } from './channels/log';
 import type { ChannelAdapter, ChannelAdapterMap } from './channels/types';
 
@@ -181,6 +182,15 @@ export class MessagesService {
         data: { status: 'SENT', providerMessageId, sentAt: new Date() },
       });
     } catch (error) {
+      if (error instanceof D10WhatsAppSendUnconfirmed) {
+        return this.prisma.message.update({
+          where: { id: queued.id },
+          data: {
+            failureMessage: error.message,
+            metadata: { delivery: 'uncertain', provider: 'd10' },
+          },
+        });
+      }
       return this.prisma.message.update({
         where: { id: queued.id },
         data: {

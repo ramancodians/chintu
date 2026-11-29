@@ -158,12 +158,13 @@ export class CallingService {
     return `Hello! This is ${name} calling. We will follow up with you shortly. Thank you, and have a great day!`;
   }
 
-  /** Synthesize an outbound-call message (Gemini TTS) into a public audio URL, or throw a CallingError. */
-  async prepareSpeech(businessId: string, text: string): Promise<string> {
+  /** Synthesize a live call's audio. The mock provider keeps the planned text in the preview. */
+  async prepareSpeech(businessId: string, text: string): Promise<string | null> {
     const message = text.trim();
     if (!message) throw new CallingError(400, 'Message is empty');
     if (message.length > MAX_CALL_MESSAGE_CHARS)
       throw new CallingError(400, `Message is longer than ${MAX_CALL_MESSAGE_CHARS} characters`);
+    if (this.provider.name === 'mock') return null;
     if (!this.speech) throw new CallingError(503, 'Voice messages are not available');
     try {
       return await this.speech(businessId, message);

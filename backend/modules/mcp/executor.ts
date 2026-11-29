@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { createAuditLog, type AuditEventInput } from '../audit';
 import { McpDomainError, requireMcpOwner, type JsonObject, type McpPrincipal } from './contracts';
 import { McpOperationService } from './operations';
 import {
   featureRequiredError,
   toolFeatureLocked,
   toolVisibleTo,
-  type McpCoreToolContext, type McpRegisteredTool, type McpRegistry } from './registry';
+  type McpCoreToolContext,
+  type McpRegisteredTool,
+  type McpRegistry,
+} from './registry';
 
 export interface McpPublicError {
   code: string;
@@ -53,6 +57,7 @@ export type McpCallOutcome =
  */
 export function createMcpExecutor(prisma: PrismaClient, secret: string, registry: McpRegistry) {
   const operations = new McpOperationService(prisma, secret, registry.operations);
+  const audit = createAuditLog(prisma);
 
   const listTools = (principal: McpPrincipal): McpRegisteredTool[] =>
     registry.tools.filter((tool) => toolVisibleTo(tool, principal, registry));
@@ -78,23 +83,20 @@ export function createMcpExecutor(prisma: PrismaClient, secret: string, registry
 
   async function callTool(principal: McpPrincipal, name: string, args: unknown): Promise<McpCallOutcome> {
     const receiptId = randomUUID();
-    const tool = registry.getTool(name);
-    // A tool the connection could use but whose paid feature is off: say how to enable it.
-    const locked = tool ? toolFeatureLocked(tool, principal) : null;
-    if (tool && locked && toolVisibleTo(tool, { ...principal, features: undefined }, registry))
-      return { ok: false, receiptId, error: publicError(featureRequiredError(locked)) };
-    if (!tool || !toolVisibleTo(tool, principal, registry)) {
-      return {
-        ok: false,
-        receiptId,
-        error: { code: 'TOOL_NOT_FOUND', message: `Tool ${name} is not available to this connection.` },
-      };
-    }
     const started = Date.now();
+    const tool = registry.getTool(name);
     let recorded = false;
-    let outcome = 'ERROR';
+    let outcome: AuditEventInput['outcome'] = 'failure';
     let errorCode: string | null = null;
     try {
+      // A tool the connection could use but whose paid feature is off: say how to enable it.
+      const locked = tool ? toolFeatureLocked(tool, principal) : null;
+      if (tool && locked && toolVisibleTo(tool, { ...principal, features: undefined }, registry)) {
+        throw featureRequiredError(locked);
+      }
+      if (!tool || !toolVisibleTo(tool, principal, registry)) {
+        throw new McpDomainError('TOOL_NOT_FOUND', `Tool ${name} is not available to this connection.`);
+      }
       // Persist intent before execution. Audit availability is part of the write boundary.
       await prisma.mcpAuditEvent.create({
         data: {
@@ -110,20 +112,35 @@ export function createMcpExecutor(prisma: PrismaClient, secret: string, registry
       recorded = true;
       const input = args && typeof args === 'object' && !Array.isArray(args) ? (args as JsonObject) : {};
       const data = await run(principal, tool, input);
-      outcome = 'SUCCEEDED';
-      return { ok: true, receiptId, result: JSON.parse(JSON.stringify({ ...data, receipt_id: receiptId })) };
+      const result = JSON.parse(JSON.stringify({ ...data, receipt_id: receiptId }));
+      outcome = 'success';
+      return { ok: true, receiptId, result };
     } catch (error) {
       const safe = publicError(error);
       if (safe.code === 'TEMPORARILY_UNAVAILABLE')
-        console.error('[mcp] tool failed', { tool: name, receiptId, error });
+        console.error('[mcp] tool failed', { tool: tool?.name, receiptId, code: safe.code });
       errorCode = safe.code;
+      if (safe.code === 'FORBIDDEN' || safe.code === 'FEATURE_REQUIRED' || safe.code === 'TOOL_NOT_FOUND')
+        outcome = 'denied';
       return { ok: false, receiptId, error: safe };
     } finally {
+      const durationMs = Math.min(Date.now() - started, 2147483647);
+      audit.enqueue({
+        source: 'mcp',
+        action: tool?.name ?? 'unknown_tool',
+        outcome,
+        actorUserId: principal.subjectUserId,
+        businessId: principal.businessId,
+        targetType: 'tool',
+        requestId: receiptId,
+        durationMs,
+        errorCode,
+      });
       if (recorded) {
         try {
           await prisma.mcpAuditEvent.update({
             where: { id: receiptId },
-            data: { outcome, errorCode, durationMs: Math.min(Date.now() - started, 2147483647) },
+            data: { outcome: outcome === 'success' ? 'SUCCEEDED' : 'ERROR', errorCode, durationMs },
           });
         } catch {
           // A failed completion update must not turn a committed operation into an apparent failure.

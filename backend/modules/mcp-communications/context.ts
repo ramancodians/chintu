@@ -27,6 +27,7 @@ export interface CommunicationsOptions {
   whatsApp: {
     web: Pick<WhatsAppProviders['web'], 'status' | 'isConnected' | 'sendText'>;
     meta: Pick<WhatsAppProviders['meta'], 'status' | 'credentialsFor'>;
+    d10?: WhatsAppProviders['d10'];
   };
   messageSendTool: McpToolDefinition;
   messageSendOperation: McpOperationHandler;
@@ -237,6 +238,14 @@ export async function requireWhatsAppTextDestination(
     );
   }
   if (webReady) return `web:${webConnectedAt ?? ''}`;
+  const d10 = options.whatsApp.d10;
+  if (d10?.businessId === businessId && !destination.phone.includes('@')) {
+    if (await d10.canReply(destination.phone).catch(() => false)) return `d10:${d10.phoneNumberId}`;
+    throw new McpDomainError(
+      'MESSAGE_CHANNEL_LIMITED',
+      'The D10 sender needs a recent reply in this Chintu conversation before it can send text.',
+    );
+  }
   throw new McpDomainError('CHANNEL_UNAVAILABLE', 'Connect WhatsApp for this business before sending.');
 }
 

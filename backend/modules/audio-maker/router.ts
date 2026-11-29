@@ -52,12 +52,19 @@ function publicClip({ costUsd: _costUsd, ...clip }: ClipView) {
  * Public, unauthenticated: GET /api/audio/:businessId/:clipId.wav — the telephony provider fetches prompts here.
  * Clip ids are content hashes (not enumerable); only ids in the business's clip index are served.
  */
-export function createAudioPublicRouter(): Router {
+export function createAudioPublicRouter(prisma: Pick<PrismaClient, 'business'>): Router {
   const router = Router();
   router.get('/:businessId/:file', async (req: Request, res: Response) => {
     const businessId = String(req.params.businessId);
     const match = /^([A-Za-z0-9_-]{1,64})\.wav$/.exec(String(req.params.file));
     if (!isSafeId(businessId) || !match) {
+      res.status(404).end();
+      return;
+    }
+    if (
+      businessId !== 'chintu-reception' &&
+      !(await prisma.business.findUnique({ where: { id: businessId }, select: { id: true } }))
+    ) {
       res.status(404).end();
       return;
     }
@@ -67,7 +74,12 @@ export function createAudioPublicRouter(): Router {
       return;
     }
     res.set('Content-Type', 'audio/wav');
-    res.set('Cache-Control', 'public, max-age=86400, immutable');
+    res.set(
+      'Cache-Control',
+      businessId === 'chintu-reception'
+        ? 'public, max-age=86400, immutable'
+        : 'public, max-age=0, must-revalidate',
+    );
     res.send(wav);
   });
   return router;
@@ -118,13 +130,11 @@ export function createAudioMakerRouter(prisma: PrismaClient, jwtSecret: string):
         else if (error instanceof z.ZodError)
           res.status(400).json({ error: 'Invalid request', issues: error.issues });
         else if (original instanceof ProviderError)
-          res
-            .status(502)
-            .json({
-              error: 'AI provider unavailable',
-              code: original.code,
-              ...(receipt ? { ai_credit: receipt } : {}),
-            });
+          res.status(502).json({
+            error: 'AI provider unavailable',
+            code: original.code,
+            ...(receipt ? { ai_credit: receipt } : {}),
+          });
         else {
           console.error('[audio-maker] request failed', error);
           res.status(500).json({ error: 'Audio maker failed. Try again.' });

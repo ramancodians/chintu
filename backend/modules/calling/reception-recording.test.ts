@@ -5,7 +5,11 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express from 'express';
+import { chintuLanguage } from '../../../shared/locales';
 import { encodeWav } from '../audio-maker/wav';
+import { createIvrRouter } from './ivr-router';
+import { createReceptionLive } from './reception-live';
+import { createReceptionProfileStore } from './reception-profile';
 import {
   createReceptionRecording,
   createReceptionRecordingRouter,
@@ -15,6 +19,70 @@ import {
 const origin = 'https://chintu.example';
 const token = 'mock-plivo-token';
 const env = { CHINTU_RECORDING_ENABLED: 'true', PLIVO_AUTH_TOKEN: token };
+
+test('a signed answer says the confirmed name before the recording notice and carries it through continuation', async () => {
+  await fixture(async (root, noticeFile) => {
+    await writeFile(path.join(root, 'recording-notice-ta-v1.wav'), await readFile(noticeFile));
+    const caller = '+919876543210';
+    const reception = '+912269874569';
+    const profiles = createReceptionProfileStore(path.join(root, 'profiles'));
+    await profiles.update(caller, (profile) => ({ ...profile, name: 'रमन' }));
+    const live = createReceptionLive(origin, {
+      intakeProfiles: profiles,
+      env: { ...env, CHINTU_LIVE_ENABLED: 'true', GEMINI_API_KEY: 'mock-key', PLIVO_AUTH_ID: 'mock-account' },
+    })!;
+    const recording = createReceptionRecording({
+      publicBaseUrl: origin, env, directory: path.join(root, 'recording'), noticeFile,
+    })!;
+    const app = express();
+    app.use('/api/calls/ivr', createIvrRouter({
+      businessPhoneNumber: { findUnique: async () => null },
+    } as unknown as Parameters<typeof createIvrRouter>[0], {
+      liveIvr: async () => null,
+      publicBaseUrl: origin,
+      receptionNumber: reception,
+      receptionGreeting: live.openingGreeting,
+      receptionNotice: (callId, greetedByIvr, callerNumber) =>
+        recording.noticeXml(callId, greetedByIvr, chintuLanguage(callerNumber === caller.slice(1) ? 'ta-IN' : undefined)),
+    }));
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Test listener did not bind');
+    const previousToken = process.env.PLIVO_AUTH_TOKEN;
+    process.env.PLIVO_AUTH_TOKEN = token;
+    const route = '/api/calls/ivr/answer';
+    const nonce = 'mock-nonce';
+    const signature = createHmac('sha256', token).update(`${origin}${route}${nonce}`).digest('base64');
+    const post = (callId: string, from: string) => fetch(`http://127.0.0.1:${address.port}${route}`, {
+      method: 'POST',
+      headers: { 'X-Plivo-Signature-V2': signature, 'X-Plivo-Signature-V2-Nonce': nonce },
+      body: new URLSearchParams({ CallUUID: callId, From: from, To: reception }),
+    });
+    try {
+      const knownCall = randomUUID();
+      const known = await post(knownCall, caller.substring(1));
+      expect(known.status).toBe(200);
+      const knownXml = await known.text();
+      expect(knownXml).toContain('<Speak voice="Polly.Aditi" language="hi-IN">नमस्ते, रमन।</Speak><GetDigits');
+      expect(knownXml).toContain('recording-notice-ta-v1.wav');
+      expect(await recording.continueCall(knownCall, '2')).toEqual({ greetedByIvr: true });
+      expect(await recording.open(knownCall)).toBeUndefined();
+      const unknownCall = randomUUID();
+      const unknown = await post(unknownCall, '+919876543211');
+      expect(unknown.status).toBe(200);
+      const unknownXml = await unknown.text();
+      expect(unknownXml).toContain('<Response><GetDigits');
+      expect(unknownXml).toContain('recording-notice-hi-kn-v1.wav');
+      expect(await recording.continueCall(unknownCall, '')).toEqual({ greetedByIvr: false });
+    } finally {
+      if (previousToken === undefined) delete process.env.PLIVO_AUTH_TOKEN;
+      else process.env.PLIVO_AUTH_TOKEN = previousToken;
+      server.close();
+      await live.close();
+    }
+  });
+});
 
 async function fixture(run: (root: string, noticeFile: string) => Promise<void>) {
   const root = await mkdtemp(path.join(tmpdir(), 'chintu-capture-'));
@@ -26,6 +94,57 @@ async function fixture(run: (root: string, noticeFile: string) => Promise<void>)
     await rm(root, { recursive: true, force: true });
   }
 }
+
+test('pins the reviewed locale notice on retries and skips recording if it disappears', async () => {
+  await fixture(async (root, noticeFile) => {
+    const directory = path.join(root, 'private');
+    const recording = createReceptionRecording({ publicBaseUrl: origin, env, directory, noticeFile })!;
+    const localizedName = 'recording-notice-ta-v1.wav';
+    const localizedFile = path.join(root, localizedName);
+    await writeFile(localizedFile, await readFile(noticeFile));
+    const recorded = randomUUID();
+    const missingAtRetry = randomUUID();
+    const missingAtContinuation = randomUUID();
+
+    for (const callId of [recorded, missingAtRetry, missingAtContinuation]) {
+      expect(await recording.noticeXml(callId, true, 'ta')).toContain(localizedName);
+    }
+    expect(await recording.noticeXml(recorded, false, 'kn')).toContain(localizedName);
+    expect(await recording.continueCall(recorded, '')).toEqual({ greetedByIvr: true });
+    expect(await recording.open(recorded)).toBeDefined();
+    await rm(localizedFile);
+    expect(await recording.noticeXml(missingAtRetry, true, 'kn')).toBeUndefined();
+
+    for (const callId of [missingAtRetry, missingAtContinuation]) {
+      expect(await recording.continueCall(callId, '')).toEqual({ greetedByIvr: true });
+      expect(await recording.open(callId)).toBeUndefined();
+      expect(JSON.parse(await readFile(path.join(directory, `${callId}.json`), 'utf8'))).toMatchObject({
+        status: 'notice_unavailable',
+        noticeName: localizedName,
+      });
+    }
+  });
+});
+
+test('falls back for Hindi and Kannada and skips recording if another preferred notice is missing', async () => {
+  await fixture(async (root, noticeFile) => {
+    const directory = path.join(root, 'private');
+    const recording = createReceptionRecording({ publicBaseUrl: origin, env, directory, noticeFile })!;
+    for (const locale of ['hi', 'kn'] as const) {
+      expect(await recording.noticeXml(randomUUID(), false, locale)).toContain('recording-notice-hi-kn-v1.wav');
+    }
+
+    const callId = randomUUID();
+    expect(await recording.noticeXml(callId, true, 'or')).toBeUndefined();
+    expect(await recording.continueCall(callId, '')).toEqual({ greetedByIvr: true });
+    expect(await recording.open(callId)).toBeUndefined();
+    await writeFile(path.join(root, 'recording-notice-or-v1.wav'), await readFile(noticeFile));
+    expect(await recording.noticeXml(callId, true, 'or')).toBeUndefined();
+    expect(JSON.parse(await readFile(path.join(directory, `${callId}.json`), 'utf8'))).toMatchObject({
+      status: 'notice_unavailable',
+    });
+  });
+});
 
 test('playing a notice lets the caller continue without a keypad step', async () => {
   await fixture(async (root, noticeFile) => {
@@ -161,7 +280,7 @@ test('opt-out, early hangup and a missing notice never leave audio', async () =>
     await rm(noticeFile);
     const missing = randomUUID();
     expect(await recording.noticeXml(missing)).toBeUndefined();
-    expect(await recording.continueCall(missing, '')).toBe(true);
+    expect(await recording.continueCall(missing, '')).toEqual({ greetedByIvr: false });
     expect(await recording.open(missing)).toBeUndefined();
     expect(JSON.parse(await readFile(path.join(directory, `${missing}.json`), 'utf8'))).toMatchObject({
       status: 'notice_unavailable',

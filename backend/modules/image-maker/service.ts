@@ -1,13 +1,14 @@
 /**
- * image-maker: on-brand images with Nano Banana (Gemini API, gemini-nano-banana-2.1).
+ * image-maker: on-brand images with Nano Banana through OpenRouter.
  * - Every image is generated from the business's **brand kit** (name, colors, tone, …, optional logo as a reference
  *   image). Without a saved brand kit, generation is refused with BRAND_KIT_REQUIRED and the list of details to ask
  *   the user for, so MCP clients collect branding first (save_brand_kit).
- * - The image-maker agent (Google ADK via modules/ai) turns a brief into one or more image prompts.
+ * - The image-maker agent turns a brief into one or more image prompts.
  */
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { createAiEngine, type AiRunResult, type ToolDefinition } from '../ai';
+import { createOpenRouterClient, openRouterApiKey } from '../ai/openrouter-client';
 import { runAccountedAi, type CreditAdmission } from '../ai-credits/integration';
 import { recordAiSupplierCost } from '../ai-credits/metering';
 import { AI_CREDIT_FEATURES } from '../ai-credits/pricing';
@@ -15,7 +16,6 @@ import { resolveMcpConfig } from '../mcp/config';
 import type { JsonObject } from '../mcp/contracts';
 import {
   ASPECT_RATIOS,
-  IMAGE_ENDPOINT,
   IMAGE_MODEL,
   IMAGE_PRICE_USD,
   IMAGE_SIZES,
@@ -89,7 +89,7 @@ const imageUrl = (businessId: string, file: string) =>
 const view = (businessId: string, r: ImageRecord): ImageView => ({ ...r, url: imageUrl(businessId, r.file) });
 
 export function imageConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return Boolean(env.GEMINI_API_KEY?.trim());
+  return Boolean(openRouterApiKey(env));
 }
 
 export async function getBrandKit(businessId: string) {
@@ -164,6 +164,21 @@ function brandBrief(kit: BrandKit, hasLogo: boolean): string {
     .join(' ');
 }
 
+interface ImageProviderResponse {
+  data?: { b64_json?: unknown }[];
+  usage?: { cost?: unknown; prompt_tokens?: unknown; completion_tokens?: unknown };
+}
+
+function imageMimeType(bytes: Buffer): string | undefined {
+  if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'image/png';
+  if (bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) return 'image/jpeg';
+  if (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP')
+    return 'image/webp';
+}
+
+const meteredInteger = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 2_147_483_647;
+
 export async function makeImage(businessId: string, input: ImageInput): Promise<ImageView> {
   const kit = await imageStore.getBrand(businessId);
   if (!kit)
@@ -186,67 +201,59 @@ export async function makeImage(businessId: string, input: ImageInput): Promise<
     throw new ImageMakerError(400, `Size must be one of ${IMAGE_SIZES.join(', ')}.`);
   if ((await imageStore.listImages(businessId)).length >= MAX_IMAGES_PER_BUSINESS)
     throw new ImageMakerError(409, 'Image limit reached. Delete old images first.');
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new ImageMakerError(503, 'Image generation is not configured (GEMINI_API_KEY).');
+  const apiKey = openRouterApiKey();
+  if (!apiKey) throw new ImageMakerError(503, 'Image generation is not configured (OPENROUTER_API_KEY).');
 
   const logo = await imageStore.readLogo(businessId, kit);
   const text = `${prompt}\n\n${input.purpose ? `Purpose: ${input.purpose}. ` : ''}${brandBrief(kit, Boolean(logo))}`;
-  const timeout = AbortSignal.timeout(IMAGE_TIMEOUT_MS);
   const evidence = {
     attemptKey: `image-${randomBytes(12).toString('hex')}`,
-    provider: 'google',
+    provider: 'openrouter',
     payer: 'd10' as const,
-    source: 'gemini_image_interactions',
+    source: 'openrouter_images',
     model: IMAGE_MODEL,
   };
   const recordUnknownCost = () => recordAiSupplierCost({ ...evidence, status: 'unknown' });
   let response: Response;
   try {
-    response = await fetch(IMAGE_ENDPOINT, {
-      method: 'POST',
-      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    response = await createOpenRouterClient({ apiKey }).post(
+      'images',
+      {
         model: IMAGE_MODEL,
-        input: [
-          { type: 'text', text },
-          ...(logo ? [{ type: 'image', data: logo.bytes.toString('base64'), mime_type: logo.mimeType }] : []),
-        ],
-        response_format: {
-          type: 'image',
-          // JPEG is the only output type the model accepts today.
-          mime_type: 'image/jpeg',
-          aspect_ratio: aspectRatio,
-          image_size: size,
-        },
-      }),
-      signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
-    });
+        prompt: text,
+        aspect_ratio: aspectRatio,
+        resolution: size,
+        response_format: 'b64_json',
+        ...(logo
+          ? {
+              input_references: [
+                {
+                  type: 'image_url',
+                  image_url: { url: `data:${logo.mimeType};base64,${logo.bytes.toString('base64')}` },
+                },
+              ],
+            }
+          : {}),
+      },
+      { signal: input.signal, timeoutMs: IMAGE_TIMEOUT_MS },
+    );
   } catch {
     await recordUnknownCost();
     throw new ImageMakerError(502, 'Image generation could not be confirmed.', 'IMAGE_PROVIDER_UNCERTAIN');
   }
   if (!response.ok) {
     await recordUnknownCost();
-    // Only Google's short error code is surfaced (e.g. image_recitation, invalid_request), never the body.
-    const code = await response
-      .json()
-      .then((j: any) => (typeof j?.error?.code === 'string' ? j.error.code.slice(0, 60) : null))
-      .catch(() => null);
-    const hint =
-      code === 'image_recitation'
-        ? ' The prompt looks too close to existing copyrighted material; rephrase it.'
-        : '';
     throw new ImageMakerError(
       502,
-      `Image generation failed (HTTP ${response.status}${code ? `, ${code}` : ''}).${hint}`,
+      `Image generation failed (HTTP ${response.status}).`,
       response.status >= 500 || [408, 425].includes(response.status)
         ? 'IMAGE_PROVIDER_UNCERTAIN'
         : 'IMAGE_MAKER_ERROR',
     );
   }
-  let data: any;
+  let data: ImageProviderResponse | null;
   try {
-    data = await response.json();
+    data = (await response.json()) as ImageProviderResponse | null;
   } catch {
     await recordUnknownCost();
     throw new ImageMakerError(
@@ -255,25 +262,29 @@ export async function makeImage(businessId: string, input: ImageInput): Promise<
       'IMAGE_PROVIDER_UNCERTAIN',
     );
   }
-  const parts = (Array.isArray(data?.steps) ? data.steps : []).flatMap((s: any) =>
-    Array.isArray(s?.content) ? s.content : [],
-  );
-  const image = [...parts].reverse().find((p: any) => p?.type === 'image' && typeof p.data === 'string');
-  const bytes = image ? Buffer.from(image.data, 'base64') : null;
-  if (!image || !bytes?.length) {
+  const image = Array.isArray(data?.data) ? data.data[0] : undefined;
+  const bytes = typeof image?.b64_json === 'string' ? Buffer.from(image.b64_json, 'base64') : null;
+  const mimeType = bytes && imageMimeType(bytes);
+  const costUsd = data?.usage?.cost;
+  const reportedMicros = typeof costUsd === 'number' ? Math.round(costUsd * 1_000_000) : undefined;
+  const hasReportedCost = typeof costUsd === 'number' && costUsd >= 0 && meteredInteger(reportedMicros);
+  if (hasReportedCost || mimeType) {
+    const { prompt_tokens: inputTokens, completion_tokens: outputTokens } = data?.usage ?? {};
+    await recordAiSupplierCost({
+      ...evidence,
+      status: hasReportedCost ? 'reported' : 'estimated',
+      currency: 'USD',
+      costMicros: hasReportedCost ? reportedMicros : Math.round(IMAGE_PRICE_USD[size] * 1_000_000),
+      ...(meteredInteger(inputTokens) ? { inputTokens } : {}),
+      ...(meteredInteger(outputTokens) ? { outputTokens } : {}),
+      ...(mimeType ? { units: 1 } : {}),
+    });
+  } else {
     await recordUnknownCost();
-    throw new ImageMakerError(502, 'The model returned no image (it may have declined the prompt).');
   }
-  // The output price is an estimate of supplier expense, even if saving the image later fails.
-  await recordAiSupplierCost({
-    ...evidence,
-    status: 'estimated',
-    currency: 'USD',
-    costMicros: Math.round(IMAGE_PRICE_USD[size] * 1_000_000),
-    units: 1,
-  });
+  if (!bytes || !mimeType)
+    throw new ImageMakerError(502, 'The model returned no supported image.');
 
-  const mimeType = EXT_FOR[image.mime_type] ? image.mime_type : 'image/png';
   const id = randomBytes(12).toString('base64url');
   const record: ImageRecord = {
     id,
@@ -283,7 +294,7 @@ export async function makeImage(businessId: string, input: ImageInput): Promise<
     purpose: input.purpose?.trim().slice(0, 200) || null,
     aspectRatio,
     size,
-    costUsd: IMAGE_PRICE_USD[size],
+    costUsd: hasReportedCost ? costUsd : IMAGE_PRICE_USD[size],
     createdAt: new Date().toISOString(),
   };
   try {
@@ -406,17 +417,27 @@ async function runImageBatch(
     userId: input.userId,
     businessId: input.businessId,
     channel: input.channel ?? 'image-maker',
-    system: [
-      'You are image-maker, the brand designer for this business. First call get_brand_kit.',
-      'If there is no brand kit, do NOT make images: reply asking the user for the missing branding details',
-      `(${Object.keys(BRAND_KIT_FIELDS).join(', ')}).`,
-      `Otherwise turn the brief into at most ${maxImages} ${batch.size} image(s) with make_image: write a precise scene and layout,`,
-      'put any on-image text in quotes, pick the aspect ratio for the purpose (1:1 or 4:5 social, 9:16 stories,',
-      '16:9 banners). Never invent prices, offers, phone numbers or claims that are not in the brief.',
-      'Finish with a short summary listing each image URL.',
-    ].join(' '),
+    system: buildImageMakerPrompt(maxImages, batch.size),
     messages: [{ role: 'user', content: input.brief }],
   });
+}
+
+/** Pure prompt builder (also shown on the dev /agents page). */
+export function buildImageMakerPrompt(maxImages: number, size: ImageSize): string {
+  return [
+    'You are image-maker, the brand designer for this business. First call get_brand_kit.',
+    'If there is no brand kit, do NOT make images: reply asking the user for the missing branding details',
+    `(${Object.keys(BRAND_KIT_FIELDS).join(', ')}).`,
+    `Otherwise turn the brief into at most ${maxImages} ${size} image(s) with make_image: write a precise scene and layout,`,
+    'put any on-image text in quotes, pick the aspect ratio for the purpose (1:1 or 4:5 social, 9:16 stories,',
+    '16:9 banners). Never invent prices, offers, phone numbers or claims that are not in the brief.',
+    'Finish with a short summary listing each image URL.',
+  ].join(' ');
+}
+
+/** Agent-internal tools (name + description only), for the dev /agents page. */
+export function describeImageMakerAgentTools() {
+  return agentTools(imageBatch('1K', 1)).map(({ name, description }) => ({ name, description }));
 }
 
 const imageFeature = (size: ImageSize) =>

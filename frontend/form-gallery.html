@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form controls · Chintu Dev</title>
+    <link rel="stylesheet" href="/ui/style.css" />
+    <script type="module" src="/ui/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="shell masthead">
+        <a class="brand" href="/">Chintu</a>
+        <nav aria-label="Developer tools">
+          <a href="/capability">Capabilities</a>
+          <a class="current" href="/ui" aria-current="page">Forms</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell">
+      <header class="intro">
+        <h1>Form controls</h1>
+        <p>Try Chintu’s input fields and see how they map to a WhatsApp Flow.</p>
+      </header>
+      <div class="layout">
+        <section class="catalog" aria-labelledby="library-title">
+          <div class="catalog-head">
+            <h2 id="library-title">Input library</h2>
+            <button id="reset" type="button" class="quiet">Reset answers</button>
+          </div>
+          <div class="modes" role="group" aria-label="Input library">
+            <button type="button" data-mode="shared" aria-pressed="true">Shared form</button>
+            <button type="button" data-mode="details" aria-pressed="false">Chintu Details</button>
+            <button type="button" data-mode="native" aria-pressed="false">Flow-only inputs</button>
+          </div>
+          <label id="details-locale-picker" class="locale-select" hidden>
+            <span>Form language</span>
+            <select id="details-language" class="entry"></select>
+          </label>
+          <p id="help" class="hint">Both views share the same answers.</p>
+          <div id="catalogue" class="cards" aria-busy="true"></div>
+          <details class="artifact">
+            <summary id="json-label">View compiled Flow JSON</summary>
+            <pre id="flow-json"></pre>
+          </details>
+        </section>
+        <section class="preview" aria-labelledby="preview-title">
+          <div class="preview-head">
+            <h2 id="preview-title">WhatsApp Flow</h2>
+            <span class="hint">Interactive preview</span>
+          </div>
+          <form class="phone" id="phone" novalidate>
+            <div class="phone-header">
+              <span class="phone-mark" aria-hidden="true">C</span><span lang="en">Chintu</span>
+            </div>
+            <div class="phone-body" id="phone-body"></div>
+            <div class="phone-footer">
+              <button class="submit" type="submit" id="submit">Submit preview</button>
+              <p id="status" class="hint" role="status" lang="en">Answers stay in this preview.</p>
+            </div>
+          </form>
+          <details class="artifact result" id="result-panel" hidden>
+            <summary>Accepted answers</summary>
+            <pre id="result"></pre>
+          </details>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

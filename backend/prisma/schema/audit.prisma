@@ -1,0 +1,33 @@
+enum AuditSource {
+  admin
+  mcp
+  agent
+}
+
+enum AuditOutcome {
+  success
+  failure
+  denied
+}
+
+/// Records lack foreign keys so that they survive deletion of the user or business.
+/// Keep payloads, user text, contact data and credentials out of these columns.
+model AuditEvent {
+  id          String       @id @db.Uuid
+  createdAt   DateTime     @default(now())
+  source      AuditSource
+  action      String       @db.VarChar(64)
+  outcome     AuditOutcome
+  actorUserId String?      @db.VarChar(64)
+  businessId  String?      @db.VarChar(64)
+  targetType  String?      @db.VarChar(64)
+  targetId    String?      @db.VarChar(64)
+  requestId   String?      @db.VarChar(64)
+  durationMs  Int?
+  errorCode   String?      @db.VarChar(64)
+
+  @@index([createdAt, id])
+  @@index([source, createdAt, id])
+  @@index([actorUserId, createdAt, id])
+  @@index([businessId, createdAt, id])
+}

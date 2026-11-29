@@ -1,3 +1,4 @@
+import { formatIndiaDateTime, INDIA_TIME_ZONE } from '../../../../shared/india-time';
 import type { ToolDefinition } from '../types';
 
 export class ToolRegistry {
@@ -30,18 +31,18 @@ export const getCurrentTimeTool: ToolDefinition<{ timezone?: string }> = {
   description: 'Get the current date and time, optionally in an IANA timezone (e.g. "Asia/Kolkata").',
   parameters: {
     type: 'object',
-    properties: { timezone: { type: 'string', description: 'IANA timezone name. Defaults to UTC.' } },
+    properties: { timezone: { type: 'string', description: 'IANA time zone name. Defaults to Indian Standard Time.' } },
     additionalProperties: false,
   },
   handler(_ctx, args) {
-    const timezone = typeof args.timezone === 'string' && args.timezone ? args.timezone : 'UTC';
+    const timezone = typeof args.timezone === 'string' && args.timezone ? args.timezone : INDIA_TIME_ZONE;
     const now = new Date();
     try {
-      const local = new Intl.DateTimeFormat('en-GB', {
+      const local = formatIndiaDateTime(now, {
         timeZone: timezone,
         dateStyle: 'full',
-        timeStyle: 'long',
-      }).format(now);
+        timeStyle: 'medium',
+      });
       return { iso: now.toISOString(), timezone, local };
     } catch {
       throw new Error(`Unknown timezone: ${timezone}`);
@@ -50,6 +51,14 @@ export const getCurrentTimeTool: ToolDefinition<{ timezone?: string }> = {
 };
 
 export const defaultTools: ToolDefinition<any>[] = [getCurrentTimeTool];
+
+/**
+ * Module-contributed Assistant tools (e.g. the Organiser's organiser_* tools). Call from backend/index.ts BEFORE
+ * createAiEngine so the shared engine's registry includes them; the dev /agents page reads defaultTools too.
+ */
+export function registerDefaultTools(...tools: ToolDefinition<any>[]): void {
+  for (const tool of tools) if (!defaultTools.some((t) => t.name === tool.name)) defaultTools.push(tool);
+}
 
 export function createDefaultToolRegistry(): ToolRegistry {
   return new ToolRegistry(defaultTools);

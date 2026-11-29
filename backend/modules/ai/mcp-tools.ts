@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { aiModelLevels } from '../../config/ai-models';
 import { creditAdmissionFields, throwMcpAiCreditFailure } from '../ai-credits/integration';
 import {
   requireMcpScope,
@@ -14,6 +15,7 @@ import {
 } from '../mcp/contracts';
 import { createAiEngine, type AiEngine } from './engine';
 import { runAssistantWithCredits } from './credit-run';
+import { getAiModelAccess } from './model-access';
 
 let configured: AiEngine | null = null;
 const engines = new WeakMap<PrismaClient, AiEngine>();
@@ -48,6 +50,7 @@ const schema = z
       .max(20)
       .optional(),
     max_steps: z.number().int().min(1).max(8).optional(),
+    model_level: z.enum(aiModelLevels).optional().describe('Use an available level from list_ai_model_levels. Defaults to fast.'),
     ...creditAdmissionFields,
   })
   .strict();
@@ -70,6 +73,7 @@ async function runAssistant(ctx: McpToolContext, args: JsonObject) {
       channel: 'mcp',
       messages: [...(input.history ?? []), { role: 'user', content: input.prompt }],
       maxSteps: input.max_steps,
+      modelLevel: input.model_level,
     },
     input,
     (result) => ({
@@ -92,6 +96,23 @@ async function runAssistant(ctx: McpToolContext, args: JsonObject) {
 }
 
 export const mcpTools: McpToolDefinition[] = [
+  {
+    name: 'list_ai_model_levels',
+    description: 'List the Chintu assistant model levels available under the current workspace subscription.',
+    scope: 'biz:ai:use',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: {
+      title: 'Available AI model levels',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async handler({ prisma, principal }, args) {
+      z.strictObject({}).parse(args);
+      return getAiModelAccess(prisma, principal.businessId);
+    },
+  },
   {
     name: 'run_assistant',
     description:

@@ -56,20 +56,25 @@ function publicImage(image: ImageView) {
 }
 
 /** Public: GET /api/images/:businessId/:file — generated images (random, unguessable ids). */
-export function createImagePublicRouter(): Router {
+export function createImagePublicRouter(prisma: Pick<PrismaClient, 'business'>): Router {
   const router = Router();
   router.get('/:businessId/:file', async (req: Request, res: Response) => {
     const businessId = String(req.params.businessId);
     const file = String(req.params.file);
-    const bytes = isSafeId(businessId)
-      ? await imageStore.readImage(businessId, file).catch(() => null)
-      : null;
+    if (
+      !isSafeId(businessId) ||
+      !(await prisma.business.findUnique({ where: { id: businessId }, select: { id: true } }))
+    ) {
+      res.status(404).end();
+      return;
+    }
+    const bytes = await imageStore.readImage(businessId, file).catch(() => null);
     if (!bytes) {
       res.status(404).end();
       return;
     }
     res.set('Content-Type', MIME_FOR[file.split('.').pop() ?? ''] ?? 'application/octet-stream');
-    res.set('Cache-Control', 'public, max-age=86400, immutable');
+    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
     res.send(bytes);
   });
   return router;
