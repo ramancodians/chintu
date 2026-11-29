@@ -145,6 +145,8 @@ export function createMockModel(): { name: 'mock'; model: string; llm: BaseLlm }
 const RESERVED_ARGUMENTS = new Set([
   'business_id',
   'businessId',
+  'call_id',
+  'callId',
   'clinic_id',
   'clinicId',
   'user_id',

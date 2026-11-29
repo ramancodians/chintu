@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-30
+
+- **IVR Agent: keypad (DTMF) forms on the fly (branch `feat/ivr-agent`, pushed, not deployed).** New
+  `backend/modules/ivr-agent`. Voice agents call `ask_keypad` for every yes/no, choice, number, date, amount or
+  rating instead of trusting speech recognition. Forms: confirm (1/2), choice (1-8), number (+#; pincode, phone,
+  quantity, amount, time HHMM), date (aaj/kal/parson or DDMM), rating (1-5). Reserved keys on every form: 9 = opt out,
+  0 = repeat, * = back to voice. Streamed calls: `reception-live.ts` pauses the AI turn, plays the prompt over the
+  Plivo stream, routes `dtmf` frames to the form and injects the result as a tool result; `IVR_USAGE_RULES` is
+  appended to the reception prompt. XML calls: `<GetDigits>`/`<Play>` built per form, callbacks at
+  `POST /api/ivr-agent/xml/:token/{start,digits}` (Plivo-signed, HMAC form token). Prompt audio is content-addressed
+  clips in the live line's voice (namespace `ivr-agent`, served by `/api/audio`); seed the fixed fragments with
+  `bun scripts/seed-ivr-agent-audio.ts`. `ask_keypad` is in the shared ai tool registry, offered only to runs with
+  `AiRunInput.callId`. MCP `get_ivr_form_result`. `isKeypadActive(callId)` / `onKeypadActivity` for the Silence
+  Killer. Results logged to `IvrFormLog` (migration `20261130100000_ivr_agent`, applied to the local dev DB only).
+  Dev `/api/dev/agents` card. Offline check: `bun scripts/simulate-ivr-agent.ts`.
+
 ## 2026-11-29
 
 - **Integration of all Chintu work (branch `chintu-integration-20261129`).** Brings together the production-local

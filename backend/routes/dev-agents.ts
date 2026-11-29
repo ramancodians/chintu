@@ -26,6 +26,14 @@ import { createMcpRegistry, type McpRegisteredTool } from '../modules/mcp/regist
 import { MAX_SCHEDULED_JOBS_PER_BUSINESS, ORGANISER_SYSTEM_PROMPT, organiserAssistantTools } from '../modules/organiser';
 import { buildRunInstruction } from '../modules/organiser/prompt';
 import type { McpModuleContribution } from '../modules/mcp/contracts';
+import {
+  ASK_KEYPAD_DESCRIPTION,
+  ASK_KEYPAD_PARAMETERS,
+  IVR_AGENT_CONFIG,
+  IVR_AGENT_SYSTEM_PROMPT,
+  IVR_USAGE_RULES,
+  RESERVED_KEYS,
+} from '../modules/ivr-agent';
 
 const MODULES_DIR = path.join(import.meta.dir, '../modules');
 
@@ -156,6 +164,43 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         summary: readmeSummary('mcp'),
         tools: coreTools.map(({ name, description }) => ({ name, description })),
         instructions: [{ label: 'Server instructions sent on connect', text: MCP_INSTRUCTIONS }],
+      },
+      {
+        id: 'ivr-agent',
+        name: 'IVR Agent (keypad forms)',
+        type: 'ai-agent',
+        module: 'ivr-agent',
+        model: null,
+        mediaModel: TTS_MODEL,
+        maxSteps: null,
+        summary: readmeSummary('ivr-agent'),
+        purpose:
+          'Builds keypad (DTMF) forms on the fly during a call so any voice agent gets a reliable answer instead of speech recognition.',
+        formTypes: {
+          confirm: '1 = haan, 2 = na',
+          choice: 'up to 8 options on keys 1-8',
+          number: 'digits ended by # (quantity, pincode, phone, amount, time HHMM)',
+          date: '1 aaj, 2 kal, 3 parson, 4 other date (DDMM + #)',
+          rating: '1-5',
+        },
+        reservedKeys: {
+          [RESERVED_KEYS.optOut]: 'opt_out (stop calls)',
+          [RESERVED_KEYS.repeat]: 'repeat the question',
+          [RESERVED_KEYS.voice]: 'switch back to voice',
+        },
+        config: IVR_AGENT_CONFIG,
+        toolSchema: { name: 'ask_keypad', description: ASK_KEYPAD_DESCRIPTION, parameters: ASK_KEYPAD_PARAMETERS },
+        tools: [
+          { name: 'ask_keypad', description: `[Voice agents, live calls only] ${ASK_KEYPAD_DESCRIPTION}` },
+          ...(contributions['ivr-agent']?.mcpTools ?? []).map(({ name, description }) => ({
+            name,
+            description: `[MCP] ${description}`,
+          })),
+        ],
+        instructions: [
+          { label: 'IVR Agent', text: IVR_AGENT_SYSTEM_PROMPT },
+          { label: 'IVR_USAGE_RULES (appended to every voice agent prompt)', text: IVR_USAGE_RULES },
+        ],
       },
       {
         id: 'ai-answering',

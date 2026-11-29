@@ -1,0 +1,23 @@
+/// IVR Agent keypad forms (modules/ivr-agent): one row per finished form on a call.
+/// No foreign keys (cross-module ids are plain strings).
+model IvrFormLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  formId     String   @unique @db.Uuid
+  callId     String   @db.VarChar(64)
+  businessId String?  @db.VarChar(64)
+  path       String   @db.VarChar(16)
+  formType   String   @db.VarChar(16)
+  question   String   @db.VarChar(300)
+  status     String   @db.VarChar(16)
+  reserved   String?  @db.VarChar(16)
+  reason     String?  @db.VarChar(32)
+  value      Json?
+  label      String?  @db.VarChar(120)
+  digits     String   @db.VarChar(32)
+  attempts   Int
+  durationMs Int
+  createdAt  DateTime @default(now())
+
+  @@index([callId, createdAt])
+  @@index([businessId, createdAt])
+}

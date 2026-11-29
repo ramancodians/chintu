@@ -9,6 +9,17 @@ import {
 } from '../../../shared/locales';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { createOpenRouterClient, openRouterApiKey } from '../ai/openrouter-client';
+import {
+  ASK_KEYPAD_DESCRIPTION,
+  ASK_KEYPAD_PARAMETERS,
+  bindCallKeypad,
+  createClipAudio,
+  createStreamKeypad,
+  IVR_USAGE_RULES,
+  toFormSpec,
+  toToolResult,
+  type KeypadAudio,
+} from '../ivr-agent';
 import { getPreferredCallerLanguage, setCallerLanguage } from './caller-language';
 import {
   createReceptionConversation,
@@ -16,7 +27,7 @@ import {
   type SpeakReceptionText,
 } from './reception-conversation';
 import { openReceptionIntake, type QueueReceptionDetailsForm } from './reception-intake';
-import { callerAudioToPcm, createAssistantAudioEncoder } from './reception-live-audio';
+import { callerAudioToPcm, createAssistantAudioEncoder, phonePcmToMuLaw } from './reception-live-audio';
 import { createReceptionOpeningAudio } from './reception-opening-audio';
 import { createOpenRouterReceptionVoice } from './reception-openrouter';
 import { receptionProfiles } from './reception-profile';
@@ -83,6 +94,8 @@ interface Options {
     setCallerLanguage: typeof setCallerLanguage;
   };
   connectGemini?: (params: LiveConnectParameters) => Promise<LiveSession>;
+  /** IVR Agent prompt audio (defaults to the shared content-addressed clip cache). */
+  keypadAudio?: KeypadAudio;
 }
 
 interface CallTicket {
@@ -167,6 +180,7 @@ export function createReceptionLive(
     intakeProfiles = receptionProfiles,
     callerLanguage = { getPreferredCallerLanguage, setCallerLanguage },
     connectGemini,
+    keypadAudio,
   }: Options = {},
 ) {
   if (env.CHINTU_LIVE_ENABLED !== 'true') return;
@@ -207,6 +221,7 @@ export function createReceptionLive(
     apiKey && !usesOpenRouter
       ? new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } })
       : undefined;
+  const keypadClips = keypadAudio ?? createClipAudio({ publicBaseUrl });
   const tickets = new Map<string, CallTicket>();
   const active = new Map<string, () => void>();
   const recordingWrites = new Set<Promise<void>>();
@@ -289,6 +304,26 @@ export function createReceptionLive(
     };
     const log = (event: string, extra: Record<string, string | number> = {}) =>
       console.info('[chintu:live]', JSON.stringify({ callUuid: ticket.callId, event, ...extra }));
+    // IVR Agent: keypad forms play over this stream and take the call's dtmf frames while active.
+    const keypad = createStreamKeypad({
+      callId: ticket.callId,
+      io: {
+        async play(segments, signal) {
+          const parts = await Promise.all(segments.map((segment) => keypadClips.pcm(segment, signal)));
+          signal.throwIfAborted();
+          let bytes = 0;
+          for (const part of parts) {
+            const audio = phonePcmToMuLaw(part);
+            bytes += audio.length;
+            for (let offset = 0; offset < audio.length; offset += 1_600)
+              playAudio(audio.subarray(offset, offset + 1_600));
+          }
+          return bytes / 8;
+        },
+        stop: () => clearAudio(),
+      },
+    });
+    const unbindKeypad = bindCallKeypad(ticket.callId, keypad);
 
     function completeRecording(operation: Promise<void>, errorEvent: string) {
       const tracked = operation.catch(() => log(errorEvent)).finally(() => recordingWrites.delete(tracked));
@@ -312,6 +347,8 @@ export function createReceptionLive(
       clearTimeout(startTimeout);
       clearTimeout(callTimeout);
       active.delete(ticket.callId);
+      keypad.close();
+      unbindKeypad();
       if (recorder) completeRecording(recorder.finish(), 'recording_finish_failed');
       transcription?.abort();
       conversation?.close();
@@ -402,7 +439,8 @@ export function createReceptionLive(
         .then((result) => {
           if (ended || request.signal.aborted) return;
           transcriptionErrors = 0;
-          if (result) conversation?.onTranscript(result.text, result.language);
+          // Speech heard while a keypad form waits must not interrupt it.
+          if (result && !keypad.active()) conversation?.onTranscript(result.text, result.language);
         })
         .catch(() => {
           if (ended || request.signal.aborted) return;
@@ -451,7 +489,10 @@ export function createReceptionLive(
           ...(gateway
             ? { openRouter: gateway }
             : { apiKey: conversationKey!, model: geminiFlashLite ? GEMINI_RECEPTION_MODEL : undefined }),
-          system: `${instructions(initialLanguage, usesOpenRouter)} Your first greeting is already handled. Write only natural words to be spoken aloud, without Markdown, speech tags or stage directions.`,
+          system: `${instructions(initialLanguage, usesOpenRouter)} Your first greeting is already handled. Write only natural words to be spoken aloud, without Markdown, speech tags or stage directions.
+${IVR_USAGE_RULES}`,
+          askKeypad: (args, signal) => keypad.ask(toFormSpec(args), signal).then(toToolResult),
+          keypadTool: { description: ASK_KEYPAD_DESCRIPTION, parameters: ASK_KEYPAD_PARAMETERS },
           languages: LANGUAGES,
           language: initialLanguage ?? 'hi',
           preferredLanguage: gateway ? initialLanguage : undefined,
@@ -618,6 +659,9 @@ export function createReceptionLive(
           conversation?.onPlayedCheckpoint(frame.name);
           return;
         }
+        // A running keypad form owns the keypad; the recording opt-out (2) only applies outside forms.
+        if (frame.event === 'dtmf' && typeof frame.dtmf?.digit === 'string' && keypad.pushDigit(frame.dtmf.digit))
+          return;
         if (frame.event === 'dtmf' && frame.dtmf?.digit === '2' && !declined) {
           declined = true;
           earlyRecording.length = 0;
@@ -637,7 +681,7 @@ export function createReceptionLive(
         inputFrames++;
         const timestamp = Number(frame.media.timestamp);
         record({ track: 'caller', audio, timestamp: Number.isFinite(timestamp) ? timestamp : undefined });
-        if (speaking) deliverAudio(audio);
+        if (speaking && !keypad.active()) deliverAudio(audio);
         else if (queued.length < 50) queued.push(audio);
       } catch {
         finish('plivo_media_failed');
