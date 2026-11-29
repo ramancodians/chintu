@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ChintuLanguage } from '../../../shared/locales';
-import { openRouterModels } from '../../config/ai-models';
+import { openRouterModels, textProviderRouting } from '../../config/ai-models';
 import { createOpenRouterClient } from '../ai/openrouter-client';
 import { encodeWav } from '../audio-maker/wav';
 import { McpDomainError } from '../mcp/contracts';
@@ -138,7 +138,7 @@ export function createReceptionTranscriber({
                   type: 'json_schema',
                   json_schema: { name: 'reception_call_summary', strict: true, schema: responseSchema },
                 },
-                provider: { require_parameters: true },
+                provider: { ...textProviderRouting, require_parameters: true },
                 max_tokens: 1_400,
               },
               30_000,

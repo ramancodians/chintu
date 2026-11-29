@@ -52,6 +52,14 @@ export const getCurrentTimeTool: ToolDefinition<{ timezone?: string }> = {
 
 export const defaultTools: ToolDefinition<any>[] = [getCurrentTimeTool];
 
+/**
+ * Module-contributed Assistant tools (e.g. the Organiser's organiser_* tools). Call from backend/index.ts BEFORE
+ * createAiEngine so the shared engine's registry includes them; the dev /agents page reads defaultTools too.
+ */
+export function registerDefaultTools(...tools: ToolDefinition<any>[]): void {
+  for (const tool of tools) if (!defaultTools.some((t) => t.name === tool.name)) defaultTools.push(tool);
+}
+
 export function createDefaultToolRegistry(): ToolRegistry {
   return new ToolRegistry(defaultTools);
 }

@@ -28,7 +28,7 @@ import {
   type GroundingMetadata,
 } from '@google/genai';
 import { randomUUID } from 'node:crypto';
-import { aiAgents, openRouterModels, type AiModelLevel } from '../../config/ai-models';
+import { aiAgents, openRouterModels, textProviderRouting, type AiModelLevel } from '../../config/ai-models';
 import { getAiCreditMeter, recordAiSupplierCost } from '../ai-credits/metering';
 import { computeCostUsd, MODEL_TIMEOUT_MS, THINKING_LEVEL } from './config';
 import { createOpenRouterClient, openRouterApiKey } from './openrouter-client';
@@ -336,7 +336,8 @@ async function runOpenRouterAgent(
         model: model.model,
         messages,
         ...(request.maxOutputTokens ? { max_tokens: request.maxOutputTokens } : {}),
-        ...(declarations.length ? { tools: declarations, provider: { require_parameters: true } } : {}),
+        provider: { ...textProviderRouting, ...(declarations.length ? { require_parameters: true } : {}) },
+        ...(declarations.length ? { tools: declarations } : {}),
       }, { signal });
       if (!response.ok) throw new ProviderError('Model request failed', 'provider_http_error', response.status);
       reply = await response.json() as RouterChatReply;

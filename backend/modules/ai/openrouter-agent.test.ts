@@ -96,7 +96,7 @@ test('OpenRouter assistant calls only registered tools, replays their outputs, a
 
   expect(records).toEqual(['call-test']);
   expect(calls[0]?.model).toBe(openRouterModels.text.balanced);
-  expect(calls[0]?.provider).toEqual({ data_collection: 'deny', require_parameters: true });
+  expect(calls[0]?.provider).toEqual({ data_collection: 'deny', require_parameters: true, sort: 'price' });
   expect(calls[1]?.messages[1]?.reasoning_details[0]?.data).toBe('test-detail');
   expect(calls[1]?.messages[2]).toMatchObject({
     role: 'tool',

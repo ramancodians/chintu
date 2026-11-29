@@ -1,15 +1,12 @@
 /**
- * AI model configuration: Gemini through Google ADK (`@google/adk`) with a Gemini API key. Hardcoded on purpose
- * (no env sprawl). The only env inputs are GEMINI_API_KEY (turns Gemini on) and the optional AI_MODEL override.
+ * AI runtime configuration. Model ids live in `backend/config/ai-models.ts`: every text agent runs on DeepSeek v4.1
+ * Flash through OpenRouter (`OPENROUTER_API_KEY`), routed to the cheapest provider. Hardcoded on purpose (no env
+ * sprawl). The Gemini entries below remain for the ADK path (offline tests and injected Gemini models).
  */
+import { openRouterModels } from '../../config/ai-models';
 
-/**
- * Gemini 3.8 Flash: Google's current Flash model ("most intelligent Flash model … for autonomous agents"). Supports
- * function calling and Grounding with Google Search. Same id on the Gemini API and Vertex AI. Sources:
- * ai.google.dev/gemini-api/docs/pricing and docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-8-flash
- * (checked 2026-11-20).
- */
-export const DEFAULT_MODEL = 'gemini-3.8-flash';
+/** Default text agent model (DeepSeek v4.1 Flash via OpenRouter). */
+export const DEFAULT_MODEL: string = openRouterModels.text.fast;
 
 /** Per model call. */
 export const MODEL_TIMEOUT_MS = 120_000;
@@ -38,6 +35,8 @@ interface PriceWindow {
  * not included here.
  */
 export const MODEL_PRICES: Record<string, PriceWindow[]> = {
+  // Fallback only: OpenRouter normally returns usage.cost. Cheapest provider on 2026-11-29: $0.0507 in / $0.2028 out.
+  'deepseek/deepseek-v4.1-flash': [{ input: 0.0507, cachedInput: 0.0507, output: 0.2028 }],
   'gemini-3.8-flash': [
     { input: 0.75, cachedInput: 0.075, output: 3.75 },
     { from: '2027-01-01', input: 1.5, cachedInput: 0.15, output: 7.5 },

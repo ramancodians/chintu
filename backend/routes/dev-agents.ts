@@ -1,0 +1,206 @@
+/**
+ * DEV ONLY: GET /api/dev/agents — every agent in Chintu, its tools and the exact instructions it follows.
+ * Pulled from the real code (prompt builders, MCP registry), so it stays truthful. Mounted only when
+ * NODE_ENV !== 'production' (see backend/index.ts); powers the frontend /agents page.
+ */
+import { Router } from 'express';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { featureForTool } from '../../shared/features';
+import { DEFAULT_MODEL } from '../modules/ai/config';
+import { TTS_MODEL } from '../modules/audio-maker/config';
+import { IMAGE_MODEL } from '../modules/image-maker/config';
+import { DEFAULT_MAX_STEPS } from '../modules/ai/engine';
+import { buildSystemPrompt, GENERIC_SYSTEM_PROMPT } from '../modules/ai/system-prompt';
+import { defaultTools } from '../modules/ai/tools/registry';
+import {
+  buildAudioMakerPrompt,
+  describeAudioMakerAgentTools,
+  MAX_AUDIO_JOB_CLIPS,
+} from '../modules/audio-maker/service';
+import { buildImageMakerPrompt, describeImageMakerAgentTools } from '../modules/image-maker/service';
+import { PROFILER_SYSTEM_PROMPT } from '../modules/business-profiler/merge';
+import { buildListingSearchPrompt } from '../modules/business-profiler/sources/web-search';
+import { INSTRUCTIONS as MCP_INSTRUCTIONS } from '../modules/mcp/server';
+import { createMcpRegistry, type McpRegisteredTool } from '../modules/mcp/registry';
+import { MAX_SCHEDULED_JOBS_PER_BUSINESS, ORGANISER_SYSTEM_PROMPT, organiserAssistantTools } from '../modules/organiser';
+import { buildRunInstruction } from '../modules/organiser/prompt';
+import type { McpModuleContribution } from '../modules/mcp/contracts';
+
+const MODULES_DIR = path.join(import.meta.dir, '../modules');
+
+/** First prose paragraph of a module README (skips the title and headings). */
+function readmeSummary(module: string): string | null {
+  try {
+    const text = readFileSync(path.join(MODULES_DIR, module, 'README.md'), 'utf8');
+    const paragraphs = text.split(/\r?\n\s*\r?\n/).map((p) => p.trim());
+    const first = paragraphs.find((p) => p && !p.startsWith('#') && !p.startsWith('```'));
+    return first ? first.replace(/\*\*|`/g, '').replace(/\s+/g, ' ') : null;
+  } catch {
+    return null;
+  }
+}
+
+const describeTool = (tool: McpRegisteredTool) => {
+  const readOnly = tool.annotations?.readOnlyHint ?? !/^(prepare_|commit_)/.test(tool.name);
+  return {
+    name: tool.name,
+    description: tool.description,
+    scope: tool.scope,
+    requiredScopes: tool.requiredScopes ?? [],
+    ownerOnly: !!tool.ownerOnly,
+    kind: tool.name.startsWith('prepare_') ? 'prepare' : readOnly ? 'read' : 'write',
+    feature: featureForTool(tool.name) ?? null,
+    inputSchema: tool.inputSchema,
+  };
+};
+
+const SAMPLE_BUSINESS = { name: 'Glow Studio', industry: 'salon' };
+
+export function createDevAgentsRouter(contributions: Record<string, McpModuleContribution>) {
+  const router = Router();
+
+  router.get('/agents', (_req, res) => {
+    const model = DEFAULT_MODEL;
+    const registry = createMcpRegistry(Object.values(contributions));
+    const coreTools = registry.tools.filter((t) => t.core).map(describeTool);
+
+    const aiAgents = [
+      {
+        id: 'assistant',
+        name: 'Assistant',
+        type: 'ai-agent',
+        module: 'ai',
+        model,
+        maxSteps: DEFAULT_MAX_STEPS,
+        summary: readmeSummary('ai'),
+        tools: defaultTools.map(({ name, description }) => ({ name, description })),
+        instructions: [
+          { label: 'Generic (no business)', text: GENERIC_SYSTEM_PROMPT },
+          { label: `Example: ${SAMPLE_BUSINESS.name} (${SAMPLE_BUSINESS.industry})`, text: buildSystemPrompt(SAMPLE_BUSINESS) },
+        ],
+      },
+      {
+        id: 'organiser',
+        name: 'Organiser',
+        type: 'ai-agent',
+        module: 'organiser',
+        model,
+        maxSteps: DEFAULT_MAX_STEPS,
+        summary: readmeSummary('organiser'),
+        tools: [
+          ...organiserAssistantTools.map(({ name, description }) => ({ name, description: `[Assistant] ${description}` })),
+          ...(contributions.organiser?.mcpTools ?? []).map(({ name, description }) => ({
+            name,
+            description: `[MCP] ${description}`,
+          })),
+        ],
+        instructions: [
+          { label: `Organiser agent (max ${MAX_SCHEDULED_JOBS_PER_BUSINESS} jobs)`, text: ORGANISER_SYSTEM_PROMPT },
+          {
+            label: 'Scheduled run (prepended to the stored prompt on each fire)',
+            text: buildRunInstruction({ name: 'Order stock', timezone: 'Asia/Kolkata' }, '1 Dec 2026, 09:00'),
+          },
+        ],
+      },
+      {
+        id: 'audio-maker',
+        name: 'Audio Maker',
+        type: 'ai-agent',
+        module: 'audio-maker',
+        model,
+        mediaModel: TTS_MODEL,
+        maxSteps: 16,
+        summary: readmeSummary('audio-maker'),
+        tools: describeAudioMakerAgentTools(),
+        instructions: [
+          {
+            label: `Example: ${SAMPLE_BUSINESS.name}`,
+            text: `${buildAudioMakerPrompt(SAMPLE_BUSINESS)} This request allows up to ${MAX_AUDIO_JOB_CLIPS} new clips.`,
+          },
+        ],
+      },
+      {
+        id: 'image-maker',
+        name: 'Image Maker',
+        type: 'ai-agent',
+        module: 'image-maker',
+        model,
+        mediaModel: IMAGE_MODEL,
+        maxSteps: 5,
+        summary: readmeSummary('image-maker'),
+        tools: describeImageMakerAgentTools(),
+        instructions: [{ label: 'Example: 1 image, 1K', text: buildImageMakerPrompt(1, '1K') }],
+      },
+      {
+        id: 'business-profiler',
+        name: 'Business Profiler',
+        type: 'ai-agent',
+        module: 'business-profiler',
+        model,
+        maxSteps: 2,
+        summary: readmeSummary('business-profiler'),
+        tools: [{ name: 'web', description: 'OpenRouter web search (Exa, 5 results; listing discovery only).' }],
+        instructions: [
+          { label: 'Profile merge (system)', text: PROFILER_SYSTEM_PROMPT },
+          { label: 'Listing search (prompt, example)', text: buildListingSearchPrompt('Glow Studio Jaipur') },
+        ],
+      },
+      {
+        id: 'mcp-server',
+        name: 'MCP Server (external clients)',
+        type: 'ai-agent',
+        module: 'mcp',
+        model: 'Client-side (Claude / ChatGPT / Codex)',
+        maxSteps: null,
+        summary: readmeSummary('mcp'),
+        tools: coreTools.map(({ name, description }) => ({ name, description })),
+        instructions: [{ label: 'Server instructions sent on connect', text: MCP_INSTRUCTIONS }],
+      },
+      {
+        id: 'ai-answering',
+        name: 'AI Call Answering',
+        type: 'ai-agent',
+        module: 'calling',
+        model: null,
+        maxSteps: null,
+        summary:
+          'Interface only (calling/ai-answering.ts AiAnsweringHook). No receptionist agent or prompt is wired in Chintu yet.',
+        tools: [],
+        instructions: [],
+      },
+    ];
+
+    const toolkits = [
+      ...Object.entries(contributions).map(([module, contribution]) => ({
+        id: `mcp:${module}`,
+        name: module,
+        type: 'mcp-toolkit',
+        module,
+        summary: readmeSummary(module),
+        tools: (contribution.mcpTools as McpRegisteredTool[]).map(describeTool),
+        operations: (contribution.mcpOperations ?? []).map((op) => ({ action: op.action, scopes: op.scopes })),
+      })),
+      {
+        id: 'mcp:mcp-call-bridge',
+        name: 'mcp-call-bridge',
+        type: 'mcp-toolkit',
+        module: 'mcp-call-bridge',
+        summary: readmeSummary('mcp-call-bridge'),
+        tools: [],
+        operations: [],
+      },
+    ];
+
+    res.json({
+      model,
+      llmProvider: 'openrouter (provider sort: price, require_parameters)',
+      agents: aiAgents,
+      toolkits,
+      coreTools,
+      totals: { agents: aiAgents.length, toolkits: toolkits.length, mcpTools: registry.tools.length },
+    });
+  });
+
+  return router;
+}

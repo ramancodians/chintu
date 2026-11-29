@@ -17,7 +17,8 @@ import { cloudflareSafeStatus } from './middleware/cloudflare-safe-status';
 import { createHealthRouter } from './routes/health';
 import { createLocalAdminRouter, localAdminToken } from './routes/local-admin';
 import { createAuthRouter } from './routes/auth';
-import { createAiEngine, createAiRouter } from './modules/ai';
+import { createDevAgentsRouter } from './routes/dev-agents';
+import { createAiEngine, createAiRouter, registerDefaultTools } from './modules/ai';
 import { createLocalAdminBusinessMutations } from './modules/admin/business-deletion';
 import { createLocalAdminUserMutations } from './modules/admin/mutations';
 import { createAuditLog } from './modules/audit';
@@ -100,6 +101,8 @@ import * as businessProfilerMcp from './modules/business-profiler/mcp-tools';
 import * as knowledgeBaseMcp from './modules/knowledge-base/mcp-tools';
 import * as audioMakerMcp from './modules/audio-maker/mcp-tools';
 import * as imageMakerMcp from './modules/image-maker/mcp-tools';
+import * as organiserMcp from './modules/organiser/mcp-tools';
+import { createOrganiserRouter, organiserAssistantTools, startOrganiser } from './modules/organiser';
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -231,6 +234,8 @@ async function main() {
   app.use(express.json({ limit: '5mb' }));
 
   // Feature modules: one shared instance each so modules can call one another in-process.
+  // Organiser (reminders / scheduled agent tasks) tools for the in-app Assistant; must precede createAiEngine.
+  registerDefaultTools(...organiserAssistantTools);
   const ai = createAiEngine({ prisma });
   aiMcp.configureAiMcp({ engine: ai, prisma });
   const aiCredits = new AiCreditService(prisma);
@@ -379,6 +384,7 @@ async function main() {
   );
   // Per-business Obsidian-compatible vault (Markdown + Bases). Read-only API; notes are generated server-side.
   app.use('/api/knowledge-base', generalLimiter, createKnowledgeBaseRouter(jwtSecret, knowledgeBase));
+  app.use('/api/organiser', generalLimiter, createOrganiserRouter(prisma, jwtSecret));
   // audio-maker (Gemini TTS call prompts + IVR) and image-maker (Nano Banana, on-brand). Public file routes serve
   // prompts to the telephony provider and images to pages; ids are unguessable.
   app.use('/api/audio', generalLimiter, createAudioPublicRouter(prisma));
@@ -388,28 +394,32 @@ async function main() {
 
   // MCP is the main surface ("Business MCP in 5 minutes"): remote MCP at /mcp (OAuth) + WebMCP session API,
   // sharing one tool registry. Every tool acts on the business bound to the principal.
+  const mcpContributions = {
+    business: businessMcp,
+    messages: guardDirectMessageContribution(messagesMcp, communicationsOptions),
+    calling: callingMcp,
+    'reception-transcription': createReceptionTranscriptionMcp(),
+    payments: paymentsMcp,
+    website: websiteMcp,
+    members: membersMcp,
+    ai: aiMcp,
+    'ai-credits': createAiCreditMcp(aiCredits, creditPricing),
+    'business-profiler': businessProfilerMcp,
+    'knowledge-base': knowledgeBaseMcp,
+    'audio-maker': audioMakerMcp,
+    'image-maker': imageMakerMcp,
+    'mcp-sales': salesMcp,
+    'mcp-communications': createCommunicationsMcp(communicationsOptions),
+    'mcp-presence': presenceMcp,
+    'mcp-owner': ownerMcp,
+    organiser: organiserMcp,
+  };
   mountMcp(app, prisma, jwtSecret, {
-    contributions: [
-      businessMcp,
-      guardDirectMessageContribution(messagesMcp, communicationsOptions),
-      callingMcp,
-      createReceptionTranscriptionMcp(),
-      paymentsMcp,
-      websiteMcp,
-      membersMcp,
-      aiMcp,
-      createAiCreditMcp(aiCredits, creditPricing),
-      businessProfilerMcp,
-      knowledgeBaseMcp,
-      audioMakerMcp,
-      imageMakerMcp,
-      salesMcp,
-      createCommunicationsMcp(communicationsOptions),
-      presenceMcp,
-      ownerMcp,
-    ],
+    contributions: Object.values(mcpContributions),
     resolveTimezone: resolveBusinessTimezone,
   });
+  // DEV ONLY: agent/tool/prompt catalog for the frontend /agents page.
+  if (!isProduction) app.use('/api/dev', createDevAgentsRouter(mcpContributions));
 
   app.use('/api', generalLimiter, (_req: Request, res: Response) => {
     res.status(404).json({ error: 'Not found' });
@@ -454,6 +464,23 @@ async function main() {
   const stopMarketingWorker = startOwnerMarketingWorker(prisma);
   const stopCallingReadBridge = callingReadBridge?.start(prisma);
   chintuWhatsApp?.start();
+  // Organiser scheduler (BullMQ on REDIS_URL). Fired runs are delivered as INTERNAL messages to the job's creator.
+  const stopOrganiser = await startOrganiser({
+    prisma,
+    engine: ai,
+    deliver: async ({ businessId, userId, jobName, text }) => {
+      await messages.startConversation(
+        {
+          businessId,
+          channel: 'INTERNAL',
+          contactPhone: `organiser:${userId}`,
+          contactName: 'Organiser',
+          body: `Organiser: ${jobName}\n\n${text}`,
+        },
+        { author: 'AI' },
+      );
+    },
+  });
 
   const shutdown = async () => {
     await Promise.all([
@@ -462,6 +489,7 @@ async function main() {
       stopCallingReadBridge?.(),
       receptionLive?.close(),
       chintuWhatsApp?.close(),
+      stopOrganiser(),
     ]);
     await whatsApp.web.shutdown();
     await new Promise<void>((resolve) => server.close(() => resolve()));

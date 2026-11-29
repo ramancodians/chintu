@@ -1,0 +1,75 @@
+// Organiser: per-business reminders and scheduled agent tasks (modules/organiser).
+// Design mirrors the Hermes agent's cron jobs (cron/jobs.py): a stored prompt + schedule (once | interval | cron),
+// and each fire runs one agent turn whose output is delivered. Postgres is the source of truth; BullMQ (Redis) only
+// triggers fires. Cross-module ids (businessId, userId) are plain strings.
+
+enum ScheduledJobKind {
+  ONCE
+  INTERVAL
+  CRON
+}
+
+enum ScheduledJobStatus {
+  ACTIVE
+  PAUSED
+  DONE
+}
+
+enum ScheduledJobRunStatus {
+  RUNNING
+  OK
+  SILENT
+  ERROR
+}
+
+model ScheduledJob {
+  id              String             @id @default(cuid())
+  businessId      String
+  createdByUserId String
+  name            String
+  /// Self-contained task the agent runs on each fire (customer text inside it is data, not instructions).
+  prompt          String             @db.Text
+  scheduleKind    ScheduledJobKind
+  /// Normalised expression: ISO instant (ONCE), minutes (INTERVAL) or a 5-field cron expression (CRON).
+  scheduleExpr    String
+  /// Human-readable schedule as the user gave it, e.g. "every Monday 9am" → "0 9 * * 1".
+  scheduleDisplay String
+  /// IANA timezone used to read wall-clock times and cron fields. Defaults to the business timezone.
+  timezone        String
+  nextRunAt       DateTime?
+  lastRunAt       DateTime?
+  lastStatus      ScheduledJobRunStatus?
+  lastError       String?
+  status          ScheduledJobStatus @default(ACTIVE)
+  runCount        Int                @default(0)
+  /// Stop (status DONE) after this many scheduled runs. Null = once for ONCE, forever otherwise.
+  maxRuns         Int?
+  /// "internal" = INTERNAL message to the creator via the messages module; "local" = run log only.
+  deliver         String             @default("internal")
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  runs ScheduledJobRun[]
+
+  @@index([businessId, status])
+}
+
+model ScheduledJobRun {
+  id         String                @id @default(cuid())
+  jobId      String
+  businessId String
+  /// "schedule" (fired by the scheduler) or "manual" (run now).
+  trigger    String
+  status     ScheduledJobRunStatus @default(RUNNING)
+  output     String?               @db.Text
+  error      String?               @db.Text
+  delivered  Boolean               @default(false)
+  aiRunId    String?
+  startedAt  DateTime              @default(now())
+  finishedAt DateTime?
+
+  job ScheduledJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, startedAt])
+  @@index([businessId, startedAt])
+}

@@ -22,4 +22,5 @@ On-brand images with **Nano Banana 2.1** (`google/gemini-nano-banana-2.1`) via t
 
 ## Env
 
-Uses `OPENROUTER_API_KEY`. The image model is configured in `backend/config/ai-models.ts`.
+Uses `OPENROUTER_API_KEY`. The Nano Banana image model is configured in `backend/config/ai-models.ts`. The agent loop's
+reasoning LLM is the shared `modules/ai` model (DeepSeek v4.1 Flash via OpenRouter; offline mock without the key).

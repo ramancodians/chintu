@@ -3,16 +3,23 @@ export const aiModelLevels = ['fast', 'balanced', 'advanced'] as const;
 export type AiModelLevel = (typeof aiModelLevels)[number];
 
 export const openRouterModels = {
+  // Raman 2026-11-29: every text agent LLM runs on DeepSeek v4.1 Flash (cheapest tool-capable provider).
+  // `balanced` / `advanced` are paid AI-plan upgrades only; with no plan every agent runs on `fast`.
   text: {
-    fast: 'google/gemini-3.1-flash-lite',
+    fast: 'deepseek/deepseek-v4.1-flash',
     balanced: 'openai/gpt-5.4-mini',
     advanced: 'anthropic/claude-sonnet-4.6',
   },
+  // The live phone reception conversation is a realtime voice path and stays on Gemini Flash-Lite.
+  voice: 'google/gemini-3.1-flash-lite',
   transcription: 'elevenlabs/scribe-v2',
   receptionTranscription: 'elevenlabs/scribe-v2',
   speech: { model: 'google/gemini-3.1-flash-tts-preview', voice: 'Charon', pcmSampleRate: 24_000 },
   image: 'google/gemini-nano-banana-2.1',
 } as const;
+
+/** OpenRouter provider routing for text agents: always the cheapest provider that supports every sent parameter. */
+export const textProviderRouting = { sort: 'price' } as const;
 
 export const aiAgents = {
   assistant: { level: 'fast', maximumSteps: 8 },

@@ -1,5 +1,5 @@
 import { chintuLanguage, type ChintuLanguage } from '../../../shared/locales';
-import { aiAgents, openRouterModels } from '../../config/ai-models';
+import { openRouterModels } from '../../config/ai-models';
 import { receptionCopy } from '../../config/reception-copy';
 import type { createOpenRouterClient } from '../ai/openrouter-client';
 import { phonePcmToMuLaw } from './reception-live-audio';
@@ -146,7 +146,7 @@ export function createReceptionConversation(options: Options) {
   ) {
     const body = {
       ...(openRouter
-        ? { model: openRouterModels.text[aiAgents.reception.level], reasoning: { effort: 'minimal' } }
+        ? { model: openRouterModels.voice, reasoning: { effort: 'minimal' } }
         : {
             model: options.model ?? 'deepseek-flash',
             ...(gemini ? { reasoning_effort: 'minimal' } : { thinking: { type: 'disabled' } }),

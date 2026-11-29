@@ -417,17 +417,27 @@ async function runImageBatch(
     userId: input.userId,
     businessId: input.businessId,
     channel: input.channel ?? 'image-maker',
-    system: [
-      'You are image-maker, the brand designer for this business. First call get_brand_kit.',
-      'If there is no brand kit, do NOT make images: reply asking the user for the missing branding details',
-      `(${Object.keys(BRAND_KIT_FIELDS).join(', ')}).`,
-      `Otherwise turn the brief into at most ${maxImages} ${batch.size} image(s) with make_image: write a precise scene and layout,`,
-      'put any on-image text in quotes, pick the aspect ratio for the purpose (1:1 or 4:5 social, 9:16 stories,',
-      '16:9 banners). Never invent prices, offers, phone numbers or claims that are not in the brief.',
-      'Finish with a short summary listing each image URL.',
-    ].join(' '),
+    system: buildImageMakerPrompt(maxImages, batch.size),
     messages: [{ role: 'user', content: input.brief }],
   });
+}
+
+/** Pure prompt builder (also shown on the dev /agents page). */
+export function buildImageMakerPrompt(maxImages: number, size: ImageSize): string {
+  return [
+    'You are image-maker, the brand designer for this business. First call get_brand_kit.',
+    'If there is no brand kit, do NOT make images: reply asking the user for the missing branding details',
+    `(${Object.keys(BRAND_KIT_FIELDS).join(', ')}).`,
+    `Otherwise turn the brief into at most ${maxImages} ${size} image(s) with make_image: write a precise scene and layout,`,
+    'put any on-image text in quotes, pick the aspect ratio for the purpose (1:1 or 4:5 social, 9:16 stories,',
+    '16:9 banners). Never invent prices, offers, phone numbers or claims that are not in the brief.',
+    'Finish with a short summary listing each image URL.',
+  ].join(' ');
+}
+
+/** Agent-internal tools (name + description only), for the dev /agents page. */
+export function describeImageMakerAgentTools() {
+  return agentTools(imageBatch('1K', 1)).map(({ name, description }) => ({ name, description }));
 }
 
 const imageFeature = (size: ImageSize) =>

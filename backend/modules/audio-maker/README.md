@@ -25,5 +25,6 @@ Audio-maker generates prerecorded call and IVR clips through the OpenRouter Spee
 
 ## Env
 
-Uses `OPENROUTER_API_KEY` and the speech model in `backend/config/ai-models.ts`. Public URLs use the API origin from `modules/mcp/config.ts`
+Uses `OPENROUTER_API_KEY` and the Gemini speech model in `backend/config/ai-models.ts` for synthesis. The agent loop's
+reasoning LLM is the shared `modules/ai` model (DeepSeek v4.1 Flash via OpenRouter; offline mock without the key). Public URLs use the API origin from `modules/mcp/config.ts`
 (`D10_MCP_BASE_URL` / `APP_URL`), which must be reachable by Plivo in production.
