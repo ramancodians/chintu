@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 export const businessHermesProfileVersion = 1;
 export const businessAgentMcpClientId = 'chintu-hermes';
+export const managedBusinessAgentDemandWindowMs = 5 * 60_000;
 
 export function businessAgentMcpGrantId(generation: number): string {
   return `hermes-web:${generation}`;

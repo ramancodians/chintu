@@ -1,4 +1,7 @@
-import { businessHermesProfileVersion } from '../../config/business-agents';
+import {
+  businessHermesProfileVersion,
+  managedBusinessAgentDemandWindowMs,
+} from '../../config/business-agents';
 import type { BusinessAgentStatus, PrismaClient } from '../../generated/prisma/client';
 
 type DiagnosticsDb = Pick<PrismaClient, '$queryRaw'>;
@@ -20,6 +23,8 @@ interface DiagnosticsRow {
   failed: number;
   ineligible: number;
   claimable: number;
+  managedClaimable: number;
+  oldestManagedDemandAt: Date | null;
   oldestClaimableAt: Date | null;
   readyWithTimestamp: number;
   expiredStarting: number;
@@ -50,7 +55,7 @@ export async function getBusinessAgentDiagnostics(
     WITH clock AS (SELECT statement_timestamp() AT TIME ZONE 'UTC' AS now_utc),
     candidates AS MATERIALIZED (
       SELECT "businessId", "ownerUserId", "profileVersion", "status", "leaseExpiresAt",
-             "retryAt", "readyAt", "updatedAt"
+             "retryAt", "readyAt", "updatedAt", "lastRequestedAt"
       FROM "BusinessAgent"
       ORDER BY "businessId"
       LIMIT ${sampleLimit + 1}
@@ -60,7 +65,7 @@ export async function getBusinessAgentDiagnostics(
     ),
     scoped AS (
       SELECT agent."status", agent."leaseExpiresAt", agent."retryAt", agent."readyAt",
-             agent."updatedAt", clock.now_utc AS observed_at,
+             agent."updatedAt", agent."lastRequestedAt", clock.now_utc AS observed_at,
              (agent."profileVersion" = ${businessHermesProfileVersion}
               AND business."onboardedAt" IS NOT NULL AND owner."isVerified" IS TRUE) AS eligible
       FROM sample agent
@@ -77,6 +82,12 @@ export async function getBusinessAgentDiagnostics(
           WHEN eligible AND "status" = 'FAILED' AND "retryAt" <= observed_at THEN "retryAt"
         END AS claimable_at
       FROM scoped
+    ),
+    managed AS (
+      SELECT *,
+        claimable_at IS NOT NULL AND "lastRequestedAt" >=
+          observed_at - ${managedBusinessAgentDemandWindowMs} * INTERVAL '1 millisecond' AS managed_claimable
+      FROM claimability
     )
     SELECT (SELECT now_utc FROM clock) AS "observedAt",
            (SELECT COUNT(*) > ${sampleLimit} FROM candidates) AS truncated,
@@ -87,13 +98,15 @@ export async function getBusinessAgentDiagnostics(
            COUNT(*) FILTER (WHERE eligible AND "status" = 'FAILED')::int AS failed,
            COUNT(*) FILTER (WHERE NOT eligible)::int AS ineligible,
            COUNT(claimable_at)::int AS claimable,
+           COUNT(*) FILTER (WHERE managed_claimable)::int AS "managedClaimable",
+           MIN("lastRequestedAt") FILTER (WHERE managed_claimable) AS "oldestManagedDemandAt",
            MIN(claimable_at) AS "oldestClaimableAt",
            COUNT(*) FILTER (WHERE eligible AND "status" = 'READY' AND "readyAt" IS NOT NULL)::int AS "readyWithTimestamp",
            COUNT(*) FILTER (WHERE "status" = 'STARTING' AND claimable_at IS NOT NULL)::int AS "expiredStarting",
            COUNT(*) FILTER (WHERE "status" = 'FAILED' AND claimable_at IS NOT NULL)::int AS "dueRetries",
            COUNT(*) FILTER (WHERE eligible AND "status" = 'FAILED' AND "retryAt" > observed_at)::int AS "retryBackoff",
            COUNT(*) FILTER (WHERE eligible AND "status" = 'READY' AND "readyAt" IS NULL)::int AS "incompleteReady"
-    FROM claimability
+    FROM managed
   `;
   if (!row) throw new Error('Business agent diagnostics snapshot unavailable.');
 
@@ -110,6 +123,8 @@ export async function getBusinessAgentDiagnostics(
     },
     queue: {
       claimable: row.claimable,
+      managedClaimable: row.managedClaimable,
+      oldestManagedDemandAt: row.oldestManagedDemandAt?.toISOString() ?? null,
       oldestClaimableAt: row.oldestClaimableAt?.toISOString() ?? null,
       oldestClaimableAgeMs: row.oldestClaimableAt
         ? Math.max(0, row.observedAt.getTime() - row.oldestClaimableAt.getTime())

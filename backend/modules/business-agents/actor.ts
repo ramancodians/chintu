@@ -15,6 +15,7 @@ export interface ResolvedBusinessAgentActor {
   actor: 'owner' | 'staff';
   profileName: string;
   generation: number;
+  runtimeLeaseToken: string | null;
 }
 
 /** Resolve the verified session subject's rights against the requested business and its current runtime. */
@@ -23,6 +24,7 @@ export async function resolveBusinessAgentActor(
   userId: string,
   businessId: string,
   resolveTimezone: ResolveTimezone = resolveBusinessTimezone,
+  { requireReady = true }: { requireReady?: boolean } = {},
 ): Promise<ResolvedBusinessAgentActor | null> {
   if (!userId || !businessId) return null;
 
@@ -36,11 +38,10 @@ export async function resolveBusinessAgentActor(
         where: {
           businessId,
           profileVersion: businessHermesProfileVersion,
-          status: 'READY',
-          readyAt: { not: null },
+          ...(requireReady ? { status: 'READY', readyAt: { not: null } } : {}),
           business: { onboardedAt: { not: null }, user: { isVerified: true } },
         },
-        select: { ownerUserId: true, profileName: true, generation: true },
+        select: { ownerUserId: true, profileName: true, generation: true, leaseToken: true },
       });
       if (!agent || agent.profileName !== businessHermesProfile(businessId).name) return null;
 
@@ -61,6 +62,7 @@ export async function resolveBusinessAgentActor(
         actor: userId === rights.businessOwnerUserId ? 'owner' : 'staff',
         profileName: agent.profileName,
         generation: agent.generation,
+        runtimeLeaseToken: agent.leaseToken,
         principal: {
           subjectUserId: userId,
           businessOwnerUserId: rights.businessOwnerUserId,

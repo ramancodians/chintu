@@ -10,6 +10,7 @@ import type { McpExecutor } from '../mcp/executor';
 import { resolveBusinessAgentActor, type ResolvedBusinessAgentActor } from './actor';
 import type { HermesRuntime } from './hermes-client';
 import { businessAgentTurnDeadlineMs, createOwnerAgentTools } from './owner-tools';
+import { admitBusinessAgentUse, releaseBusinessAgentUse } from './runtime-demand';
 
 const businessId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const turnBody = z
@@ -43,8 +44,8 @@ export function createOwnerAgentRouter(
     next();
   });
 
-  function refreshActor(req: Request, id: string) {
-    return () => resolveBusinessAgentActor(db, (req as UserAuthedRequest).userId, id);
+  function signedInUserId(req: Request) {
+    return (req as UserAuthedRequest).userId;
   }
 
   router.post('/:businessId/turn', async (req, res) => {
@@ -54,10 +55,24 @@ export function createOwnerAgentRouter(
       res.status(400).json({ code: 'INVALID_REQUEST' });
       return;
     }
-    const currentActor = refreshActor(req, id.data);
-    const actor = await currentActor();
+    const userId = signedInUserId(req);
+    const actor = await resolveBusinessAgentActor(db, userId, id.data, undefined, { requireReady: false });
     if (!actor) {
       res.status(403).json({ code: 'BUSINESS_AGENT_UNAVAILABLE' });
+      return;
+    }
+    const requestKey = JSON.stringify([userId, id.data, input.data.conversation_id, input.data.request_id]);
+    const admission = await admitBusinessAgentUse(db, {
+      businessId: id.data,
+      ownerUserId: actor.principal.businessOwnerUserId,
+      generation: actor.generation,
+      requestKey,
+      kind: 'OWNER',
+    });
+    if (admission.status !== 'reserved') {
+      if (admission.status === 'waiting') res.status(202).json({ code: 'BUSINESS_AGENT_WAKING' });
+      else if (admission.status === 'busy') res.status(409).json({ code: 'BUSINESS_AGENT_BUSY' });
+      else res.status(403).json({ code: 'BUSINESS_AGENT_UNAVAILABLE' });
       return;
     }
     const cancelled = new AbortController();
@@ -66,10 +81,18 @@ export function createOwnerAgentRouter(
     };
     res.once('close', onClose);
     const signal = AbortSignal.any([cancelled.signal, AbortSignal.timeout(businessAgentTurnDeadlineMs)]);
-    try {
+    const runTurn = async () => {
+      if (res.destroyed) cancelled.abort();
+      const heldActor = async () => {
+        const current = await resolveBusinessAgentActor(db, userId, id.data);
+        return current?.runtimeLeaseToken === admission.use.runtimeLeaseToken ? current : null;
+      };
+      const readyActor = await heldActor();
+      if (!readyActor) throw new McpDomainError('FORBIDDEN', 'The business runtime changed.');
+      signal.throwIfAborted();
       const result = await tools.turn(
-        actor,
-        currentActor,
+        readyActor,
+        heldActor,
         {
           conversationId: input.data.conversation_id,
           requestId: input.data.request_id,
@@ -80,7 +103,15 @@ export function createOwnerAgentRouter(
         signal,
       );
       signal.throwIfAborted();
-      res.json(result);
+      return result;
+    };
+    try {
+      const result = await runTurn().finally(() =>
+        releaseBusinessAgentUse(db, admission.use).catch(() => {
+          console.warn('[business-agents] Could not release an owner use lease');
+        }),
+      );
+      if (!cancelled.signal.aborted) res.json(result);
     } catch (error) {
       if (cancelled.signal.aborted) return;
       routeError(res, error, signal.aborted);
@@ -97,7 +128,9 @@ export function createOwnerAgentRouter(
       res.status(400).json({ code: 'INVALID_CONFIRMATION' });
       return;
     }
-    const actor = await refreshActor(req, id.data)();
+    const actor = await resolveBusinessAgentActor(db, signedInUserId(req), id.data, undefined, {
+      requireReady: false,
+    });
     if (!actor) {
       res.status(403).json({ code: 'BUSINESS_AGENT_UNAVAILABLE' });
       return;

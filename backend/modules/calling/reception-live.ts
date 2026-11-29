@@ -10,6 +10,7 @@ import {
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { createOpenRouterClient, openRouterApiKey } from '../ai/openrouter-client';
 import type { BusinessReceptionRoute } from '../business-agents/reception-route';
+import type { BusinessAgentUseFence } from '../business-agents/runtime-demand';
 import { getPreferredCallerLanguage, setCallerLanguage } from './caller-language';
 import {
   createReceptionConversation,
@@ -86,6 +87,10 @@ interface Options {
   };
   connectGemini?: (params: LiveConnectParameters) => Promise<LiveSession>;
   businessReception?: (route: BusinessReceptionRoute, callId: string) => Promise<ReceptionDialogue | null>;
+  businessUse?: {
+    activate(use: BusinessAgentUseFence): Promise<boolean>;
+    release(use: BusinessAgentUseFence): Promise<unknown>;
+  };
 }
 
 interface CallTicket {
@@ -94,6 +99,7 @@ interface CallTicket {
   greetedByIvr: boolean;
   expires: number;
   businessRoute?: BusinessReceptionRoute;
+  businessUse?: BusinessAgentUseFence;
 }
 
 type RecordingFrame =
@@ -172,6 +178,7 @@ export function createReceptionLive(
     callerLanguage = { getPreferredCallerLanguage, setCallerLanguage },
     connectGemini,
     businessReception,
+    businessUse,
   }: Options = {},
 ) {
   if (env.CHINTU_LIVE_ENABLED !== 'true') return;
@@ -217,7 +224,7 @@ export function createReceptionLive(
       : undefined;
   const tickets = new Map<string, CallTicket>();
   const active = new Map<string, () => void>();
-  const recordingWrites = new Set<Promise<void>>();
+  const callFinalizers = new Set<Promise<unknown>>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024, perMessageDeflate: false });
   let closed = false;
 
@@ -226,6 +233,7 @@ export function createReceptionLive(
       `chintu-reception-stream\n${ticket.callId}\n${ticket.expires}\n${nonce}`,
     );
     if (ticket.businessRoute) mac.update(`\nbusiness\n${JSON.stringify(ticket.businessRoute)}`);
+    if (ticket.businessUse) mac.update(`\nuse\n${JSON.stringify(ticket.businessUse)}`);
     return mac.digest();
   }
 
@@ -256,6 +264,7 @@ export function createReceptionLive(
     callerNumber: string,
     greetedByIvr = false,
     businessRoute?: BusinessReceptionRoute,
+    use?: BusinessAgentUseFence,
   ): string | null {
     if (closed || !UUID.test(callId) || active.size >= CALL_LIMIT) return null;
     const now = Date.now();
@@ -267,6 +276,7 @@ export function createReceptionLive(
       greetedByIvr,
       expires: now + TICKET_MILLISECONDS,
       ...(businessRoute ? { businessRoute: { ...businessRoute } } : {}),
+      ...(use ? { businessUse: { ...use } } : {}),
     };
     const nonce = randomBytes(18).toString('base64url');
     tickets.set(nonce, ticket);
@@ -277,7 +287,9 @@ export function createReceptionLive(
 
   function accept(ws: WebSocket, ticket: CallTicket) {
     const businessRoute = ticket.businessRoute;
+    const use = ticket.businessUse;
     const voice = businessRoute ? businessVoice : routerVoice;
+    let businessUseActive = false;
     let session: LiveSession | undefined;
     let conversation: ReturnType<typeof createReceptionConversation> | undefined;
     let initialLanguage: Language | undefined;
@@ -308,9 +320,15 @@ export function createReceptionLive(
     const log = (event: string, extra: Record<string, string | number> = {}) =>
       console.info('[chintu:live]', JSON.stringify({ callUuid: ticket.callId, event, ...extra }));
 
-    function completeRecording(operation: Promise<void>, errorEvent: string) {
-      const tracked = operation.catch(() => log(errorEvent)).finally(() => recordingWrites.delete(tracked));
-      recordingWrites.add(tracked);
+    function trackFinalizer(operation: Promise<unknown>, errorEvent: string) {
+      const tracked = operation.catch(() => log(errorEvent)).finally(() => callFinalizers.delete(tracked));
+      callFinalizers.add(tracked);
+    }
+
+    function releaseBusinessUse() {
+      if (!businessUseActive || !use || !businessUse) return;
+      businessUseActive = false;
+      trackFinalizer(businessUse.release(use), 'business_use_release_failed');
     }
 
     function record(frame: RecordingFrame) {
@@ -330,7 +348,8 @@ export function createReceptionLive(
       clearTimeout(startTimeout);
       clearTimeout(callTimeout);
       active.delete(ticket.callId);
-      if (recorder) completeRecording(recorder.finish(), 'recording_finish_failed');
+      if (recorder) trackFinalizer(recorder.finish(), 'recording_finish_failed');
+      releaseBusinessUse();
       transcription?.abort();
       conversation?.close();
       try {
@@ -446,6 +465,20 @@ export function createReceptionLive(
 
     async function connect() {
       if (businessRoute) {
+        if (businessUse) {
+          if (!use) return finish('business_use_unavailable');
+          const activation = businessUse.activate(use).then(async (activated) => {
+            if (!activated) return false;
+            if (ended) {
+              await businessUse.release(use);
+              return false;
+            }
+            businessUseActive = true;
+            return true;
+          });
+          trackFinalizer(activation, 'business_use_activation_failed');
+          if (!(await activation) || ended) return finish('business_use_unavailable');
+        }
         const dialogue = await businessReception?.(businessRoute, ticket.callId);
         if (ended) return;
         if (!dialogue || !businessGateway || !businessVoice) return finish('business_reception_unavailable');
@@ -624,7 +657,7 @@ export function createReceptionLive(
           log('stream_started', { accountFormat: start.accountFormat });
           if (recording && !businessRoute) {
             recordingStarting = true;
-            completeRecording(
+            trackFinalizer(
               recording
                 .open(ticket.callId)
                 .then(async (opened) => {
@@ -667,7 +700,7 @@ export function createReceptionLive(
         if (frame.event === 'dtmf' && frame.dtmf?.digit === '2' && !declined) {
           declined = true;
           earlyRecording.length = 0;
-          if (recorder) completeRecording(recorder.decline(), 'recording_decline_failed');
+          if (recorder) trackFinalizer(recorder.decline(), 'recording_decline_failed');
           recorder = undefined;
         }
         const payload = frame.media?.payload;
@@ -732,7 +765,7 @@ export function createReceptionLive(
     let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        Promise.allSettled(recordingWrites),
+        Promise.allSettled(callFinalizers),
         new Promise<void>((resolve) => {
           deadline = setTimeout(resolve, 3_000);
         }),
@@ -747,9 +780,14 @@ export function createReceptionLive(
     getOpeningAudio: (token: string) => openingAudio?.read(token),
     issueStreamUrl,
     businessMediaAvailable: Boolean(businessVoice),
-    businessStreamXml(route: BusinessReceptionRoute, callId: string) {
-      if (!businessVoice) return undefined;
-      const url = issueStreamUrl(callId, '', false, route);
+    businessStreamXml(route: BusinessReceptionRoute, callId: string, use?: BusinessAgentUseFence) {
+      if (
+        !businessVoice ||
+        (businessUse && (!use || use.businessId !== route.businessId || use.generation !== route.generation))
+      )
+        return undefined;
+      const bound = use ? { ...route, runtimeLeaseToken: use.runtimeLeaseToken } : route;
+      const url = issueStreamUrl(callId, '', false, bound, use);
       return url ? streamXml(url) : undefined;
     },
     attach,

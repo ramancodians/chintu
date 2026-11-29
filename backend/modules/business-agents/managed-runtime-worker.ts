@@ -1,7 +1,7 @@
 import type { PrismaClient } from '../../generated/prisma/client';
 import { hasNoEnabledHermesToolsets, type HermesRuntime } from './hermes-client';
 import {
-  claimBusinessAgent,
+  claimManagedBusinessAgent,
   completeBusinessAgent,
   failBusinessAgent,
   isReadyBusinessAgent,
@@ -36,7 +36,7 @@ export interface ManagedRuntimeDriver {
  * the published socket directory and has no permission to launch a runtime.
  */
 export async function startManagedBusinessAgentWorker(
-  db: Pick<PrismaClient, '$queryRaw'>,
+  db: Pick<PrismaClient, '$queryRaw' | '$transaction'>,
   driver: ManagedRuntimeDriver,
   { capacity, intervalMs = 5_000 }: { capacity: number; intervalMs?: number },
 ) {
@@ -88,12 +88,21 @@ export async function startManagedBusinessAgentWorker(
       const valid = await isReadyBusinessAgent(db, item.lease);
       if (!valid || !(await hasNoEnabledHermesToolsets(item.handle.runtime))) await retire(item);
     }
-    if (active.size >= capacity || stopSignal.signal.aborted || restartRequired) return;
-    const lease = await claimBusinessAgent(db);
-    if (!lease) return;
+    if (stopSignal.signal.aborted || restartRequired) return;
+    const evictionCandidates =
+      active.size >= capacity ? Array.from(active.values(), ({ lease }) => lease) : undefined;
+    const work = await claimManagedBusinessAgent(db, evictionCandidates);
+    if (!work) return;
+    const { lease, victim } = work;
     let handle: ManagedBusinessRuntime | undefined;
     let accepted = false;
     try {
+      if (victim) {
+        const item = active.get(victim.profileName);
+        if (!item) throw new Error('Managed eviction must retire a local runtime');
+        await retire(item);
+      }
+      if (stopSignal.signal.aborted) return;
       handle = await driver.start(lease, AbortSignal.any([stopSignal.signal, AbortSignal.timeout(45_000)]));
       if (stopSignal.signal.aborted || !(await hasNoEnabledHermesToolsets(handle.runtime))) return;
       active.set(lease.profileName, { lease, handle, draining: false });

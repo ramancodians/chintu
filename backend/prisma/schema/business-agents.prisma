@@ -6,21 +6,56 @@ enum BusinessAgentStatus {
 }
 
 model BusinessAgent {
-  businessId     String              @id
-  business       Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  businessId      String              @id
+  business        Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   /// The verified owner for the current generation. Changes invalidate prior runtime grants.
-  ownerUserId    String
-  profileName    String              @unique
-  profileVersion Int
-  generation     Int                 @default(1)
-  status         BusinessAgentStatus @default(QUEUED)
+  ownerUserId     String
+  profileName     String              @unique
+  profileVersion  Int
+  generation      Int                 @default(1)
+  status          BusinessAgentStatus @default(QUEUED)
   /// Fences an active lease and identifies a successful completion for replay.
-  leaseToken     String?
-  leaseExpiresAt DateTime?
-  retryAt        DateTime?
-  readyAt        DateTime?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  leaseToken      String?
+  leaseExpiresAt  DateTime?
+  retryAt         DateTime?
+  readyAt         DateTime?
+  lastRequestedAt DateTime?
+  uses            BusinessAgentUse[]
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   @@index([status, updatedAt])
+  @@index([lastRequestedAt])
+}
+
+enum BusinessAgentUseKind {
+  CALL
+  OWNER
+}
+
+enum BusinessAgentUseStatus {
+  WAITING
+  RESERVED
+  ACTIVE
+  COMPLETED
+}
+
+model BusinessAgentUse {
+  id                 String                 @id @default(cuid())
+  /// Detach on deletion so a signed call replay cannot enter a different business later.
+  businessId         String?
+  agent              BusinessAgent?         @relation(fields: [businessId], references: [businessId], onDelete: SetNull)
+  generation         Int
+  kind               BusinessAgentUseKind
+  /// Hash of the request key. Keep CALL rows until admission enforces an authoritative replay cutoff.
+  requestKey         String
+  status             BusinessAgentUseStatus @default(WAITING)
+  useToken           String?
+  runtimeLeaseToken String?
+  expiresAt          DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  @@unique([kind, requestKey])
+  @@index([businessId, generation, runtimeLeaseToken, status, expiresAt], map: "BusinessAgentUse_runtime_use_expiry_idx")
 }

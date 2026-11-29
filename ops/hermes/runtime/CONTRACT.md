@@ -43,3 +43,5 @@ flock -n /run/chintu-hermes/supervisor.lock \
 ```
 
 Mount the socket and manifest directories into the Chintu app at the same absolute paths and configure `CHINTU_HERMES_RUNTIME_FILE=/run/chintu-hermes/manifest/runtimes.json`. The app connects through generation-specific gateway sockets. Only the supervisor launches containers and holds the per-instance model bearer. It removes a retired runtime's manifest entry before stopping it and holds a private journal until it has released the matching database lease. Keep supervisor logs and the manifest private.
+
+Apply the verified binding and demand schema before starting the supervisor. It checks for trusted demand from the past five minutes. When capacity is full, a victim must have been ready for at least two minutes and have no recent request in the past minute or unexpired use for its exact runtime lease. A draining process occupies its slot until it stops. The aggregate operator report includes the number of claimable profiles with recent managed demand.

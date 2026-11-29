@@ -9,6 +9,7 @@ export interface BusinessReceptionRoute extends CustomerReceptionBinding {
   profileName: string;
   generation: number;
   policyVersion: number;
+  runtimeLeaseToken?: string;
 }
 
 const receptionHours = z
@@ -33,6 +34,7 @@ export async function selectBusinessReception(
   db: Pick<PrismaClient, '$queryRaw'>,
   binding: CustomerReceptionBinding,
   at: Date,
+  { requireReady = true }: { requireReady?: boolean } = {},
 ): Promise<BusinessReceptionRoute | null> {
   const [row] = await db.$queryRaw<
     Array<BusinessReceptionRoute & { mode: string; localHours: unknown; timezone: string | null }>
@@ -46,7 +48,7 @@ export async function selectBusinessReception(
     JOIN "BusinessAgent" agent ON agent."businessId" = business."id"
       AND agent."ownerUserId" = business."userId"
       AND agent."profileVersion" = ${businessHermesProfileVersion}
-      AND agent."status" = 'READY' AND agent."readyAt" IS NOT NULL
+      AND (NOT ${requireReady} OR (agent."status" = 'READY' AND agent."readyAt" IS NOT NULL))
     JOIN "ReceptionRule" rule ON rule."businessId" = business."id"
       AND rule."enabled" AND rule."updatedBy" = business."userId"
     LEFT JOIN "BusinessSettings" settings ON settings."businessId" = business."id"

@@ -146,6 +146,7 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
               prisma,
               { businessId: number.businessId, phoneNumberId: number.id },
               new Date(),
+              { requireReady: false },
             )
           : null;
         if (route) businessStream = await options.businessReception(route, callId.toLowerCase());

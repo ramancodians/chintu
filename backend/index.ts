@@ -32,6 +32,11 @@ import { startBusinessAgentPilotWorker } from './modules/business-agents/pilot-r
 import { createBusinessReceptionDialogue } from './modules/business-agents/reception-dialogue';
 import { businessHermesRuntimeDirectory } from './modules/business-agents/runtime-directory';
 import {
+  activateBusinessAgentUse,
+  admitBusinessAgentUse,
+  releaseBusinessAgentUse,
+} from './modules/business-agents/runtime-demand';
+import {
   createChintuDetailsReplyHandler,
   createChintuWhatsAppHandoff,
   createD10WhatsAppFlowReplyRouter,
@@ -316,6 +321,12 @@ async function main() {
         businessReception: businessHermesRuntime
           ? createBusinessReceptionDialogue(prisma, businessHermesRuntime.resolve)
           : undefined,
+        businessUse: businessHermesRuntime
+          ? {
+              activate: (use) => activateBusinessAgentUse(prisma, use),
+              release: (use) => releaseBusinessAgentUse(prisma, use),
+            }
+          : undefined,
       })
     : undefined;
   const receptionReply = (callId: string, callerNumber: string, greetedByIvr?: boolean) =>
@@ -344,9 +355,17 @@ async function main() {
       liveIvr: liveIvrForCall,
       businessReception: receptionLive?.businessMediaAvailable && businessHermesRuntime
         ? async (route, callId) => {
+            const admission = await admitBusinessAgentUse(prisma, {
+              businessId: route.businessId,
+              ownerUserId: route.ownerUserId,
+              generation: route.generation,
+              requestKey: callId,
+              kind: 'CALL',
+            });
+            if (admission.status !== 'reserved') return undefined;
             const runtime = await businessHermesRuntime.resolve(route);
             if (!runtime || !(await hasNoEnabledHermesToolsets(runtime))) return undefined;
-            return receptionLive.businessStreamXml(route, callId);
+            return receptionLive.businessStreamXml(route, callId, admission.use);
           }
         : undefined,
       publicBaseUrl,

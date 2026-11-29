@@ -106,6 +106,7 @@ export async function assertMcpPrincipal(
   if (isBusinessAgentMcpPrincipal(principal)) {
     // Only the authenticated application constructs this identity. Its generation
     // replaces the persisted OAuth grant as the fence for a prepared operation.
+    // A confirmed operation stays valid when its current generation is cold.
     const [subject, business, features] = await Promise.all([
       db.user.findFirst({
         where: { id: principal.subjectUserId, isVerified: true },
@@ -122,8 +123,6 @@ export async function assertMcpPrincipal(
               ownerUserId: principal.businessOwnerUserId,
               profileName: businessHermesProfile(principal.businessId).name,
               profileVersion: businessHermesProfileVersion,
-              status: 'READY',
-              readyAt: { not: null },
             },
           },
         },

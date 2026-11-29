@@ -95,6 +95,7 @@ export async function loadBusinessReceptionContext(
       AND agent."profileName" = ${route.profileName}
       AND agent."profileVersion" = ${businessHermesProfileVersion}
       AND agent."generation" = ${route.generation}
+      AND (${route.runtimeLeaseToken ?? null}::text IS NULL OR agent."leaseToken" = ${route.runtimeLeaseToken ?? null})
       AND agent."status" = 'READY'
       AND agent."readyAt" IS NOT NULL
     LEFT JOIN "BusinessWebsite" AS site
