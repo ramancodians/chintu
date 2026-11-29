@@ -20,6 +20,20 @@ services:
     restart: unless-stopped
     networks: [database]
 
+  redis:
+    # Organiser scheduler queue (BullMQ). Reachable only from the app on the internal cache network.
+    image: ${REDIS_IMAGE:?Set the immutable Redis 7 image in release.env}
+    command: [redis-server, --appendonly, 'yes', --save, '']
+    volumes:
+      - ./redis/data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    networks: [cache]
+
   migrate:
     image: ${APP_IMAGE:?Set the immutable Chintu application image}
     profiles: [migration]
@@ -40,6 +54,10 @@ services:
       D10_MCP_BASE_URL: https://${SITE_HOST}
       NODE_ENV: production
       PORT: 3000
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
     volumes:
       - ./data:/app/backend/data
     healthcheck:
@@ -55,10 +73,12 @@ services:
       retries: 12
       start_period: 20s
     restart: unless-stopped
-    networks: [database, edge]
+    networks: [database, cache, edge]
 
 networks:
   database:
+    internal: true
+  cache:
     internal: true
   edge:
     external: true
