@@ -32,6 +32,7 @@ import { createReceptionOpeningAudio } from './reception-opening-audio';
 import { createOpenRouterReceptionVoice } from './reception-openrouter';
 import { receptionProfiles } from './reception-profile';
 import { createReceptionUtteranceDetector } from './reception-utterance';
+import { createSilenceKiller, silenceKillerLimits } from '../silence-killer';
 
 const STREAM_PATH = '/api/calls/ivr/reception-stream';
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -290,6 +291,7 @@ export function createReceptionLive(
     let outputFrames = 0;
     let inputRemainder: Buffer | undefined;
     let detector: ReturnType<typeof createReceptionUtteranceDetector> | undefined;
+    let vad: ReturnType<typeof createReceptionUtteranceDetector> | undefined;
     let transcription: AbortController | undefined;
     let transcriptionCount = 0;
     let transcriptionErrors = 0;
@@ -297,6 +299,14 @@ export function createReceptionLive(
     const encoder = createAssistantAudioEncoder();
     const queued: Buffer[] = [];
     const earlyRecording: RecordingFrame[] = [];
+    // Fills the gap between the caller's turn and the reply with pre-generated Hinglish fillers.
+    const silence = createSilenceKiller({
+      callId: ticket.callId,
+      provider,
+      play: playAudio,
+      clear: clearAudio,
+      enabled: () => !transcriptionLanguage || silenceKillerLimits.languages.includes(transcriptionLanguage),
+    });
     const send = (message: object) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       if (ws.bufferedAmount > 512 * 1024) finish('plivo_backpressure');
@@ -349,6 +359,7 @@ export function createReceptionLive(
       active.delete(ticket.callId);
       keypad.close();
       unbindKeypad();
+      silence.onCallEnd();
       if (recorder) completeRecording(recorder.finish(), 'recording_finish_failed');
       transcription?.abort();
       conversation?.close();
@@ -391,7 +402,10 @@ export function createReceptionLive(
 
     function deliverAudio(audio: Buffer) {
       if (detector) detector.push(audio);
-      else toGemini(audio);
+      else {
+        vad?.push(audio);
+        toGemini(audio);
+      }
     }
 
     function toGemini(audio: Buffer) {
@@ -441,9 +455,11 @@ export function createReceptionLive(
           transcriptionErrors = 0;
           // Speech heard while a keypad form waits must not interrupt it.
           if (result && !keypad.active()) conversation?.onTranscript(result.text, result.language);
+          else silence.cancelGap();
         })
         .catch(() => {
           if (ended || request.signal.aborted) return;
+          silence.cancelGap();
           log('openrouter_transcription_failed');
           if (++transcriptionErrors >= 3) finish('openrouter_transcription_unavailable');
         })
@@ -504,7 +520,11 @@ ${IVR_USAGE_RULES}`,
           rememberLanguage: number ? rememberLanguage : undefined,
           intake,
           speak: speakReply,
-          play: playAudio,
+          play: (audio) => {
+            silence.onReplyAudioReady();
+            playAudio(audio);
+          },
+          onToolCall: (name) => silence.onToolCallStart(name),
           checkpoint: (name) => send({ event: 'checkpoint', streamId, name }),
           clearAudio,
           fail: () => finish('conversation_turn_failed'),
@@ -513,15 +533,25 @@ ${IVR_USAGE_RULES}`,
       if (gateway) {
         detector = createReceptionUtteranceDetector({
           onStart: () => {
+            silence.onCallerSpeechStart();
             transcription?.abort();
             conversation?.interrupt();
           },
-          onUtterance: transcribe,
+          onUtterance: (audio) => {
+            silence.onCallerTurnEnd();
+            transcribe(audio);
+          },
         });
         setupComplete = true;
         beginSpeech();
         return;
       }
+      // Gemini Live finds turns itself; a local VAD only tells the Silence Killer when the caller stops or starts.
+      if (!conversation)
+        vad = createReceptionUtteranceDetector({
+          onStart: () => silence.onCallerSpeechStart(),
+          onUtterance: () => silence.onCallerTurnEnd(),
+        });
       const params: LiveConnectParameters = {
         model,
         config: conversation
@@ -567,13 +597,19 @@ ${IVR_USAGE_RULES}`,
               }
               const content = message.serverContent;
               if (conversation) {
-                if (content?.interimInputTranscription?.text?.trim()) conversation.interrupt();
-                if (content?.inputTranscription?.text)
+                if (content?.interimInputTranscription?.text?.trim()) {
+                  silence.onCallerSpeechStart();
+                  conversation.interrupt();
+                }
+                if (content?.inputTranscription?.text) {
+                  silence.onCallerTurnEnd();
                   conversation.onTranscript(content.inputTranscription.text);
+                }
                 return;
               }
               for (const call of message.toolCall?.functionCalls ?? []) {
                 if (!call.id) continue;
+                if (call.name) silence.onToolCallStart(call.name);
                 const saved =
                   call.name === 'remember_language'
                     ? rememberLanguage(call.args?.language)
@@ -588,12 +624,14 @@ ${IVR_USAGE_RULES}`,
                   .catch(() => finish('gemini_tool_reply_failed'));
               }
               if (content?.interrupted) {
+                silence.onCallerSpeechStart();
                 clearAudio();
                 return;
               }
               for (const part of content?.modelTurn?.parts ?? []) {
                 const blob = part.inlineData;
                 if (part.thought || !blob?.data || !blob.mimeType?.startsWith('audio/pcm')) continue;
+                silence.onReplyAudioReady();
                 playAudio(encoder.encode(Buffer.from(blob.data, 'base64')));
               }
             } catch {

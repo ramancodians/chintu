@@ -88,6 +88,8 @@ type Options = ConversationProvider & {
   speak: SpeakReceptionText;
   play: (audio: Buffer) => void;
   checkpoint?: (name: string) => void;
+  /** A tool call is about to run (Silence Killer picks a contextual filler). */
+  onToolCall?: (name: string) => void;
   clearAudio: () => void;
   fail: () => void;
 };
@@ -359,6 +361,7 @@ export function createReceptionConversation(options: Options) {
           const changeOnly = name === 'select_language' && openRouter && options.selectLanguage;
           if (calls.length !== 1 || !call?.id || call.type !== 'function' || (!remember && !changeOnly))
             throw new Error('Phone conversation returned an unsupported tool');
+          options.onToolCall?.(call.function.name);
           let preference: ChintuLanguage | undefined;
           try {
             preference = chintuLanguage(JSON.parse(call.function.arguments)?.language);

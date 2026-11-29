@@ -23,7 +23,11 @@ import { PROFILER_SYSTEM_PROMPT } from '../modules/business-profiler/merge';
 import { buildListingSearchPrompt } from '../modules/business-profiler/sources/web-search';
 import { INSTRUCTIONS as MCP_INSTRUCTIONS } from '../modules/mcp/server';
 import { createMcpRegistry, type McpRegisteredTool } from '../modules/mcp/registry';
-import { MAX_SCHEDULED_JOBS_PER_BUSINESS, ORGANISER_SYSTEM_PROMPT, organiserAssistantTools } from '../modules/organiser';
+import {
+  MAX_SCHEDULED_JOBS_PER_BUSINESS,
+  ORGANISER_SYSTEM_PROMPT,
+  organiserAssistantTools,
+} from '../modules/organiser';
 import { buildRunInstruction } from '../modules/organiser/prompt';
 import type { McpModuleContribution } from '../modules/mcp/contracts';
 import {
@@ -34,6 +38,13 @@ import {
   IVR_USAGE_RULES,
   RESERVED_KEYS,
 } from '../modules/ivr-agent';
+import {
+  fillerLines,
+  getFillerLibrary,
+  silenceKillerLimits,
+  silenceKillerTimings,
+} from '../modules/silence-killer';
+import { fillerStyle, fillerVoice, toolCategoryRules } from '../modules/silence-killer/config';
 
 const MODULES_DIR = path.join(import.meta.dir, '../modules');
 
@@ -85,7 +96,10 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         tools: defaultTools.map(({ name, description }) => ({ name, description })),
         instructions: [
           { label: 'Generic (no business)', text: GENERIC_SYSTEM_PROMPT },
-          { label: `Example: ${SAMPLE_BUSINESS.name} (${SAMPLE_BUSINESS.industry})`, text: buildSystemPrompt(SAMPLE_BUSINESS) },
+          {
+            label: `Example: ${SAMPLE_BUSINESS.name} (${SAMPLE_BUSINESS.industry})`,
+            text: buildSystemPrompt(SAMPLE_BUSINESS),
+          },
         ],
       },
       {
@@ -97,14 +111,20 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         maxSteps: DEFAULT_MAX_STEPS,
         summary: readmeSummary('organiser'),
         tools: [
-          ...organiserAssistantTools.map(({ name, description }) => ({ name, description: `[Assistant] ${description}` })),
+          ...organiserAssistantTools.map(({ name, description }) => ({
+            name,
+            description: `[Assistant] ${description}`,
+          })),
           ...(contributions.organiser?.mcpTools ?? []).map(({ name, description }) => ({
             name,
             description: `[MCP] ${description}`,
           })),
         ],
         instructions: [
-          { label: `Organiser agent (max ${MAX_SCHEDULED_JOBS_PER_BUSINESS} jobs)`, text: ORGANISER_SYSTEM_PROMPT },
+          {
+            label: `Organiser agent (max ${MAX_SCHEDULED_JOBS_PER_BUSINESS} jobs)`,
+            text: ORGANISER_SYSTEM_PROMPT,
+          },
           {
             label: 'Scheduled run (prepended to the stored prompt on each fire)',
             text: buildRunInstruction({ name: 'Order stock', timezone: 'Asia/Kolkata' }, '1 Dec 2026, 09:00'),
@@ -148,7 +168,9 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         model,
         maxSteps: 2,
         summary: readmeSummary('business-profiler'),
-        tools: [{ name: 'web', description: 'OpenRouter web search (Exa, 5 results; listing discovery only).' }],
+        tools: [
+          { name: 'web', description: 'OpenRouter web search (Exa, 5 results; listing discovery only).' },
+        ],
         instructions: [
           { label: 'Profile merge (system)', text: PROFILER_SYSTEM_PROMPT },
           { label: 'Listing search (prompt, example)', text: buildListingSearchPrompt('Glow Studio Jaipur') },
@@ -203,6 +225,40 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         ],
       },
       {
+        id: 'silence-killer',
+        name: 'Silence Killer',
+        type: 'voice-agent',
+        module: 'silence-killer',
+        model: null,
+        mediaModel: TTS_MODEL,
+        maxSteps: null,
+        summary: readmeSummary('silence-killer'),
+        tools: [],
+        voice: { voice: fillerVoice, style: fillerStyle },
+        timings: silenceKillerTimings,
+        limits: silenceKillerLimits,
+        toolCategories: toolCategoryRules.map(({ category, pattern }) => ({
+          category,
+          pattern: pattern.source,
+        })),
+        library: (() => {
+          const loaded = new Map(getFillerLibrary().clips.map((c) => [c.text, c]));
+          return fillerLines.map((line) => ({
+            ...line,
+            clipId: loaded.get(line.text)?.id ?? null,
+            durationMs: loaded.get(line.text)?.durationMs ?? null,
+          }));
+        })(),
+        hookPoints: [
+          'onCallerTurnEnd: calling/reception-live.ts (openrouter utterance end, gemini-flash-lite final transcript, gemini-live local VAD)',
+          'onToolCallStart: reception-conversation onToolCall, Gemini Live toolCall, ai engine AiRunInput.onToolCallStart',
+          'onReplyAudioReady: conversation play() and first Gemini Live audio part',
+          'onCallerSpeechStart: utterance onStart / interim transcript / Gemini interrupted',
+          'onCallEnd: reception-live finish() (logs [silence-killer] call_summary)',
+        ],
+        instructions: [],
+      },
+      {
         id: 'ai-answering',
         name: 'AI Call Answering',
         type: 'ai-agent',
@@ -224,7 +280,10 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         module,
         summary: readmeSummary(module),
         tools: (contribution.mcpTools as McpRegisteredTool[]).map(describeTool),
-        operations: (contribution.mcpOperations ?? []).map((op) => ({ action: op.action, scopes: op.scopes })),
+        operations: (contribution.mcpOperations ?? []).map((op) => ({
+          action: op.action,
+          scopes: op.scopes,
+        })),
       })),
       {
         id: 'mcp:mcp-call-bridge',
