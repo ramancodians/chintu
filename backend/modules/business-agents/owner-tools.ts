@@ -36,6 +36,7 @@ const preparedActions = new Map([
   ['prepare_outbound_call', 'CALL_START'],
   ['prepare_message_send', 'MESSAGE_SEND'],
   ['prepare_scheduled_job', 'SCHEDULED_JOB_CREATE'],
+  ['prepare_business_reception_follow_up', 'BUSINESS_RECEPTION_FOLLOW_UP_CREATE'],
 ]);
 const operationTools = new Map(Array.from(preparedActions, ([tool, action]) => [action, tool]));
 const decisionSchema = z.discriminatedUnion('kind', [
@@ -45,6 +46,8 @@ const decisionSchema = z.discriminatedUnion('kind', [
     .strict(),
 ]);
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const authority = (principal: McpPrincipal) =>
+  hash([principal.grantId, [...principal.scopes].sort(), [...(principal.features ?? [])].sort()]);
 const maxSteps = 4;
 export const businessAgentTurnDeadlineMs = 22_000;
 const maxToolResultSize = 6_000;
@@ -85,7 +88,7 @@ export function createOwnerAgentTools(
     const modelLevel = await resolveAiModelLevel(db, principal.businessId, input.modelLevel);
     const model = openRouterModels.text[modelLevel];
     if (!(await hasHermesModelRoute(runtime, model))) throw new Error('Hermes model route is unavailable');
-    const sessionId = hash([
+    const conversationKey = hash([
       'chintu-owner-conversation',
       profileName,
       generation,
@@ -93,7 +96,9 @@ export function createOwnerAgentTools(
       principal.subjectUserId,
       input.conversationId,
     ]);
-    const request = hash([sessionId, input.requestId]);
+    const initialAuthority = authority(principal);
+    const sessionId = hash([conversationKey, initialAuthority, model]);
+    const request = hash([conversationKey, input.requestId]);
     const receipts: string[] = [];
     let observation: unknown = { customerRequest: input.text };
 
@@ -106,9 +111,11 @@ export function createOwnerAgentTools(
         current.generation !== generation ||
         current.actor !== actor ||
         current.principal.businessOwnerUserId !== principal.businessOwnerUserId ||
+        authority(current.principal) !== initialAuthority ||
         !sameHermesRuntime(admittedRuntime, await resolveRuntime(current))
       )
         throw new McpDomainError('FORBIDDEN', 'The business agent session changed.');
+      await resolveAiModelLevel(db, principal.businessId, modelLevel);
       signal.throwIfAborted();
       return current.principal;
     }
@@ -131,7 +138,7 @@ export function createOwnerAgentTools(
       });
       const raw = await runHermesTurn(runtime, {
         sessionId,
-        turnId: hash([request, step]),
+        turnId: hash([sessionId, request, step]),
         model,
         text: JSON.stringify(observation),
         instructions: [

@@ -28,6 +28,7 @@ import { createAiCreditRouter } from './modules/ai-credits/router';
 import { AiCreditService } from './modules/ai-credits/service';
 import { hasNoEnabledHermesToolsets } from './modules/business-agents/hermes-client';
 import { createOwnerAgentRouter } from './modules/business-agents/owner-router';
+import { createBusinessReceptionFollowUpMcp } from './modules/business-agents/post-call-follow-up';
 import {
   createBusinessReceptionPostCallMedia,
   readBusinessReceptionArtifact,
@@ -479,6 +480,7 @@ async function main() {
     calling: callingMcp,
     'reception-transcription': createReceptionTranscriptionMcp(),
     'business-reception-post-call': createBusinessReceptionPostCallMcp(),
+    'business-reception-follow-up': createBusinessReceptionFollowUpMcp(),
     payments: paymentsMcp,
     website: websiteMcp,
     members: membersMcp,

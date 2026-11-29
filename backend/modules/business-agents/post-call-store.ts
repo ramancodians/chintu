@@ -6,6 +6,10 @@ import { businessHermesProfileVersion } from '../../config/business-agents';
 import { Prisma, type PrismaClient } from '../../generated/prisma/client';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { resolveAiModelLevel } from '../ai/model-access';
+import {
+  BUSINESS_RECEPTION_RECORDING_ROOT,
+  readFinalizedReceptionRecording,
+} from '../calling/reception-recording';
 import { McpDomainError } from '../mcp/contracts';
 import {
   businessReceptionCallBindingHash,
@@ -676,4 +680,64 @@ export async function readBusinessReceptionPostCall(
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
+}
+
+type ReceptionFollowUpSource = RecordingOwner & {
+  callId: string;
+  summaryReceiptId: string;
+  followUpIndex: number;
+};
+
+/** Read one current item without copying caller text into an operation or scheduled task. */
+export async function readAuthorizedReceptionFollowUp(
+  db: PrismaClient | Tx,
+  input: ReceptionFollowUpSource,
+  directory = BUSINESS_RECEPTION_RECORDING_ROOT,
+): Promise<{ text: string; fingerprint: string } | null> {
+  if (
+    !uuid.safeParse(input.summaryReceiptId).success ||
+    !Number.isInteger(input.followUpIndex) ||
+    input.followUpIndex < 0 ||
+    input.followUpIndex > 11
+  ) {
+    return null;
+  }
+  async function read(tx: Tx) {
+    if (!(await verifyBusinessReceptionFormOwner(tx, input, true))) return null;
+    const [row] = await tx.$queryRaw<
+      Array<{
+        recordingId: string;
+        recordingFingerprint: string;
+        receipt: Prisma.JsonValue;
+      }>
+    >`
+      SELECT post."recordingId", post."recordingFingerprint", post."receipt"
+      FROM "BusinessReceptionPostCall" post
+      WHERE post."callId" = ${input.callId} AND post."businessId" = ${input.businessId}
+        AND post."ownerUserId" = ${input.ownerUserId}
+        AND post."jobStatus" = 'COMPLETE' AND post."receiptId" = ${input.summaryReceiptId}
+        AND ${historicalRecording}
+      FOR SHARE OF post
+    `;
+    if (!row) return null;
+    const receipt = receiptSchema.safeParse(row.receipt);
+    const text = receipt.success ? receipt.data.follow_ups[input.followUpIndex] : undefined;
+    if (!text) return null;
+    const audio = await readFinalizedReceptionRecording(row.recordingId, directory);
+    if (
+      !audio ||
+      createHash('sha256').update(audio.wav).digest('hex') !== row.recordingFingerprint ||
+      !(await audio.isCurrent())
+    ) {
+      return null;
+    }
+    return {
+      text,
+      fingerprint: createHash('sha256')
+        .update(JSON.stringify([row.recordingFingerprint, input.summaryReceiptId, input.followUpIndex, text]))
+        .digest('hex'),
+    };
+  }
+
+  return '$transaction' in db ? db.$transaction(read) : read(db);
 }
