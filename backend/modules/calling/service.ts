@@ -75,6 +75,13 @@ export interface StartOutboundCallInput {
   idempotencyKey?: string;
   /** What the callee hears when they answer: synthesized with Gemini TTS before dialling (Plivo provider). */
   message?: string;
+  /**
+   * Pre-made audio to play on answer (skips synthesising `message`). Used by the Data Gatherer, whose call audio is
+   * ephemeral and must not land in the business's audio-maker clip library. null = no playback audio.
+   */
+  playbackUrl?: string | null;
+  /** Caller ID override (E.164), e.g. the Chintu reception number for platform-to-owner calls. */
+  fromNumber?: string | null;
 }
 
 export interface ListCallsInput {
@@ -283,9 +290,13 @@ export class CallingService {
     }
 
     // Synthesize before creating the call, so a TTS failure never leaves a half-made call behind.
-    const spoken = await this.spokenMessageFor(input.businessId, input.message);
-    const audioUrl = spoken ? await this.prepareSpeech(input.businessId, spoken) : null;
-    const fromNumber = await this.callerIdFor(input.businessId);
+    let audioUrl: string | null;
+    if (input.playbackUrl !== undefined) audioUrl = input.playbackUrl;
+    else {
+      const spoken = await this.spokenMessageFor(input.businessId, input.message);
+      audioUrl = spoken ? await this.prepareSpeech(input.businessId, spoken) : null;
+    }
+    const fromNumber = input.fromNumber || (await this.callerIdFor(input.businessId));
 
     let call: Call;
     try {
