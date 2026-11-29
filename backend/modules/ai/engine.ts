@@ -13,6 +13,7 @@ import { resolveAiModelLevel } from './model-access';
 export const DEFAULT_MAX_STEPS = aiAgents.assistant.maximumSteps;
 const MAX_STEPS_CEILING = 32;
 const MAX_HISTORY_MESSAGES = 40;
+const CALL_ONLY_TOOLS = new Set(['ask_keypad']);
 
 export interface AiEngineOptions {
   /** Explicit model injection. Otherwise use the workspace's available OpenRouter model or the offline mock. */
@@ -112,7 +113,11 @@ export function createAiEngine(options: AiEngineOptions = {}): AiEngine {
       Math.max(1, input.maxSteps ?? options.maxSteps ?? DEFAULT_MAX_STEPS),
       MAX_STEPS_CEILING,
     );
-    const ctx: ToolContext = { userId: input.userId, businessId: input.businessId ?? null };
+    const ctx: ToolContext = {
+      userId: input.userId,
+      businessId: input.businessId ?? null,
+      callId: input.callId ?? null,
+    };
     const toolCalls: ToolCallRecord[] = [];
     const requestId = audit ? randomUUID() : undefined;
     const auditTool = (
@@ -138,7 +143,11 @@ export function createAiEngine(options: AiEngineOptions = {}): AiEngine {
       const succeeded = call.status === 'ok';
       auditTool(call.name, succeeded ? 'success' : 'failure', succeeded ? undefined : 'TOOL_FAILED', durationMs);
     };
-    const adkTools = tools.list(input.tools).map((tool) => new BusinessTool(tool, ctx, recordToolCall));
+    // Call-only tools (ask_keypad) are offered only when the run is on a live call.
+    const adkTools = tools
+      .list(input.tools)
+      .filter((tool) => ctx.callId || !CALL_ONLY_TOOLS.has(tool.name))
+      .map((tool) => new BusinessTool(tool, ctx, recordToolCall));
 
     const system = input.system ?? options.defaultSystem ?? (await defaultSystemFor(input.businessId));
     const callerSystem = input.messages.filter((m) => m.role === 'system').map((m) => m.content);

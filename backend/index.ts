@@ -102,6 +102,14 @@ import * as knowledgeBaseMcp from './modules/knowledge-base/mcp-tools';
 import * as audioMakerMcp from './modules/audio-maker/mcp-tools';
 import * as imageMakerMcp from './modules/image-maker/mcp-tools';
 import * as organiserMcp from './modules/organiser/mcp-tools';
+import * as ivrAgentMcp from './modules/ivr-agent/mcp-tools';
+import {
+  askKeypadTool,
+  createClipAudio,
+  createIvrAgentRouter,
+  createXmlKeypad,
+  startIvrFormLog,
+} from './modules/ivr-agent';
 import { createOrganiserRouter, organiserAssistantTools, startOrganiser } from './modules/organiser';
 
 function requiredEnv(name: string): string {
@@ -236,6 +244,9 @@ async function main() {
   // Feature modules: one shared instance each so modules can call one another in-process.
   // Organiser (reminders / scheduled agent tasks) tools for the in-app Assistant; must precede createAiEngine.
   registerDefaultTools(...organiserAssistantTools);
+  // IVR Agent: `ask_keypad` is offered only to runs on a live call (AiRunInput.callId); results land in IvrFormLog.
+  registerDefaultTools(askKeypadTool);
+  startIvrFormLog(prisma);
   const ai = createAiEngine({ prisma });
   aiMcp.configureAiMcp({ engine: ai, prisma });
   const aiCredits = new AiCreditService(prisma);
@@ -341,6 +352,9 @@ async function main() {
       receptionReply,
     }),
   );
+  // IVR Agent XML path: on-the-fly <GetDigits> keypad forms post their digits here (signed by Plivo).
+  const ivrAgentXml = createXmlKeypad({ audio: createClipAudio({ publicBaseUrl }), publicBaseUrl });
+  app.use('/api/ivr-agent', generalLimiter, createIvrAgentRouter(ivrAgentXml, { publicBaseUrl }));
   // Plivo answer/hangup callbacks for outbound calls (signed by Plivo, no JWT): play the call's Gemini audio.
   app.use(
     '/api/calls/plivo',
@@ -413,6 +427,7 @@ async function main() {
     'mcp-presence': presenceMcp,
     'mcp-owner': ownerMcp,
     organiser: organiserMcp,
+    'ivr-agent': ivrAgentMcp,
   };
   mountMcp(app, prisma, jwtSecret, {
     contributions: Object.values(mcpContributions),

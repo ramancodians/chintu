@@ -28,6 +28,8 @@ export interface JsonSchemaObject {
 export interface ToolContext {
   userId: string;
   businessId: string | null;
+  /** Live phone call this run belongs to (set by the calling channel). Enables call-only tools like ask_keypad. */
+  callId?: string | null;
 }
 
 export interface ToolDefinition<Args = Record<string, unknown>> {
@@ -53,6 +55,8 @@ export interface AiRunInput {
   modelLevel?: AiModelLevel;
   /** Caller surface, recorded on AiRun (e.g. "api", "messages", "calling"). */
   channel?: string;
+  /** Live call id when the agent is on a phone call (enables ask_keypad). Server-derived, never from the model. */
+  callId?: string | null;
   /** Restrict to a subset of registered tools by name; omit for all. */
   tools?: string[];
   maxSteps?: number;
