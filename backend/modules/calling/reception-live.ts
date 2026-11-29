@@ -4,7 +4,11 @@ import { GoogleGenAI, Modality, Type, type LiveConnectParameters, type Session }
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { getPreferredCallerLanguage, setCallerLanguage } from './caller-language';
-import { createReceptionConversation, type SpeakReceptionText } from './reception-conversation';
+import {
+  createReceptionConversation,
+  GEMINI_RECEPTION_MODEL,
+  type SpeakReceptionText,
+} from './reception-conversation';
 import { openReceptionIntake, type QueueReceptionDetailsForm } from './reception-intake';
 import { callerAudioToPcm, createAssistantAudioEncoder } from './reception-live-audio';
 import { receptionProfiles } from './reception-profile';
@@ -144,13 +148,15 @@ export function createReceptionLive(
   const accountId = env.PLIVO_AUTH_ID?.trim();
   const provider = env.CHINTU_LIVE_PROVIDER?.trim() || 'gemini-live';
   const deepSeek = provider === 'deepseek-flash';
-  const deepSeekKey = env.DEEPSEEK_API_KEY?.trim();
+  const geminiFlashLite = provider === 'gemini-flash-lite';
+  const usesTranscription = deepSeek || geminiFlashLite;
+  const conversationKey = deepSeek ? env.DEEPSEEK_API_KEY?.trim() : apiKey;
   if (
     !apiKey ||
     !signingKey ||
     !accountId ||
-    (provider !== 'gemini-live' && !deepSeek) ||
-    (deepSeek && (!deepSeekKey || !speak)) ||
+    (provider !== 'gemini-live' && !usesTranscription) ||
+    (usesTranscription && (!conversationKey || !speak)) ||
     !publicBaseUrl.startsWith('https://') ||
     !URL.canParse(publicBaseUrl)
   ) {
@@ -160,7 +166,9 @@ export function createReceptionLive(
 
   const stream = new URL(STREAM_PATH, publicBaseUrl);
   stream.protocol = 'wss:';
-  const model = deepSeek ? 'gemini-3.5-transcribe-live' : env.CHINTU_LIVE_MODEL?.trim() || 'gemini-3.8-live';
+  const model = usesTranscription
+    ? 'gemini-3.5-transcribe-live'
+    : env.CHINTU_LIVE_MODEL?.trim() || 'gemini-3.8-live';
   const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
   const tickets = new Map<string, CallTicket>();
   const active = new Map<string, () => void>();
@@ -255,7 +263,7 @@ export function createReceptionLive(
       log(reason, { ...details, inputFrames, outputFrames });
     }
 
-    const startTimeout = setTimeout(() => finish('start_timeout'), deepSeek ? 15_000 : 8_000);
+    const startTimeout = setTimeout(() => finish('start_timeout'), usesTranscription ? 15_000 : 8_000);
     const callTimeout = setTimeout(() => finish('call_timeout'), CALL_SECONDS * 1_000);
     active.set(ticket.callId, () => {
       finish('server_shutdown');
@@ -276,7 +284,7 @@ export function createReceptionLive(
     function toGemini(audio: Buffer) {
       // Group ~20 ms Plivo frames for the selected Gemini input cadence.
       if (inputRemainder) audio = Buffer.concat([inputRemainder, audio]);
-      if (audio.length < (deepSeek ? 800 : 320)) {
+      if (audio.length < (usesTranscription ? 800 : 320)) {
         inputRemainder = audio;
         return;
       }
@@ -318,7 +326,7 @@ export function createReceptionLive(
           () => false,
         );
       };
-      if (deepSeek && deepSeekKey && speak) {
+      if (usesTranscription && conversationKey && speak) {
         const intake =
           env.CHINTU_RECEPTION_INTAKE_ENABLED !== 'false'
             ? await openReceptionIntake({
@@ -335,7 +343,8 @@ export function createReceptionLive(
             : undefined;
         if (ended) return;
         conversation = createReceptionConversation({
-          apiKey: deepSeekKey,
+          apiKey: conversationKey,
+          model: geminiFlashLite ? GEMINI_RECEPTION_MODEL : undefined,
           system: `${instructions(initialLanguage)} Your first greeting is already handled. Write only natural words to be spoken aloud, without Markdown, speech tags or stage directions.`,
           languages: LANGUAGES,
           rememberLanguage: number ? rememberLanguage : undefined,
@@ -474,7 +483,11 @@ export function createReceptionLive(
         }
         if (frame.streamId && frame.streamId !== streamId) return;
         if (frame.event === 'stop') return finish('plivo_stopped');
-        if (frame.event === 'playedStream' && frame.streamId === streamId && typeof frame.name === 'string') {
+        if (
+          (frame.event === 'playedStream' || frame.event === 'played') &&
+          frame.streamId === streamId &&
+          typeof frame.name === 'string'
+        ) {
           conversation?.onPlayedCheckpoint(frame.name);
           return;
         }

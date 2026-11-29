@@ -262,8 +262,15 @@ export async function openReceptionIntake(options: Options) {
       }
       if (stage === 'confirmName' || stage === 'confirmLocation') {
         const field = stage === 'confirmName' ? 'name' : 'location';
-        if (result.action === 'yes' && evidence && candidate) await saveDetail(field, candidate, signal);
-        else if (result.action === 'no' && evidence) {
+        if (result.action === 'yes' && evidence && candidate) {
+          await saveDetail(field, candidate, signal);
+          if (field === 'location' && callerNumber && nextStage() === 'done') {
+            return prompt(
+              'I’ve saved your signup details. How can I help?',
+              'मैंने आपकी साइन-अप जानकारी सहेज ली है। मैं आपकी कैसे मदद करूँ?',
+            );
+          }
+        } else if (result.action === 'no' && evidence) {
           candidate = undefined;
           stage = field;
         }

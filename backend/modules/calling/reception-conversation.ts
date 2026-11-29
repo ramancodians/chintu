@@ -7,6 +7,8 @@ import type {
 } from './reception-intake';
 
 const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions';
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+export const GEMINI_RECEPTION_MODEL = 'gemini-3.1-flash-lite';
 const HISTORY_TURNS = 12;
 const RESPONSE_TIMEOUT_MS = 15_000;
 const LANGUAGE_NAMES = new Intl.DisplayNames('en', { type: 'language' });
@@ -21,6 +23,16 @@ const INTAKE_INSTRUCTIONS: Record<Parameters<ReadIntakeResponse>[0], string> = {
     'We asked whether the city or area we read back was correct. Use yes only for a clear confirmation and no if it is denied or corrected.',
   permission:
     'We asked permission to send a short details form on WhatsApp to the same number. Use yes only when the entire utterance clearly authorizes that specific send, with no conditions, hesitation, denial, or other request. When yes, quote the entire utterance as evidence.',
+};
+
+const INTAKE_SCHEMA = {
+  type: 'object',
+  properties: {
+    action: { type: 'string', enum: ['provide', 'yes', 'no', 'skip', 'unclear'] },
+    evidence: { type: ['string', 'null'] },
+    language: { type: ['string', 'null'] },
+  },
+  required: ['action', 'evidence', 'language'],
 };
 
 interface ToolCall {
@@ -42,6 +54,7 @@ export type SpeakReceptionText = (text: string, signal: AbortSignal) => Promise<
 
 interface Options {
   apiKey: string;
+  model?: typeof GEMINI_RECEPTION_MODEL;
   system: string;
   languages: readonly string[];
   rememberLanguage?: (language: unknown) => Promise<boolean>;
@@ -54,6 +67,7 @@ interface Options {
 }
 
 export function createReceptionConversation(options: Options) {
+  const gemini = options.model === GEMINI_RECEPTION_MODEL;
   const history: Message[] = [];
   let current: AbortController | undefined;
   let playingUntil = 0;
@@ -69,15 +83,21 @@ export function createReceptionConversation(options: Options) {
     signal: AbortSignal,
     optionsForRequest: { useTool?: boolean; json?: boolean } = {},
   ) {
-    const response = await fetch(DEEPSEEK_ENDPOINT, {
+    const response = await fetch(gemini ? GEMINI_ENDPOINT : DEEPSEEK_ENDPOINT, {
       method: 'POST',
       headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'deepseek-flash',
-        thinking: { type: 'disabled' },
+        model: options.model ?? 'deepseek-flash',
+        ...(gemini ? { reasoning_effort: 'minimal' } : { thinking: { type: 'disabled' } }),
         max_tokens: 180,
         messages,
-        ...(optionsForRequest.json ? { response_format: { type: 'json_object' } } : {}),
+        ...(optionsForRequest.json
+          ? {
+              response_format: gemini
+                ? { type: 'json_schema', json_schema: { name: 'reception_intake', schema: INTAKE_SCHEMA } }
+                : { type: 'json_object' },
+            }
+          : {}),
         ...(optionsForRequest.useTool && options.rememberLanguage
           ? {
               tools: [
@@ -101,10 +121,10 @@ export function createReceptionConversation(options: Options) {
       }),
       signal,
     });
-    if (!response.ok) throw new Error('DeepSeek conversation request failed');
+    if (!response.ok) throw new Error('Phone conversation request failed');
     const result = (await response.json()) as Completion;
     const message = result.choices?.[0]?.message;
-    if (!message) throw new Error('DeepSeek returned no conversation reply');
+    if (!message) throw new Error('Phone conversation returned no reply');
     return message;
   }
 
@@ -193,7 +213,7 @@ export function createReceptionConversation(options: Options) {
             call.function?.name !== 'remember_language' ||
             !options.rememberLanguage
           )
-            throw new Error('DeepSeek returned an unsupported conversation tool');
+            throw new Error('Phone conversation returned an unsupported tool');
           let language: unknown;
           try {
             language = JSON.parse(call.function.arguments)?.language;
@@ -217,7 +237,7 @@ export function createReceptionConversation(options: Options) {
         }
       }
       if (intakeSpeech) reply = await sayIntake(intakeSpeech, signal);
-      if (!reply) throw new Error('DeepSeek returned an empty conversation reply');
+      if (!reply) throw new Error('Phone conversation returned an empty reply');
       reply = reply.slice(0, 600);
       signal.throwIfAborted();
       const pcm = await options.speak(reply, signal);
