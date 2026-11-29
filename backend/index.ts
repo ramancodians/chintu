@@ -228,10 +228,12 @@ async function main() {
   }
   const messages = new MessagesService(prisma, {
     adapters: { WHATSAPP: whatsApp.adapter },
-    guardOutbound: async ({ businessId, to, body, author }) => {
+    guardOutbound: async ({ businessId, to, body, author, onBehalfOf }) => {
       const verdict = await guardrail.check({
-        businessId,
-        actor: { type: 'agent', agentId: `messages:${author.toLowerCase()}` },
+        // Platform sends on behalf of a business (Data Gatherer → owner) are checked against that business, so its
+        // owner counts as a known team recipient (no unknown-recipient block, no quiet hours).
+        businessId: onBehalfOf?.businessId ?? businessId,
+        actor: { type: 'agent', agentId: onBehalfOf?.agentId ?? `messages:${author.toLowerCase()}` },
         stage: 'outbound_message',
         content: body,
         recipient: { phone: to, channel: 'message' },
@@ -568,7 +570,11 @@ async function main() {
     )
       return;
     const optedOut = await handleGathererOwnerStop(conversation.contactPhone);
-    if (optedOut.length) await svc.sendOutbound(conversation.businessId, conversation.id, STOP_ACK_WHATSAPP, { author: 'AI' });
+    if (optedOut.length)
+      await svc.sendOutbound(conversation.businessId, conversation.id, STOP_ACK_WHATSAPP, {
+        author: 'AI',
+        onBehalfOf: { businessId: optedOut[0]!, agentId: 'data-gatherer' },
+      });
   });
   const stopDataGatherer = await startDataGatherer({
     prisma,
@@ -606,7 +612,8 @@ async function main() {
               contactName: 'Chintu Data Gatherer',
               body,
             },
-        { author: 'AI' },
+        // Guardrail: the owner is checked against their own business (known team recipient, quiet hours exempt).
+        { author: 'AI', onBehalfOf: { businessId, agentId: 'data-gatherer' } },
       );
       return { messageId: message.id, channel: sender ? 'WHATSAPP' : 'INTERNAL', status: message.status };
     },

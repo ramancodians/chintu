@@ -65,7 +65,8 @@ export interface SilenceKiller {
   onCallerSpeechStart(): void;
   onCallEnd(): void;
   /** The turn produced no reply (empty transcript, failed turn): end the gap without new fillers. */
-  cancelGap(): void;
+  /** End the current gap without a reply. `cut: true` also stops a filler that is still playing. */
+  cancelGap(options?: { cut?: boolean }): void;
   /** The next reply is a fixed utterance (opt-out confirmation, goodbye): no filler before it. */
   suppressNextGap(): void;
   stats(): { gaps: number; fillers: number; gapMs: number[]; deadAirMs: number[] };
@@ -112,6 +113,8 @@ export function createSilenceKiller(options: SilenceKillerOptions): SilenceKille
 
   function fire(g: Gap) {
     if (gap !== g || ended || g.fillers >= maxFillers) return;
+    // Paused (e.g. an IVR Agent keypad form took over the call): no more fillers in this gap.
+    if (options.enabled && !options.enabled()) return;
     const t = now();
     if (t < playingUntil) return schedule(g, playingUntil - t + timings.betweenFillersMs);
     const category = g.pendingCategory ?? 'generic';
@@ -190,8 +193,8 @@ export function createSilenceKiller(options: SilenceKillerOptions): SilenceKille
     onCallerSpeechStart() {
       endGap('barge_in', true);
     },
-    cancelGap() {
-      endGap('cancelled', false);
+    cancelGap(cancel) {
+      endGap('cancelled', Boolean(cancel?.cut));
     },
     suppressNextGap() {
       // Mid-gap: the protected reply belongs to this gap, so just stop filling. Otherwise skip the next gap.

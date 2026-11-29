@@ -51,7 +51,7 @@ The Organiser is covered: its runs go through the engine as the agent `organiser
 
 ## Records, tools, config
 
-- Every warn or block writes a `GuardrailEvent` row (migration `20261130100000_guardrail_events`). The excerpt has
+- Every warn or block writes a `GuardrailEvent` row (migration `20261130100500_guardrail_events`). The excerpt has
   phone numbers masked.
 - MCP tools (scope `biz:guardrail:read`): `list_guardrail_events` and `get_guardrail_policy`.
 - Policy lives in `config.ts`, hardcoded with no env vars: the global on/off switch, LLM timeout, rate limits, quiet

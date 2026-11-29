@@ -81,6 +81,8 @@ export const askKeypadTool: ToolDefinition<Record<string, unknown>> = {
   name: 'ask_keypad',
   description: ASK_KEYPAD_DESCRIPTION,
   parameters: ASK_KEYPAD_PARAMETERS,
+  // Read-only input collection: the Guardrail must never treat it as a side effect.
+  sideEffect: false,
   async handler(ctx, args) {
     const keypad = ctx.callId ? keypadForCall(ctx.callId) : undefined;
     if (!keypad) throw new Error('ask_keypad is only available while the agent is on a live call.');

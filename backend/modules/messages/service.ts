@@ -32,7 +32,13 @@ export interface MessagesServiceOptions {
    * Guardrail Agent hook for automated (AI / SYSTEM) WhatsApp and SMS sends. Returns a refusal message to stop the
    * send, or null. Staff typing in the inbox are not gated here; MCP sends are gated in the MCP executor.
    */
-  guardOutbound?: (input: { businessId: string; to: string; body: string; author: string }) => Promise<string | null>;
+  guardOutbound?: (input: {
+    businessId: string;
+    to: string;
+    body: string;
+    author: string;
+    onBehalfOf?: SendOutboundOptions['onBehalfOf'];
+  }) => Promise<string | null>;
 }
 
 /** The Guardrail Agent refused an automated send. */
@@ -59,6 +65,11 @@ export interface GetMessagesOptions {
 export interface SendOutboundOptions {
   author?: Extract<MessageAuthor, 'STAFF' | 'AI' | 'SYSTEM'>;
   authorUserId?: string | null;
+  /**
+   * Platform sends on behalf of another business (e.g. the Data Gatherer messaging an onboarded owner from Chintu's
+   * WhatsApp): the Guardrail checks the recipient against `businessId` instead of the sending business.
+   */
+  onBehalfOf?: { businessId: string; agentId: string };
 }
 
 export interface RecordInboundInput {
@@ -171,7 +182,13 @@ export class MessagesService {
       author !== 'STAFF' &&
       (conversation.channel === 'WHATSAPP' || conversation.channel === 'SMS')
     ) {
-      const refusal = await this.guardOutbound({ businessId, to: conversation.contactPhone, body, author });
+      const refusal = await this.guardOutbound({
+        businessId,
+        to: conversation.contactPhone,
+        body,
+        author,
+        onBehalfOf: options.onBehalfOf,
+      });
       if (refusal) throw new MessageBlockedError(refusal);
     }
 

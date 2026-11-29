@@ -15,7 +15,9 @@ import {
   bindCallKeypad,
   createClipAudio,
   createStreamKeypad,
+  isKeypadActive,
   IVR_USAGE_RULES,
+  onKeypadActivity,
   toFormSpec,
   toToolResult,
   type KeypadAudio,
@@ -305,7 +307,15 @@ export function createReceptionLive(
       provider,
       play: playAudio,
       clear: clearAudio,
-      enabled: () => !transcriptionLanguage || silenceKillerLimits.languages.includes(transcriptionLanguage),
+      // Quiet while an IVR Agent keypad form is prompting or waiting (checked at gap start and before each filler).
+      enabled: () =>
+        !isKeypadActive(ticket.callId) &&
+        (!transcriptionLanguage || silenceKillerLimits.languages.includes(transcriptionLanguage)),
+    });
+    // A keypad prompt starting mid-gap cuts the current filler so it never talks over the form.
+    const callKey = ticket.callId.toLowerCase();
+    const unbindKeypadActivity = onKeypadActivity((event) => {
+      if (event.callId === callKey && event.active && event.phase === 'prompting') silence.cancelGap({ cut: true });
     });
     const send = (message: object) => {
       if (ws.readyState !== WebSocket.OPEN) return;
@@ -359,6 +369,7 @@ export function createReceptionLive(
       active.delete(ticket.callId);
       keypad.close();
       unbindKeypad();
+      unbindKeypadActivity();
       silence.onCallEnd();
       if (recorder) completeRecording(recorder.finish(), 'recording_finish_failed');
       transcription?.abort();
@@ -507,7 +518,12 @@ export function createReceptionLive(
             : { apiKey: conversationKey!, model: geminiFlashLite ? GEMINI_RECEPTION_MODEL : undefined }),
           system: `${instructions(initialLanguage, usesOpenRouter)} Your first greeting is already handled. Write only natural words to be spoken aloud, without Markdown, speech tags or stage directions.
 ${IVR_USAGE_RULES}`,
-          askKeypad: (args, signal) => keypad.ask(toFormSpec(args), signal).then(toToolResult),
+          askKeypad: (args, signal) =>
+            keypad.ask(toFormSpec(args), signal).then((result) => {
+              // Keypad 9 (opt out): the agent's confirmation must not get a filler in front of it.
+              if (result.reserved === 'opt_out') silence.suppressNextGap();
+              return toToolResult(result);
+            }),
           keypadTool: { description: ASK_KEYPAD_DESCRIPTION, parameters: ASK_KEYPAD_PARAMETERS },
           languages: LANGUAGES,
           language: initialLanguage ?? 'hi',

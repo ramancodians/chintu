@@ -67,8 +67,8 @@ export const OUTBOUND_ACTIONS: ReadonlySet<string> = new Set([
 /** Actions that place a phone call (vs. a written message) — used for per-channel rate limits. */
 export const CALL_ACTIONS: ReadonlySet<string> = new Set(['CALL_START', 'CALLBACK_TASK']);
 
-/** Tool names that only read. Everything else with a side-effect-shaped name is gated. */
-export const READ_TOOL_PATTERN = /^(get_|list_|search_|read_|find_|describe_|estimate_|preview_)/;
+/** Tool names that only read (ask_keypad only collects caller input). Everything else side-effect-shaped is gated. */
+export const READ_TOOL_PATTERN = /^(get_|list_|search_|read_|find_|describe_|estimate_|preview_|ask_keypad$)/;
 export const SIDE_EFFECT_TOOL_PATTERN =
   /^(prepare_|commit_|run_|send_|call_|start_|create_|update_|delete_|schedule_|dial_|organiser_(create|update|delete))/;
 

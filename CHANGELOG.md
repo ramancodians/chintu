@@ -2,6 +2,16 @@
 
 ## 2026-11-30
 
+- **Agents integration (branch `chintu-agents-20261130`, pushed, not deployed).** Merges IVR Agent, Silence Killer,
+  Guardrail Agent and Aggressive Data Gatherer. Guardrail migration renamed to `20261130100500_guardrail_events` so
+  the order is data_gatherer 090000, ivr_agent 100000, guardrail 100500. Cross-agent wiring: the Silence Killer stays
+  quiet while `isKeypadActive(callId)` (checked at gap start and before every filler) and cuts the current filler when
+  a keypad prompt starts (`onKeypadActivity` → `cancelGap({ cut: true })`); keypad 9 (`reserved:'opt_out'`) on a
+  reception call calls `suppressNextGap()` before the confirmation reply; `ask_keypad` is marked `sideEffect: false`
+  and matched by the guardrail's read pattern; Data Gatherer WhatsApp follow-ups and the STOP ack sent from the
+  platform WhatsApp business pass `onBehalfOf` so the guardrail checks the recipient against the owner's own business
+  (owner = known team recipient, quiet hours do not apply). Gatherer calls already go through the guarded
+  `startOutboundCall`. One `/api/dev/agents` catalog lists all four new agents.
 - **IVR Agent: keypad (DTMF) forms on the fly (branch `feat/ivr-agent`, pushed, not deployed).** New
   `backend/modules/ivr-agent`. Voice agents call `ask_keypad` for every yes/no, choice, number, date, amount or
   rating instead of trusting speech recognition. Forms: confirm (1/2), choice (1-8), number (+#; pincode, phone,
@@ -37,7 +47,7 @@
   agent side-effect tools and tool outputs, MCP `prepare_*`/`run_*` tools, `commit_operation` for outbound actions,
   REST outbound calls, automated WhatsApp/SMS sends, and live caller turns. Reads fail open; outbound calls and
   messages to unknown recipients fail closed. New `GuardrailEvent` model (migration
-  `20261130100000_guardrail_events`), MCP tools `list_guardrail_events` and `get_guardrail_policy` (scope
+  `20261130100500_guardrail_events`), MCP tools `list_guardrail_events` and `get_guardrail_policy` (scope
   `biz:guardrail:read`), and a Guardrail card in `GET /api/dev/agents`. Config is hardcoded in
   `guardrail/config.ts`, with no new env vars. Other modules call `guardrail.check(...)`.
 - **Aggressive Data Gatherer (onboarding agent).** New `backend/modules/data-gatherer`: a male, Hinglish, pushy-but-honest
