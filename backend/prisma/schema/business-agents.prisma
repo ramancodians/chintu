@@ -20,6 +20,7 @@ model BusinessAgent {
   retryAt         DateTime?
   readyAt         DateTime?
   lastRequestedAt DateTime?
+  receptionForms  BusinessReceptionFormRevision[]
   uses            BusinessAgentUse[]
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
@@ -55,7 +56,58 @@ model BusinessAgentUse {
   expiresAt          DateTime?
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
+  receptionForm      BusinessReceptionFormIntake?
 
   @@unique([kind, requestKey])
   @@index([businessId, generation, runtimeLeaseToken, status, expiresAt], map: "BusinessAgentUse_runtime_use_expiry_idx")
+}
+
+model BusinessReceptionFormRevision {
+  id                String   @id @default(cuid())
+  businessId        String
+  agent             BusinessAgent @relation(fields: [businessId], references: [businessId], onDelete: Cascade)
+  formId            String
+  formVersion       Int
+  variants          Json
+  choiceLists       Json
+  publishedByUserId String
+  publishedAt       DateTime @default(now())
+  selections        BusinessReceptionFormSelection[]
+  intakes           BusinessReceptionFormIntake[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, formId, formVersion], map: "BusinessReceptionFormRevision_business_form_version_key")
+}
+
+model BusinessReceptionFormSelection {
+  businessId       String @id
+  formRevisionId   String
+  formRevision     BusinessReceptionFormRevision @relation(fields: [businessId, formRevisionId], references: [businessId, id], onDelete: Cascade)
+  selectedByUserId String
+}
+
+enum BusinessReceptionFormStatus {
+  DRAFT
+  SUBMITTED
+}
+
+model BusinessReceptionFormIntake {
+  id              String @id @default(cuid())
+  businessId      String
+  formRevisionId  String
+  formRevision    BusinessReceptionFormRevision @relation(fields: [businessId, formRevisionId], references: [businessId, id], onDelete: Cascade)
+  /// Originating voice call. A future channel grant can attach to this pinned intake.
+  callUseId       String @unique
+  callUse         BusinessAgentUse @relation(fields: [callUseId], references: [id], onDelete: Cascade)
+  callBindingHash String
+  language        String
+  revision        Int @default(1)
+  answers         Json
+  status          BusinessReceptionFormStatus @default(DRAFT)
+  receiptId       String? @unique
+  submittedAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([businessId, status, submittedAt], map: "BusinessReceptionFormIntake_business_status_submitted_idx")
 }

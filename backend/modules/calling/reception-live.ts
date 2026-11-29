@@ -86,7 +86,12 @@ interface Options {
     setCallerLanguage: typeof setCallerLanguage;
   };
   connectGemini?: (params: LiveConnectParameters) => Promise<LiveSession>;
-  businessReception?: (route: BusinessReceptionRoute, callId: string) => Promise<ReceptionDialogue | null>;
+  businessReception?: (
+    route: BusinessReceptionRoute,
+    callId: string,
+    use?: BusinessAgentUseFence,
+    client?: ReturnType<typeof createOpenRouterClient>,
+  ) => Promise<ReceptionDialogue | null>;
   businessUse?: {
     activate(use: BusinessAgentUseFence): Promise<boolean>;
     release(use: BusinessAgentUseFence): Promise<unknown>;
@@ -479,7 +484,7 @@ export function createReceptionLive(
           trackFinalizer(activation, 'business_use_activation_failed');
           if (!(await activation) || ended) return finish('business_use_unavailable');
         }
-        const dialogue = await businessReception?.(businessRoute, ticket.callId);
+        const dialogue = await businessReception?.(businessRoute, ticket.callId, use, businessGateway);
         if (ended) return;
         if (!dialogue || !businessGateway || !businessVoice) return finish('business_reception_unavailable');
         conversation = createReceptionConversation({
@@ -487,9 +492,13 @@ export function createReceptionLive(
           system: '',
           languages: LANGUAGES,
           language: 'hi',
+          selectLanguage: (language) => {
+            transcriptionLanguage = language;
+          },
           respondToTranscript: dialogue,
           speak: businessVoice.speak,
           play: playAudio,
+          checkpoint: (name) => send({ event: 'checkpoint', streamId, name }),
           clearAudio,
           fail: () => finish('business_reception_turn_failed'),
         });

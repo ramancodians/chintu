@@ -22,6 +22,14 @@ When a turn returns `confirmation_required`, show the stored operation preview t
 
 Run `bun --no-env-file ops/hermes/operator-report.ts --json` with the operator's read-only `DATABASE_URL` for aggregate runtime diagnostics. To phrase a report with Hermes, pass a private operator manifest path and a question in place of `--json`. That manifest holds the separately prepared `chintu-internal-on-call` runtime at generation 1. Reports contain lifecycle counts and timestamps. The operator profile has no change credentials.
 
+### Business reception forms
+
+A verified workspace owner can publish an immutable revision with `POST /api/business/reception-forms/:businessId/publish`. Send `variants` keyed by all 13 Chintu languages, with one shared form ID, version and field schema. Supply localized `choiceLists` for named option sources. Select the revision separately with `PUT /api/business/reception-forms/:businessId/selection` and `{ "formRevisionId": "…" }`. Set the ID to `null` to disable new offers.
+
+On a verified business call, Chintu asks for permission to open the selected form. It reads back each answer and asks for explicit submission after reviewing the answers. Carrier playback acknowledgements gate confirmation. The business owner can read submitted receipts with `GET /api/business/reception-forms/:businessId/receipts`. Each receipt names its form revision, and the recorded text preserves the caller's script.
+
+These business forms currently complete by voice. The D10 WhatsApp signer and approved Chintu Details template belong to the shared signup route. Business WhatsApp continuation requires a matching published form and template, a verified sender, and consent tied to the same intake.
+
 ## Manage production from the local admin
 
 Open [Chintu admin](http://localhost:6173/admin). The **Production data** badge identifies the preview connected to live PostgreSQL over SSH. The admin reads reception history, eligible recordings, saved transcripts and Markdown knowledge from the VPS. It requires no local database.

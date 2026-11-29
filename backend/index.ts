@@ -30,6 +30,7 @@ import { hasNoEnabledHermesToolsets } from './modules/business-agents/hermes-cli
 import { createOwnerAgentRouter } from './modules/business-agents/owner-router';
 import { startBusinessAgentPilotWorker } from './modules/business-agents/pilot-runtime-worker';
 import { createBusinessReceptionDialogue } from './modules/business-agents/reception-dialogue';
+import { createBusinessReceptionFormRouter } from './modules/business-agents/reception-form-router';
 import { businessHermesRuntimeDirectory } from './modules/business-agents/runtime-directory';
 import {
   activateBusinessAgentUse,
@@ -399,6 +400,7 @@ async function main() {
   app.use('/api/website', generalLimiter, createWebsiteAdminRouter(prisma, jwtSecret));
   app.use('/api/website-engagement', generalLimiter, createWebsiteInquiryRouter(prisma));
   app.use('/api/presence/google', generalLimiter, createGooglePresenceRouter(prisma, jwtSecret));
+  app.use('/api/business/reception-forms', generalLimiter, createBusinessReceptionFormRouter(prisma, jwtSecret));
   // Business profile, onboarding (industry template), hours, services, staff, customers and bookings.
   app.use(
     '/api/business',

@@ -72,7 +72,9 @@ export type ReceptionDialogue = (
   transcript: string,
   language: ChintuLanguage | undefined,
   signal: AbortSignal,
-) => Promise<string>;
+) => Promise<
+  string | { text: string; language: ChintuLanguage; selectLanguage?: boolean; onPlayed?: () => void }
+>;
 
 type ConversationProvider =
   | { openRouter: ReturnType<typeof createOpenRouterClient>; apiKey?: never; model?: never }
@@ -107,8 +109,7 @@ export function createReceptionConversation(options: Options) {
   let sessionLanguage = options.language;
   let selectedLanguage = options.preferredLanguage;
   let checkpointOrdinal = 0;
-  let pendingCheckpoint:
-    { name: string; confirmation: NonNullable<IntakeSpeech['confirmation']> } | undefined;
+  let pendingCheckpoint: { name: string; onPlayed: () => void } | undefined;
   const parameters = {
     type: 'object',
     required: ['language'],
@@ -288,15 +289,23 @@ export function createReceptionConversation(options: Options) {
     try {
       let reply = typeof greeting === 'string' ? greeting : undefined;
       let intakeSpeech = typeof greeting === 'object' ? greeting : undefined;
+      let afterPlayback: (() => void) | undefined;
       let language = sessionLanguage;
       if (transcript && options.intake?.active()) {
         unansweredTranscript = '';
         unansweredLanguage = undefined;
         intakeSpeech = (await options.intake.respond(transcript, readIntake(observed), signal)) ?? undefined;
       } else if (transcript && options.respondToTranscript) {
-        language = observed ?? language;
+        language = selectedLanguage ?? observed ?? language;
         sessionLanguage = language;
-        reply = await options.respondToTranscript(transcript, language, signal);
+        const response = await options.respondToTranscript(transcript, language, signal);
+        if (typeof response === 'string') reply = response;
+        else {
+          reply = response.text;
+          language = sessionLanguage = response.language;
+          if (response.selectLanguage) select(language);
+          afterPlayback = response.onPlayed;
+        }
       } else if (transcript) {
         const userMessage: Message = { role: 'user', content: transcript };
         language = selectedLanguage ?? observed ?? language ?? chintuLanguage(options.intake?.language());
@@ -367,9 +376,13 @@ export function createReceptionConversation(options: Options) {
         reply = spoken.text;
         language = spoken.language;
         sessionLanguage = chintuLanguage(intakeSpeech.language) ?? sessionLanguage;
+        const confirmation = intakeSpeech.confirmation;
+        if (confirmation) afterPlayback = () => options.intake?.onConfirmationPlayed(confirmation);
       }
       if (!reply) throw new Error('Phone conversation returned an empty reply');
-      reply = reply.slice(0, 600);
+      if (afterPlayback && reply.length > 1_200)
+        throw new Error('The complete read-back exceeds the voice prompt limit');
+      if (!afterPlayback) reply = reply.slice(0, 600);
       signal.throwIfAborted();
       const pcm = await options.speak(reply, signal, language);
       signal.throwIfAborted();
@@ -388,9 +401,9 @@ export function createReceptionConversation(options: Options) {
         signal.throwIfAborted();
         options.play(audio.subarray(offset, offset + 1_600));
       }
-      if (intakeSpeech?.confirmation && options.checkpoint) {
+      if (afterPlayback && options.checkpoint) {
         const name = `intake-${++checkpointOrdinal}`;
-        pendingCheckpoint = { name, confirmation: intakeSpeech.confirmation };
+        pendingCheckpoint = { name, onPlayed: afterPlayback };
         options.checkpoint(name);
       }
       if (greeting && intakeSpeech?.confirmation) {
@@ -411,8 +424,9 @@ export function createReceptionConversation(options: Options) {
     interrupt,
     onPlayedCheckpoint(name: string) {
       if (pendingCheckpoint?.name !== name) return;
-      options.intake?.onConfirmationPlayed(pendingCheckpoint.confirmation);
+      const { onPlayed } = pendingCheckpoint;
       pendingCheckpoint = undefined;
+      onPlayed();
     },
     onTranscript(text: string, observed?: ChintuLanguage) {
       const transcript = text.trim().slice(0, 2_000);
