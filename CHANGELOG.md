@@ -12,7 +12,75 @@
   once at startup and caches them under `data/call-audio/chintu-reception/fillers/` (file name = text hash, so
   edited copy regenerates). A turn with no reply audio 700 ms after the caller stops plays a filler, then "still
   working" fillers 1.2 s after each one ends (max 3), so silence stays under 2 s. Barge-in clears them; the real
-  reply queues right after. Wired into Chintu's reception line. Non-hi/en copy needs native review.
+  reply queues right after. Silence Killer (merged in #4) owns hi/en/ur, so these clips
+  play only for kn/ta/te/mr/bn/gu callers, never alongside it or during an IVR keypad form. Non-hi/en copy needs
+  native review.
+- **Agents integration (branch `chintu-agents-20261130`, pushed, not deployed).** Merges IVR Agent, Silence Killer,
+  Guardrail Agent and Aggressive Data Gatherer. Guardrail migration renamed to `20261130100500_guardrail_events` so
+  the order is data_gatherer 090000, ivr_agent 100000, guardrail 100500. Cross-agent wiring: the Silence Killer stays
+  quiet while `isKeypadActive(callId)` (checked at gap start and before every filler) and cuts the current filler when
+  a keypad prompt starts (`onKeypadActivity` → `cancelGap({ cut: true })`); keypad 9 (`reserved:'opt_out'`) on a
+  reception call calls `suppressNextGap()` before the confirmation reply; `ask_keypad` is marked `sideEffect: false`
+  and matched by the guardrail's read pattern; Data Gatherer WhatsApp follow-ups and the STOP ack sent from the
+  platform WhatsApp business pass `onBehalfOf` so the guardrail checks the recipient against the owner's own business
+  (owner = known team recipient, quiet hours do not apply). Gatherer calls already go through the guarded
+  `startOutboundCall`. One `/api/dev/agents` catalog lists all four new agents.
+- **IVR Agent: keypad (DTMF) forms on the fly (branch `feat/ivr-agent`, pushed, not deployed).** New
+  `backend/modules/ivr-agent`. Voice agents call `ask_keypad` for every yes/no, choice, number, date, amount or
+  rating instead of trusting speech recognition. Forms: confirm (1/2), choice (1-8), number (+#; pincode, phone,
+  quantity, amount, time HHMM), date (aaj/kal/parson or DDMM), rating (1-5). Reserved keys on every form: 9 = opt out,
+  0 = repeat, * = back to voice. Streamed calls: `reception-live.ts` pauses the AI turn, plays the prompt over the
+  Plivo stream, routes `dtmf` frames to the form and injects the result as a tool result; `IVR_USAGE_RULES` is
+  appended to the reception prompt. XML calls: `<GetDigits>`/`<Play>` built per form, callbacks at
+  `POST /api/ivr-agent/xml/:token/{start,digits}` (Plivo-signed, HMAC form token). Prompt audio is content-addressed
+  clips in the live line's voice (namespace `ivr-agent`, served by `/api/audio`); seed the fixed fragments with
+  `bun scripts/seed-ivr-agent-audio.ts`. `ask_keypad` is in the shared ai tool registry, offered only to runs with
+  `AiRunInput.callId`. MCP `get_ivr_form_result`. `isKeypadActive(callId)` / `onKeypadActivity` for the Silence
+  Killer. Results logged to `IvrFormLog` (migration `20261130100000_ivr_agent`, applied to the local dev DB only).
+  Dev `/api/dev/agents` card. Offline check: `bun scripts/simulate-ivr-agent.ts`.
+- **Silence Killer (voice loading agent).** New `backend/modules/silence-killer`: fills the 3–5 s processing gap on
+  live calls with pre-generated Hinglish fillers in the reception voice (Charon, male first person). 40 content-addressed
+  Gemini TTS clips (20 generic, 4 each for search / booking / customer / payment / knowledge) are committed under
+  `clips/` and loaded into memory at boot as 8 kHz μ-law; nothing calls TTS during a call. Per-call controller: first
+  filler 800 ms after the caller's turn, contextual filler on tool start, another every 3 s (max 3 per gap, 1 on
+  gemini-live), cut on reply unless under 400 ms left, stop on barge-in, never before the greeting; `suppressNextGap()`
+  for opt-out/goodbye. Hooked into `calling/reception-live.ts` for openrouter, gemini-flash-lite and gemini-live;
+  `reception-conversation` gains `onToolCall`, the AI engine gains `AiRunInput.onToolCallStart`. Timings in
+  `silence-killer/config.ts` (no env). Per-call `[silence-killer] call_summary` log (gaps, fillers, gapMs, deadAirMs).
+  Scripts: `backend/scripts/seed-silence-killer.ts`, `backend/scripts/simulate-silence-killer.ts`. Dev `/agents` card.
+- **Guardrail Agent (`backend/modules/guardrail`).** Runs alongside every agent and applies the agentic safety
+  filters. It blocks prompt injection, abuse or harassment through the platform, calls and messages to unknown
+  numbers, mass dialing and repeated calls, sexual content, impersonation and scams, and personal or off-topic use
+  (love calls, prank calls, dating, friends and family). Refusals are polite and point back to business tasks.
+  Layer 1 is deterministic rules: injection phrases, English and Hindi/Hinglish abuse lists (Devanagari and
+  romanized), known-recipient check (owner, verified member phones, business line, staff, customers, leads, inbound
+  contacts), per-business and per-recipient rate limits, and quiet hours from 09:00 to 21:00 IST. Layer 2 is the
+  `GUARDRAIL_SYSTEM_PROMPT` classifier on DeepSeek v4.1 Flash via OpenRouter (price-sorted, JSON, 4 s timeout).
+  Hooks: AI engine input (runs in parallel with the model; a block aborts the model and returns the safe reply),
+  agent side-effect tools and tool outputs, MCP `prepare_*`/`run_*` tools, `commit_operation` for outbound actions,
+  REST outbound calls, automated WhatsApp/SMS sends, and live caller turns. Reads fail open; outbound calls and
+  messages to unknown recipients fail closed. New `GuardrailEvent` model (migration
+  `20261130100500_guardrail_events`), MCP tools `list_guardrail_events` and `get_guardrail_policy` (scope
+  `biz:guardrail:read`), and a Guardrail card in `GET /api/dev/agents`. Config is hardcoded in
+  `guardrail/config.ts`, with no new env vars. Other modules call `guardrail.check(...)`.
+- **Aggressive Data Gatherer (onboarding agent).** New `backend/modules/data-gatherer`: a male, Hinglish, pushy-but-honest
+  agent that keeps following up with the signed-up business owner until a 15-item onboarding checklist is complete.
+  The checklist is computed from existing models, plus owner answers in `GathererState.answers`. The agent writes and
+  regenerates `persona.md` in the business's knowledge-base vault. Outreach runs on its own BullMQ queue
+  (`data-gatherer`, not counted in the Organiser's 5 jobs): AI follow-up calls through the calling service, and
+  WhatsApp follow-ups through the messages module.
+  - Calls: Plivo answer → `<GetInput dtmf speech>` turns at `/api/calls/ivr/gatherer/turn/:callId`, with ephemeral Gemini
+    TTS audio at `/api/calls/gatherer-audio/:token`.
+  - Guardrails enforced in code: kill switch in `config.ts` (on in development, off in staging and production); owner's
+    verified phone only; 10:00–19:00 IST; at least 2h between calls; at most 3 calls and 2 WhatsApp messages a day; no
+    outreach on a stop day; press 9 / spoken stop / WhatsApp STOP opts out permanently and cancels every job; checklist
+    100% = done; credential-like answers dropped.
+  - Every decision is logged as a `GathererAction` with its justification. MCP tools `get_gatherer_status`,
+    `list_gatherer_actions`, `explain_gatherer_action`, `challenge_gatherer`, `prepare_gatherer_pause|resume|opt_out`
+    (scopes `biz:gatherer:read|write`); Assistant tools `gatherer_*`; REST `/api/data-gatherer`; `/api/dev/agents` entry.
+  - Calling changes: `startOutboundCall` accepts `playbackUrl` and `fromNumber`, `createPlivoCallRouter` accepts
+    `answerOverride` and `onHangup`, and `createIvrRouter` accepts `gathererTurn`.
+  - Migration `20261130090000_data_gatherer`. Docs: `backend/modules/data-gatherer/README.md`.
 
 ## 2026-11-29
 

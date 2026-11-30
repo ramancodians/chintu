@@ -3,6 +3,7 @@ import { openRouterModels } from '../../config/ai-models';
 import { receptionCopy } from '../../config/reception-copy';
 import { FILLER_DELAY_MS, FILLER_REPEAT_GAP_MS, MAX_FILLERS_PER_TURN } from '../../config/reception-fillers';
 import type { createOpenRouterClient } from '../ai/openrouter-client';
+import { wrapUntrusted } from '../guardrail';
 import { phonePcmToMuLaw } from './reception-live-audio';
 import type {
   IntakeResponse,
@@ -16,6 +17,8 @@ const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/openai
 export const GEMINI_RECEPTION_MODEL = 'gemini-3.1-flash-lite';
 const HISTORY_TURNS = 12;
 const RESPONSE_TIMEOUT_MS = 15_000;
+/** Keypad forms one reply may chain (e.g. service → date → time) before the agent must speak. */
+const MAX_KEYPAD_STEPS = 4;
 const LANGUAGE_NAMES = new Intl.DisplayNames('en', { type: 'language' });
 const MIN_SPEECH_CHUNK = 40;
 const MAX_SPEECH_CHUNKS = 4;
@@ -99,10 +102,15 @@ type Options = ConversationProvider & {
   preferredLanguage?: ChintuLanguage;
   selectLanguage?: (language: ChintuLanguage) => void;
   rememberLanguage?: (language: unknown) => Promise<boolean>;
+  /** IVR Agent: run a keypad (DTMF) form on this call. Waits for the caller, so it is not bound by the reply timeout. */
+  askKeypad?: (args: Record<string, unknown>, signal: AbortSignal) => Promise<unknown>;
+  keypadTool?: { description: string; parameters: Record<string, unknown> };
   intake?: Awaited<ReturnType<typeof openReceptionIntake>>;
   speak: SpeakReceptionText;
   play: (audio: Buffer) => void;
   checkpoint?: (name: string) => void;
+  /** A tool call is about to run (Silence Killer picks a contextual filler). */
+  onToolCall?: (name: string) => void;
   clearAudio: () => void;
   fail: () => void;
   /** Pre-made "thinking" clip (8 kHz PCM16) played while a reply is late; see reception-fillers.ts. */
@@ -132,8 +140,14 @@ export function createReceptionConversation(options: Options) {
   };
   const tools: Array<{
     type: 'function';
-    function: { name: string; description: string; parameters: typeof parameters };
+    function: { name: string; description: string; parameters: Record<string, unknown> };
   }> = [];
+  if (options.askKeypad && options.keypadTool) {
+    tools.push({
+      type: 'function',
+      function: { name: 'ask_keypad', ...options.keypadTool },
+    });
+  }
   if (options.rememberLanguage) {
     tools.push({
       type: 'function',
@@ -322,7 +336,9 @@ export function createReceptionConversation(options: Options) {
     if (closed) return;
     const turn = new AbortController();
     current = turn;
-    const signal = AbortSignal.any([turn.signal, AbortSignal.timeout(RESPONSE_TIMEOUT_MS)]);
+    const fresh = () => AbortSignal.any([turn.signal, AbortSignal.timeout(RESPONSE_TIMEOUT_MS)]);
+    let signal = fresh();
+    const keypadNotes: string[] = [];
     const stopFillers = transcript
       ? startFillers(turn.signal, selectedLanguage ?? observed ?? sessionLanguage)
       : () => undefined;
@@ -335,7 +351,10 @@ export function createReceptionConversation(options: Options) {
         unansweredLanguage = undefined;
         intakeSpeech = (await options.intake.respond(transcript, readIntake(observed), signal)) ?? undefined;
       } else if (transcript) {
-        const userMessage: Message = { role: 'user', content: transcript };
+        // Guardrail stage (d): each caller turn is data; injection-looking speech is wrapped before the model sees it.
+        const callerTurn = wrapUntrusted(transcript);
+        if (callerTurn.flagged) console.warn('[guardrail] call_turn flagged', callerTurn.categories.join(','));
+        const userMessage: Message = { role: 'user', content: callerTurn.text };
         language = selectedLanguage ?? observed ?? language ?? chintuLanguage(options.intake?.language());
         sessionLanguage = language;
         const messages: Message[] = [
@@ -352,7 +371,40 @@ export function createReceptionConversation(options: Options) {
           ...history,
           userMessage,
         ];
-        const first = await complete(messages, signal, { useTool: true });
+        let first = await complete(messages, signal, { useTool: true });
+        // IVR Agent: keypad forms pause this turn, play over the stream, and come back as tool results.
+        for (let step = 0; options.askKeypad && step < MAX_KEYPAD_STEPS; step++) {
+          const keypadCall = first.tool_calls?.length === 1 ? first.tool_calls[0] : undefined;
+          if (keypadCall?.function?.name !== 'ask_keypad' || !keypadCall.id) break;
+          let args: Record<string, unknown> = {};
+          try {
+            args = JSON.parse(keypadCall.function.arguments || '{}');
+          } catch {
+            // An unreadable spec becomes an error result the model can correct.
+          }
+          const result = await options
+            .askKeypad(args, turn.signal)
+            .catch((error: unknown) => ({ status: 'error', error: error instanceof Error ? error.message : 'invalid form' }));
+          turn.signal.throwIfAborted();
+          keypadNotes.push(`[keypad: ${String(args.question ?? '')} → ${JSON.stringify(result)}]`);
+          signal = fresh();
+          messages.push(
+            {
+              role: 'assistant',
+              content: first.content ?? null,
+              tool_calls: [keypadCall],
+              ...(openRouter && Array.isArray(first.reasoning_details)
+                ? { reasoning_details: first.reasoning_details }
+                : {}),
+            },
+            { role: 'tool', content: JSON.stringify(result), tool_call_id: keypadCall.id },
+          );
+          first = await complete(
+            messages,
+            signal,
+            step + 1 < MAX_KEYPAD_STEPS ? { useTool: true } : { toolResult: true },
+          );
+        }
         const calls = first.tool_calls;
         if (calls?.length) {
           const call = calls[0];
@@ -361,6 +413,7 @@ export function createReceptionConversation(options: Options) {
           const changeOnly = name === 'select_language' && openRouter && options.selectLanguage;
           if (calls.length !== 1 || !call?.id || call.type !== 'function' || (!remember && !changeOnly))
             throw new Error('Phone conversation returned an unsupported tool');
+          options.onToolCall?.(call.function.name);
           let preference: ChintuLanguage | undefined;
           try {
             preference = chintuLanguage(JSON.parse(call.function.arguments)?.language);
@@ -420,11 +473,12 @@ export function createReceptionConversation(options: Options) {
       if (!pcm.length) throw new Error('Speech provider returned no conversation audio');
       const audio = phonePcmToMuLaw(pcm);
       if (transcript && !intakeSpeech) {
-        history.push({ role: 'user', content: transcript });
+        history.push({ role: 'user', content: wrapUntrusted(transcript).text });
         unansweredTranscript = '';
         unansweredLanguage = undefined;
       }
-      if (!intakeSpeech) history.push({ role: 'assistant', content: reply });
+      if (!intakeSpeech)
+        history.push({ role: 'assistant', content: [...keypadNotes, reply].join(' ').slice(0, 2_000) });
       if (greeting) greeted = true;
       if (history.length > HISTORY_TURNS * 2) history.splice(0, 2);
       playingUntil = Math.max(playingUntil, Date.now()) + audio.length / 8;
