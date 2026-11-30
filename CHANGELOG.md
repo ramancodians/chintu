@@ -2,6 +2,12 @@
 
 ## 2026-11-30
 
+- **Chintu knows he can send WhatsApp (call prompt).** `calling/agent.md` now lists the business details form on
+  WhatsApp under CAN (sent to the caller's own number after one yes during signup) and answers "what can you do?"
+  with it. Free-text WhatsApp and messaging anyone else stay under CANNOT. Prod config (no code): the D10 WhatsApp
+  bridge was switched on 2026-11-30 (Chintu platform business `c5r8hpwugerfsdp01qsu6wgd7`, `CHINTU_D10_WHATSAPP_KEY`
+  + `CHINTU_WHATSAPP_BUSINESS_ID` in Chintu runtime.env, `D10_CHINTU_WHATSAPP_POLICY` in D10 secrets.env).
+
 - **Direct call intake, no double verification (branch `feat/call-intake-direct`, PR open, not deployed).**
   Reception intake (`calling/reception-intake.ts`) no longer reads the caller's name or city back with "I heard X.
   Is that right?": the answer is saved at once and the next question follows with one short acknowledgement. A city
