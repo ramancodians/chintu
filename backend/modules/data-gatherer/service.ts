@@ -484,7 +484,7 @@ async function scheduleWhatsAppFollowUp(businessId: string, afterCall: GathererA
   if (await prisma.gathererAction.findFirst({ where: { businessId, type: 'WHATSAPP', status: 'SCHEDULED' } }))
     return null;
   const checklist = await computeChecklist(prisma, businessId, state.answers);
-  const targets = pickTargets(checklist, 'whatsapp', GATHERER_CONFIG.itemsPerCall);
+  const targets = pickTargets(checklist, 'whatsapp', GATHERER_CONFIG.itemsPerWhatsApp);
   if (!targets.length) return null;
   const action = await prisma.gathererAction.create({
     data: {
@@ -509,7 +509,7 @@ async function scheduleWhatsAppFollowUp(businessId: string, afterCall: GathererA
 function openingLine(owner: OwnerContact, targets: ChecklistItem[]) {
   const first = targets[0];
   const ask = first ? ` ${first.ask} Ye isliye chahiye ${first.why}.` : '';
-  return `Namaste ${owner.name}, main Chintu ka Data Gatherer bol raha hoon, Chintu ka AI agent. ${OPT_OUT_NOTICE} Main aapka Chintu setup poora karwane ke liye call kar raha hoon, taaki main aur baaki agents aapke business ke liye sahi kaam kar sakein.${ask}`;
+  return `Namaste ${owner.name}, main Chintu ka Data Gatherer bol raha hoon, Chintu ka AI agent. ${OPT_OUT_NOTICE} Aapka Chintu setup poora karna hai, kuch seedhe sawaal puchhunga.${ask}`;
 }
 
 function whatsAppBody(owner: OwnerContact, checklist: Checklist, targets: ChecklistItem[]) {
@@ -559,7 +559,7 @@ export async function fireAction(actionId: string, now = new Date()): Promise<Ga
   const stillOpen = checklist.items.filter((i) => stored.includes(i.id) && i.status !== 'done');
   const targets = (
     stillOpen.length ? stillOpen : pickTargets(checklist, type === 'CALL' ? 'call' : 'whatsapp', 99)
-  ).slice(0, GATHERER_CONFIG.itemsPerCall);
+  ).slice(0, type === 'CALL' ? GATHERER_CONFIG.itemsPerCall : GATHERER_CONFIG.itemsPerWhatsApp);
 
   // executedAt is set before dialling/sending so a concurrent fire counts this attempt in caps and spacing.
   await prisma.gathererAction.update({ where: { id: action.id }, data: { executedAt: now } });
@@ -1019,6 +1019,11 @@ export async function callTurn(
   const checklist = await computeChecklist(d.prisma, action.businessId, state.answers);
   const targetIds = asItems(action.targetItems);
   const targets = checklist.items.filter((i) => targetIds.includes(i.id) && !details.saved.includes(i.id));
+  // Other open items the owner can answer by voice: anything they volunteer for these is saved too.
+  const otherItems = checklist.items.filter(
+    (i) =>
+      i.voiceAnswerable && i.status !== 'done' && !targetIds.includes(i.id) && !details.saved.includes(i.id),
+  );
   const owner = await ownerContact(d.prisma, action.businessId);
   const turnsLeft = GATHERER_CONFIG.maxTurnsPerCall - details.turns;
 
@@ -1027,6 +1032,7 @@ export async function callTurn(
       ownerName: owner?.name ?? 'ji',
       businessName: owner?.businessName ?? 'aapka business',
       targets,
+      otherItems,
       transcript: details.transcript,
       turnsLeft,
     }),
@@ -1036,8 +1042,8 @@ export async function callTurn(
       const next = targets.find((t) => t !== current);
       return JSON.stringify({
         reply: next
-          ? `Shukriya, maine note kar liya. Ab ${next.ask} Ye isliye chahiye ${next.why}.`
-          : 'Shukriya! Baaki links main WhatsApp par bhej dunga. Aapka din achha ho!',
+          ? `Theek hai. ${next.ask} Ye isliye chahiye ${next.why}.`
+          : 'Theek hai, ho gaya. Baaki links main WhatsApp par bhej dunga.',
         saved: current ? [{ item: current.id, value: speech }] : [],
         end_call: !next,
       });
@@ -1048,10 +1054,12 @@ export async function callTurn(
   const reply =
     typeof parsed.reply === 'string' && parsed.reply.trim()
       ? parsed.reply.trim().slice(0, 500)
-      : 'Shukriya. Main WhatsApp par baaki details bhej dunga.';
+      : 'Theek hai. Baaki details main WhatsApp par bhej dunga.';
+  // Volunteered details for any other open voice item count too (saveAnswers still drops non-voice items and secrets).
+  const savable = new Set<string>([...targets, ...otherItems].map((i) => i.id));
   const saved = Array.isArray(parsed.saved)
     ? (parsed.saved as Array<{ item?: unknown; value?: unknown }>)
-        .filter((s) => targetIds.includes(String(s.item) as ChecklistItemId))
+        .filter((s) => savable.has(String(s.item)))
         .map((s) => ({ item: String(s.item), value: String(s.value ?? '') }))
     : [];
   const accepted = await saveAnswers(action.businessId, saved, 'call');

@@ -18,7 +18,7 @@ const question = z.string().trim().min(2).max(CFG.maxQuestionChars).describe('Sh
 const label = z.string().trim().min(1).max(CFG.maxLabelChars);
 const common = {
   question,
-  retries: z.number().int().min(0).max(CFG.maxRetries).optional().describe('Re-prompts (default 2).'),
+  retries: z.number().int().min(0).max(CFG.maxRetries).optional().describe(`Re-prompts (default ${CFG.retries}).`),
   timeout_seconds: z.number().int().min(3).max(CFG.maxTimeoutSeconds).optional(),
 };
 

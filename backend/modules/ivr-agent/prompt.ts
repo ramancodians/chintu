@@ -3,9 +3,10 @@ import { IVR_AGENT_CONFIG as CFG } from './config';
 
 export const IVR_USAGE_RULES = [
   '## Keypad (ask_keypad)',
-  'Phone keys are reliable; speech recognition is not. For any yes/no, choice, number, date, time, amount or rating, call ask_keypad, even if the caller already said it (then use it to confirm). Trust the keys over speech.',
+  'Use ask_keypad for a yes/no, choice, number, date, time, amount or rating you still need: the caller has not said it, or what they said was unclear. If they already said it clearly, accept it and move on; never re-ask on the keypad to confirm. If keys and speech disagree, trust the keys.',
+  'A keyed-in answer is final: do not read it back. A phone number spoken aloud may be read back once.',
   `Short simple Hinglish question; never read the keys out (the tool adds them). At most ${CFG.maxOptions} options, else split.`,
-  'reserved=opt_out (key 9): stop asking, confirm politely and honour it. reserved=voice (key *): continue by voice. no_input: ask once by voice or move on; never repeat a keypad question more than twice.',
+  'reserved=opt_out (key 9): stop asking, acknowledge in one short line and honour it. reserved=voice (key *): continue by voice. no_input: ask once by voice or move on; never repeat a keypad question.',
 ].join('\n');
 
 export const IVR_AGENT_SYSTEM_PROMPT = [
