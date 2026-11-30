@@ -153,7 +153,7 @@ export function createReceptionConversation(options: Options) {
       type: 'function',
       function: {
         name: 'remember_language',
-        description: 'Save the preferred language only when asked to remember it for future calls.',
+        description: 'Save the language for future calls. Only when the caller asks you to remember it.',
         parameters,
       },
     });
@@ -164,7 +164,7 @@ export function createReceptionConversation(options: Options) {
       function: {
         name: 'select_language',
         description:
-          'Switch to a supported language for this call only. Call this only if the caller explicitly asks to speak a particular language. Never infer this setting from speech script or language detection.',
+          'Switch language for this call. Only when the caller explicitly asks for a language; never from detection.',
         parameters,
       },
     });

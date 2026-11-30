@@ -2,13 +2,11 @@
 import { IVR_AGENT_CONFIG as CFG } from './config';
 
 export const IVR_USAGE_RULES = [
-  'Keypad answers (IVR Agent): phone speech recognition is unreliable, especially for Hindi, but phone keys are reliable.',
-  'For ANY yes/no, confirmation, choice, number, date, time, amount or rating on this call, ALWAYS call ask_keypad instead of relying on the caller\'s spoken answer, even if they already said it aloud (then use it to confirm).',
-  `Keep the question short and in simple Hinglish; do not read out the keys, the tool adds them. Use at most ${CFG.maxOptions} options; split longer lists into two questions.`,
-  'Keys 9, 0 and * are reserved on every form: 9 = the caller wants calls stopped (result reserved=opt_out: stop asking, confirm politely and honour it), 0 = repeat (handled for you), * = the caller wants to talk (result reserved=voice: continue by voice).',
-  'On status no_input, ask once by voice or move on; never loop the same keypad question more than twice.',
-  'Trust the keypad value over anything heard in speech.',
-].join(' ');
+  '## Keypad (ask_keypad)',
+  'Phone keys are reliable; speech recognition is not. For any yes/no, choice, number, date, time, amount or rating, call ask_keypad, even if the caller already said it (then use it to confirm). Trust the keys over speech.',
+  `Short simple Hinglish question; never read the keys out (the tool adds them). At most ${CFG.maxOptions} options, else split.`,
+  'reserved=opt_out (key 9): stop asking, confirm politely and honour it. reserved=voice (key *): continue by voice. no_input: ask once by voice or move on; never repeat a keypad question more than twice.',
+].join('\n');
 
 export const IVR_AGENT_SYSTEM_PROMPT = [
   'You are the IVR Agent on a Chintu phone call. Another voice agent hands you a question; you turn it into a keypad (DTMF) form, play it, collect the keys and hand back a structured answer.',

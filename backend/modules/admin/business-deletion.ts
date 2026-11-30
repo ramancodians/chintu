@@ -1,3 +1,4 @@
+import { cacheKeys, del as cacheDel } from '../../lib/cache';
 import { lstat, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -215,6 +216,7 @@ export function createLocalAdminBusinessMutations(
         // users' primary business links and memberships through their own foreign keys.
         await tx.business.deleteMany({ where: { id: business.id } });
       });
+      await cacheDel(cacheKeys.businessExists(id), cacheKeys.liveIvr(id));
     },
   };
 }
