@@ -1,5 +1,6 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { ChintuLanguage } from '../../../shared/locales';
+import { CACHE_TTL, cacheKeys, getJson, setJson } from '../../lib/cache';
 import { encodeWav } from '../audio-maker/wav';
 import type { SpeakReceptionText } from './reception-conversation';
 
@@ -46,7 +47,25 @@ export function createReceptionOpeningAudio(
       pending++;
       const ready = Promise.resolve()
         .then(async () => {
-          const samples = await speak(text, signal, language);
+          // Returning callers hear the same "Namaste, <name>." every time: reuse the synthesized clip.
+          const key = cacheKeys.openingGreetingAudio(
+            createHash('sha256').update(`${language}
+${text}`).digest('hex'),
+          );
+          const cached = await getJson<string>(key);
+          let samples: Int16Array;
+          if (cached) {
+            const bytes = Buffer.from(cached, 'base64');
+            samples = new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+          } else {
+            samples = await speak(text, signal, language);
+            if (samples.length)
+              void setJson(
+                key,
+                Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength).toString('base64'),
+                CACHE_TTL.openingGreetingAudio,
+              );
+          }
           signal.throwIfAborted();
           const clip = clips.get(nonce);
           if (!clip || !samples.length || samples.length > 8_000 * 12) return;

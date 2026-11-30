@@ -23,9 +23,31 @@ import { PROFILER_SYSTEM_PROMPT } from '../modules/business-profiler/merge';
 import { buildListingSearchPrompt } from '../modules/business-profiler/sources/web-search';
 import { INSTRUCTIONS as MCP_INSTRUCTIONS } from '../modules/mcp/server';
 import { createMcpRegistry, type McpRegisteredTool } from '../modules/mcp/registry';
-import { MAX_SCHEDULED_JOBS_PER_BUSINESS, ORGANISER_SYSTEM_PROMPT, organiserAssistantTools } from '../modules/organiser';
+import {
+  MAX_SCHEDULED_JOBS_PER_BUSINESS,
+  ORGANISER_SYSTEM_PROMPT,
+  organiserAssistantTools,
+} from '../modules/organiser';
 import { buildRunInstruction } from '../modules/organiser/prompt';
+import { GUARDRAIL_CONFIG, GUARDRAIL_SYSTEM_PROMPT } from '../modules/guardrail';
 import type { McpModuleContribution } from '../modules/mcp/contracts';
+import {
+  ASK_KEYPAD_DESCRIPTION,
+  ASK_KEYPAD_PARAMETERS,
+  IVR_AGENT_CONFIG,
+  IVR_AGENT_SYSTEM_PROMPT,
+  IVR_USAGE_RULES,
+  RESERVED_KEYS,
+} from '../modules/ivr-agent';
+import {
+  fillerLines,
+  getFillerLibrary,
+  silenceKillerLimits,
+  silenceKillerTimings,
+} from '../modules/silence-killer';
+import { fillerStyle, fillerVoice, toolCategoryRules } from '../modules/silence-killer/config';
+import { SELF_IMPROVE_CONFIG, SELF_IMPROVE_MODEL_ID, SELF_IMPROVE_SYSTEM_PROMPT } from '../modules/self-improve';
+import { DATA_GATHERER_SYSTEM_PROMPT, GATHERER_CONFIG, gathererAssistantTools, ITEM_DEFINITIONS } from '../modules/data-gatherer';
 
 const MODULES_DIR = path.join(import.meta.dir, '../modules');
 
@@ -77,7 +99,10 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         tools: defaultTools.map(({ name, description }) => ({ name, description })),
         instructions: [
           { label: 'Generic (no business)', text: GENERIC_SYSTEM_PROMPT },
-          { label: `Example: ${SAMPLE_BUSINESS.name} (${SAMPLE_BUSINESS.industry})`, text: buildSystemPrompt(SAMPLE_BUSINESS) },
+          {
+            label: `Example: ${SAMPLE_BUSINESS.name} (${SAMPLE_BUSINESS.industry})`,
+            text: buildSystemPrompt(SAMPLE_BUSINESS),
+          },
         ],
       },
       {
@@ -89,19 +114,56 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         maxSteps: DEFAULT_MAX_STEPS,
         summary: readmeSummary('organiser'),
         tools: [
-          ...organiserAssistantTools.map(({ name, description }) => ({ name, description: `[Assistant] ${description}` })),
+          ...organiserAssistantTools.map(({ name, description }) => ({
+            name,
+            description: `[Assistant] ${description}`,
+          })),
           ...(contributions.organiser?.mcpTools ?? []).map(({ name, description }) => ({
             name,
             description: `[MCP] ${description}`,
           })),
         ],
         instructions: [
-          { label: `Organiser agent (max ${MAX_SCHEDULED_JOBS_PER_BUSINESS} jobs)`, text: ORGANISER_SYSTEM_PROMPT },
+          {
+            label: `Organiser agent (max ${MAX_SCHEDULED_JOBS_PER_BUSINESS} jobs)`,
+            text: ORGANISER_SYSTEM_PROMPT,
+          },
           {
             label: 'Scheduled run (prepended to the stored prompt on each fire)',
             text: buildRunInstruction({ name: 'Order stock', timezone: 'Asia/Kolkata' }, '1 Dec 2026, 09:00'),
           },
         ],
+      },
+      {
+        id: 'data-gatherer',
+        name: 'Aggressive Data Gatherer',
+        type: 'ai-agent',
+        module: 'data-gatherer',
+        model,
+        mediaModel: 'Gemini TTS via OpenRouter (call audio)',
+        maxSteps: GATHERER_CONFIG.maxTurnsPerCall,
+        summary: readmeSummary('data-gatherer'),
+        tools: [
+          ...gathererAssistantTools.map(({ name, description }) => ({ name, description: `[Assistant] ${description}` })),
+          ...(contributions['data-gatherer']?.mcpTools ?? []).map(({ name, description }) => ({
+            name,
+            description: `[MCP] ${description}`,
+          })),
+        ],
+        guardrails: [
+          `Kill switch per environment (modules/data-gatherer/config.ts): ${JSON.stringify(GATHERER_CONFIG.enabledIn)}`,
+          'Contacts only the business owner on their verified User.phone; never customers or contacts',
+          '10:00–19:00 Asia/Kolkata only; never on a day the owner said stop',
+          `>= ${GATHERER_CONFIG.minCallSpacingMinutes / 60}h between calls, max ${GATHERER_CONFIG.maxCallsPerDay} calls and ${GATHERER_CONFIG.maxWhatsAppPerDay} WhatsApp follow-ups per day`,
+          'Every call opens with the press-9 notice; 9 (or a spoken stop) = permanent opt-out + all jobs cancelled',
+          'WhatsApp STOP / रुको / band karo = permanent opt-out',
+          'Opt-out lasts until the owner re-enables it (app or MCP, owner only); a supervisor pause always wins',
+          'Checklist 100% = DONE, all outreach cancelled',
+          'Grants only via in-app/WhatsApp connect links; never stores passwords, OTPs or card numbers',
+          'Every decision logged as a GathererAction with its justification',
+        ],
+        checklist: Object.values(ITEM_DEFINITIONS).map(({ id, label, why }) => ({ id, label, why })),
+        instructions: [{ label: 'System prompt (DATA_GATHERER_SYSTEM_PROMPT)', text: DATA_GATHERER_SYSTEM_PROMPT }],
       },
       {
         id: 'audio-maker',
@@ -140,11 +202,35 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         model,
         maxSteps: 2,
         summary: readmeSummary('business-profiler'),
-        tools: [{ name: 'web', description: 'OpenRouter web search (Exa, 5 results; listing discovery only).' }],
+        tools: [
+          { name: 'web', description: 'OpenRouter web search (Exa, 5 results; listing discovery only).' },
+        ],
         instructions: [
           { label: 'Profile merge (system)', text: PROFILER_SYSTEM_PROMPT },
           { label: 'Listing search (prompt, example)', text: buildListingSearchPrompt('Glow Studio Jaipur') },
         ],
+      },
+      {
+        id: 'self-improve',
+        name: 'Self-Improving Agent',
+        type: 'ai-agent',
+        module: 'self-improve',
+        // Raman 2026-11-30: the only agent on Claude Opus 5.5; everything else stays on DeepSeek.
+        model: SELF_IMPROVE_MODEL_ID,
+        maxSteps: 1,
+        summary: readmeSummary('self-improve'),
+        tools: (contributions['self-improve']?.mcpTools ?? []).map(({ name, description }) => ({
+          name,
+          description: `[MCP] ${description}`,
+        })),
+        guardrails: [
+          `Nightly ${SELF_IMPROVE_CONFIG.cron} ${SELF_IMPROVE_CONFIG.timezone}, businesses active in the last ${SELF_IMPROVE_CONFIG.activityWindowHours}h only`,
+          `One Opus call per business: <= ${SELF_IMPROVE_CONFIG.maxInputTokensPerBusiness} input + ${SELF_IMPROVE_CONFIG.maxOutputTokensPerBusiness} output tokens; daily budget $${SELF_IMPROVE_CONFIG.dailyBudgetUsd}`,
+          'Every change cites a quote verified against the run inputs; unverifiable changes are dropped',
+          'Prices, hours, phones, addresses, legal/medical claims and payments become owner proposals',
+          'Edits that remove or reword safety/guardrail lines are dropped; owner-rejected changes are never repeated',
+        ],
+        instructions: [{ label: 'System prompt (SELF_IMPROVE_SYSTEM_PROMPT)', text: SELF_IMPROVE_SYSTEM_PROMPT }],
       },
       {
         id: 'mcp-server',
@@ -156,6 +242,105 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         summary: readmeSummary('mcp'),
         tools: coreTools.map(({ name, description }) => ({ name, description })),
         instructions: [{ label: 'Server instructions sent on connect', text: MCP_INSTRUCTIONS }],
+      },
+      {
+        id: 'ivr-agent',
+        name: 'IVR Agent (keypad forms)',
+        type: 'ai-agent',
+        module: 'ivr-agent',
+        model: null,
+        mediaModel: TTS_MODEL,
+        maxSteps: null,
+        summary: readmeSummary('ivr-agent'),
+        purpose:
+          'Builds keypad (DTMF) forms on the fly during a call so any voice agent gets a reliable answer instead of speech recognition.',
+        formTypes: {
+          confirm: '1 = haan, 2 = na',
+          choice: 'up to 8 options on keys 1-8',
+          number: 'digits ended by # (quantity, pincode, phone, amount, time HHMM)',
+          date: '1 aaj, 2 kal, 3 parson, 4 other date (DDMM + #)',
+          rating: '1-5',
+        },
+        reservedKeys: {
+          [RESERVED_KEYS.optOut]: 'opt_out (stop calls)',
+          [RESERVED_KEYS.repeat]: 'repeat the question',
+          [RESERVED_KEYS.voice]: 'switch back to voice',
+        },
+        config: IVR_AGENT_CONFIG,
+        toolSchema: { name: 'ask_keypad', description: ASK_KEYPAD_DESCRIPTION, parameters: ASK_KEYPAD_PARAMETERS },
+        tools: [
+          { name: 'ask_keypad', description: `[Voice agents, live calls only] ${ASK_KEYPAD_DESCRIPTION}` },
+          ...(contributions['ivr-agent']?.mcpTools ?? []).map(({ name, description }) => ({
+            name,
+            description: `[MCP] ${description}`,
+          })),
+        ],
+        instructions: [
+          { label: 'IVR Agent', text: IVR_AGENT_SYSTEM_PROMPT },
+          { label: 'IVR_USAGE_RULES (appended to every voice agent prompt)', text: IVR_USAGE_RULES },
+        ],
+      },
+      {
+        id: 'silence-killer',
+        name: 'Silence Killer',
+        type: 'voice-agent',
+        module: 'silence-killer',
+        model: null,
+        mediaModel: TTS_MODEL,
+        maxSteps: null,
+        summary: readmeSummary('silence-killer'),
+        tools: [],
+        voice: { voice: fillerVoice, style: fillerStyle },
+        timings: silenceKillerTimings,
+        limits: silenceKillerLimits,
+        toolCategories: toolCategoryRules.map(({ category, pattern }) => ({
+          category,
+          pattern: pattern.source,
+        })),
+        library: (() => {
+          const loaded = new Map(getFillerLibrary().clips.map((c) => [c.text, c]));
+          return fillerLines.map((line) => ({
+            ...line,
+            clipId: loaded.get(line.text)?.id ?? null,
+            durationMs: loaded.get(line.text)?.durationMs ?? null,
+          }));
+        })(),
+        hookPoints: [
+          'onCallerTurnEnd: calling/reception-live.ts (openrouter utterance end, gemini-flash-lite final transcript, gemini-live local VAD)',
+          'onToolCallStart: reception-conversation onToolCall, Gemini Live toolCall, ai engine AiRunInput.onToolCallStart',
+          'onReplyAudioReady: conversation play() and first Gemini Live audio part',
+          'onCallerSpeechStart: utterance onStart / interim transcript / Gemini interrupted',
+          'onCallEnd: reception-live finish() (logs [silence-killer] call_summary)',
+        ],
+        instructions: [],
+      },
+      {
+        id: 'guardrail',
+        name: 'Guardrail Agent',
+        type: 'ai-agent',
+        module: 'guardrail',
+        model: GUARDRAIL_CONFIG.llm.model,
+        maxSteps: 1,
+        summary: readmeSummary('guardrail'),
+        tools: (contributions.guardrail?.mcpTools ?? []).map(({ name, description }) => ({
+          name,
+          description: `[MCP] ${description}`,
+        })),
+        layers: [
+          'Layer 1 rules (guardrail/rules.ts, no LLM): injection phrases; abuse/profanity/threat/sexual lists (English + Hindi/Hinglish, Devanagari + romanized); impersonation/scam; off-topic personal use; known-recipient check (owner, verified member phones, business line, staff, customers, leads, inbound contacts); per-business + per-recipient rate limits; quiet hours 09:00–21:00 IST.',
+          `Layer 2 classifier (guardrail/classifier.ts): ${GUARDRAIL_CONFIG.llm.model} via OpenRouter, provider sort=price, JSON verdict, ${GUARDRAIL_CONFIG.llm.timeoutMs} ms timeout. Runs on agent input (in parallel with the model) and side-effect actions when rules are inconclusive.`,
+          'Failure policy: reads fail open; outbound calls/messages to unknown recipients fail closed.',
+        ],
+        hookPoints: [
+          'ai/engine.ts run(): agent_input check in parallel with runAgent; a block aborts the model and returns safe_reply',
+          'ai/adk.ts BusinessTool.execute(): side-effect tools await the verdict (tool_call); tool output scanned for injection (tool_output)',
+          'mcp/executor.ts run(): every non-read MCP tool (prepare_*, run_*) checked before its handler (mcp_prepare); read results scanned (tool_output)',
+          'mcp/operations.ts commit(): outbound actions re-checked with rules right before execution (mcp_commit)',
+          'calling/service.ts startOutboundCall(): purpose + recipient before TTS/dial (outbound_call)',
+          'messages/service.ts sendOutbound(): automated WhatsApp/SMS sends (outbound_message)',
+          'calling/reception-conversation.ts: each caller turn wrapped as data when injection is detected (call_turn)',
+        ],
+        instructions: [{ label: 'GUARDRAIL_SYSTEM_PROMPT (classifier)', text: GUARDRAIL_SYSTEM_PROMPT }],
       },
       {
         id: 'ai-answering',
@@ -179,7 +364,10 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
         module,
         summary: readmeSummary(module),
         tools: (contribution.mcpTools as McpRegisteredTool[]).map(describeTool),
-        operations: (contribution.mcpOperations ?? []).map((op) => ({ action: op.action, scopes: op.scopes })),
+        operations: (contribution.mcpOperations ?? []).map((op) => ({
+          action: op.action,
+          scopes: op.scopes,
+        })),
       })),
       {
         id: 'mcp:mcp-call-bridge',

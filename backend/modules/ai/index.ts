@@ -24,4 +24,9 @@ export {
 export type * from './types';
 export { DEFAULT_MODEL, MODEL_TIMEOUT_MS, computeCostUsd } from './config';
 export { createOpenRouterClient, openRouterApiKey } from './openrouter-client';
-export { buildSystemPrompt, loadSystemPrompt, GENERIC_SYSTEM_PROMPT } from './system-prompt';
+export {
+  buildSystemPrompt,
+  loadSystemPrompt,
+  GENERIC_SYSTEM_PROMPT,
+  registerSystemPromptAddendum,
+} from './system-prompt';

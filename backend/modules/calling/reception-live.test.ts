@@ -148,7 +148,8 @@ describe('reception call stream', () => {
       expect(validUrl).not.toContain(callerNumber);
       const xml = receptionReplyXml({ live, callId, callerNumber, publicBaseUrl });
       expect(xml).toMatch(/<Stream bidirectional="true".*audio\/x-mulaw;rate=8000/);
-      expect(xml).toContain('/hello-hi-v1.wav</Play><Hangup/>');
+      expect(xml).toMatch(/<\/Stream><Hangup\/>$/);
+      expect(xml).not.toContain('<Play>');
 
       const tampered = new URL(localUrl);
       const ticket = tampered.searchParams.get('ticket')!;
@@ -232,7 +233,7 @@ describe('reception call stream', () => {
       : 'https://api.deepseek.com/chat/completions';
     const requests: Array<{ url: string; body: any; headers: Headers }> = [];
     const spoken: string[] = [];
-    const reply = 'मैंने रमन सुना। क्या यही आपका नाम है?';
+    const reply = 'ठीक है, रमन। आप किस शहर या इलाके से फ़ोन कर रहे हैं?';
     const samples = new Int16Array(8_000);
     samples[0] = 1_980;
     const supplier = mockFetch(async (url, request) => {
@@ -330,8 +331,8 @@ describe('reception call stream', () => {
       connection?.callbacks.onmessage(
         liveMessage({ serverContent: { inputTranscription: { text: transcript } } }),
       );
-      await waitFor(() => sent.length, 12);
-      expect(sent.at(-1)).toMatchObject({ event: 'checkpoint', name: 'intake-1' });
+      await waitFor(() => spoken.length, 2);
+      expect(sent.some((frame) => frame.event === 'checkpoint')).toBe(false);
       expect(requests[0]).toMatchObject({
         url: textEndpoint,
         body: {
@@ -371,6 +372,73 @@ describe('reception call stream', () => {
   test('routes signed Plivo signup through DeepSeek Flash', () => testPlivoSignup('deepseek-flash'));
   test('routes signed Plivo signup through Gemini Flash-Lite without a DeepSeek key', () =>
     testPlivoSignup('gemini-flash-lite'));
+
+  test('keeps the Plivo stream open after a failed turn and answers a business question during signup', async () => {
+    const question = 'Can you handle calls for my shop?';
+    const answer = 'Chintu can handle incoming calls for your shop once you set it up in the app.';
+    const reply = (content: string) => Response.json({ choices: [{ message: { content } }] });
+    const requests: Array<{ response_format?: unknown; messages: Array<{ content: string }> }> = [];
+    const supplier = mockFetch(async (_url, request) => {
+      const body = JSON.parse(String(request?.body));
+      requests.push(body);
+      if (requests.length === 1) return new Response(null, { status: 503 });
+      if (body.response_format)
+        return reply(JSON.stringify({ action: 'help', evidence: question, language: 'en' }));
+      return reply(answer);
+    });
+    const spoken: string[] = [];
+    let connection: LiveConnectParameters | undefined;
+    const live = createReceptionLive(publicBaseUrl, {
+      env: { ...env, CHINTU_LIVE_PROVIDER: 'gemini-flash-lite' },
+      speak: async (text) => {
+        spoken.push(text);
+        return new Int16Array(160);
+      },
+      connectGemini: async (params) => {
+        connection = params;
+        params.callbacks.onmessage(liveMessage({ setupComplete: {} }));
+        return { sendRealtimeInput: () => {}, sendToolResponse: () => {}, close: () => {} };
+      },
+    })!;
+    const server = createServer();
+    live.attach(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as { port: number };
+    const callId = randomUUID();
+    const streamId = randomUUID();
+    const carrier = new WebSocket(live.issueStreamUrl(callId, '')!.replace('wss://example.test', `ws://127.0.0.1:${port}`));
+    const received: string[] = [];
+    carrier.on('message', (raw) => received.push(JSON.parse(raw.toString()).event));
+    const transcript = (text: string) => connection!.callbacks.onmessage(
+      liveMessage({ serverContent: { inputTranscription: { text } } }),
+    );
+    const played = () => received.filter((event) => event === 'playAudio').length;
+    try {
+      await once(carrier, 'open');
+      carrier.send(JSON.stringify({
+        event: 'start',
+        start: { callId, streamId, accountId: env.PLIVO_AUTH_ID, mediaFormat: { encoding: 'audio/x-mulaw', sampleRate: 8000 } },
+      }));
+      await waitFor(played, 1);
+      transcript('नमस्ते');
+      await waitFor(played, 2);
+      expect(spoken[1]).toBe(receptionCopy.hi.retryPrompt);
+      expect(carrier.readyState).toBe(WebSocket.OPEN);
+      transcript(question);
+      await waitFor(played, 3);
+      expect(spoken[2]).toBe(answer);
+      expect(requests[1]?.response_format).toBeDefined();
+      expect(requests[2]?.messages.at(-1)?.content).toBe(question);
+      expect(requests[2]?.response_format).toBeUndefined();
+      expect(carrier.readyState).toBe(WebSocket.OPEN);
+    } finally {
+      carrier.terminate();
+      await live.close();
+      server.close();
+      supplier.mockRestore();
+    }
+  });
 });
 
 test('runs signed Plivo signup over only OpenRouter, keeping Kannada evidence and a signed returning greeting', async () => {
@@ -381,23 +449,14 @@ test('runs signed Plivo signup over only OpenRouter, keeping Kannada evidence an
   let legacyCalls = 0;
   const requests: Array<{ url: string; body: any; headers: Headers }> = [];
   const transcripts = [
-    'ನಮಸ್ಕಾರ, ನನ್ನ ಹೆಸರು ಅರುಣ್.',
-    'ಹೌದು, ಅದೇ ನನ್ನ ಹೆಸರು. ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.',
+    'ನಮಸ್ಕಾರ, ನನ್ನ ಹೆಸರು ಅರುಣ್. ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.',
     'ನಾನು ಮೈಸೂರು ನಗರದಿಂದ ಕರೆ ಮಾಡುತ್ತಿದ್ದೇನೆ.',
-    'ಹೌದು, ಸರಿಯಾಗಿದೆ.',
   ];
   const classifications = [
-    { action: 'provide', evidence: 'ಅರುಣ್', language: null, languageRequested: false },
-    { action: 'yes', evidence: 'ಹೌದು', language: 'kn', languageRequested: true },
-    { action: 'provide', evidence: 'ಮೈಸೂರು', language: 'kn', languageRequested: false },
-    { action: 'yes', evidence: 'ಹೌದು', language: 'kn', languageRequested: false },
+    { action: 'provide', evidence: 'ಅರುಣ್', location: null, language: 'kn', languageRequested: true },
+    { action: 'provide', evidence: 'ಮೈಸೂರು', location: null, language: 'kn', languageRequested: false },
   ];
-  const localized = [
-    'ಅರುಣ್ ಎಂದು ಕೇಳಿದೆ. ಅದು ನಿಮ್ಮ ಹೆಸರೇ?',
-    'ನೀವು ಯಾವ ನಗರದಿಂದ ಕರೆ ಮಾಡುತ್ತಿದ್ದೀರಿ?',
-    'ಮೈಸೂರು ಎಂದು ಕೇಳಿದೆ. ನೀವು ಅಲ್ಲಿಂದ ಕರೆ ಮಾಡುತ್ತಿದ್ದೀರಾ?',
-    'ನಿಮ್ಮ ನೋಂದಣಿ ವಿವರಗಳನ್ನು ಉಳಿಸಿದ್ದೇನೆ. ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?',
-  ];
+  const localized = ['ಸರಿ, ಅರುಣ್. ನೀವು ಯಾವ ನಗರದಿಂದ ಕರೆ ಮಾಡುತ್ತಿದ್ದೀರಿ?', 'ಉಳಿಸಿದೆ. ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?'];
   let speechCount = 0;
   let classificationCount = 0;
   let translationCount = 0;
@@ -490,30 +549,21 @@ test('runs signed Plivo signup over only OpenRouter, keeping Kannada evidence an
 
     for (let i = 0; i < 60; i++) media(silence);
     utterance();
-    await waitFor(() => checkpoints().length, 1);
-    expect(await profiles.get(callerNumber)).toBeUndefined();
-    send({ event: 'played', streamId, name: checkpoints()[0]?.name });
-    utterance();
-    await waitFor(replies, 3);
+    await waitFor(replies, 2);
     expect((await profiles.get(callerNumber))?.name).toBe('ಅರುಣ್');
     utterance();
-    await waitFor(() => checkpoints().length, 2);
-    send({ event: 'playedStream', streamId, name: checkpoints()[1]?.name });
-    utterance();
-    await waitFor(replies, 5);
+    await waitFor(replies, 3);
     expect(await profiles.get(callerNumber)).toMatchObject({ name: 'ಅರುಣ್', location: 'ಮೈಸೂರು' });
-    expect(received.some((frame) => frame.event === 'clearAudio')).toBe(true);
+    expect(checkpoints()).toHaveLength(0);
 
     const stt = requests.filter(({ url }) => url.endsWith('/audio/transcriptions'));
-    expect(stt).toHaveLength(4);
+    expect(stt).toHaveLength(2);
     expect(stt[0]?.body).toMatchObject({
       model: openRouterModels.receptionTranscription,
       input_audio: { format: 'wav' },
     });
     expect(stt[0]?.body).not.toHaveProperty('language');
-    expect(stt[1]?.body).not.toHaveProperty('language');
-    expect(stt[2]?.body.language).toBe('kn');
-    expect(stt[3]?.body.language).toBe('kn');
+    expect(stt[1]?.body.language).toBe('kn');
     expect(stt[0]?.body).not.toHaveProperty('response_format');
     const wav = parseWav(Buffer.from(stt[0]!.body.input_audio.data, 'base64'));
     expect(wav.sampleRate).toBe(16_000);
@@ -552,7 +602,7 @@ test('runs signed Plivo signup over only OpenRouter, keeping Kannada evidence an
     expect(live.getOpeningAudio(wrongToken)).toBeUndefined();
     expect(requests.at(-1)?.body.input).toBe('ನಮಸ್ಕಾರ, ಅರುಣ್.');
     expect(requests.at(-1)?.body.instructions).toContain('kn-IN');
-    expect(requests.filter(({ url }) => url.endsWith('/audio/speech'))).toHaveLength(6);
+    expect(requests.filter(({ url }) => url.endsWith('/audio/speech'))).toHaveLength(4);
     expect(legacyCalls).toBe(0);
     for (const { url, body, headers } of requests) {
       expect(new URL(url).hostname).toBe('openrouter.ai');
@@ -633,73 +683,6 @@ test('pins WhatsApp consent to the static Tamil audio and a played checkpoint', 
     await rm(directory, { recursive: true, force: true });
   }
 });
-
-test.each(['name', 'location'] as const)(
-  'refuses to checkpoint a localized %s read-back that omits the exact candidate',
-  async (field) => {
-    const directory = await mkdtemp(path.join(os.tmpdir(), 'chintu-openrouter-readback-'));
-    const profiles = createReceptionProfileStore(directory);
-    const callerNumber = '+12025550124';
-    if (field === 'location')
-      await profiles.update(callerNumber, (profile) => ({ ...profile, name: 'ಅರುಣ್' }));
-    const intake = await openReceptionIntake({
-      callerNumber,
-      callId: randomUUID(),
-      language: 'hi',
-      languages: ['hi', 'kn'],
-      store: profiles,
-    });
-    let classifications = 0;
-    const candidate = field === 'name' ? 'ಅರುಣ್' : 'ಮೈಸೂರು';
-    const supplier = mockFetch(async (_url, request) => {
-      const body = JSON.parse(String(request?.body));
-      if (body.response_format) classifications++;
-      const content = body.response_format
-        ? JSON.stringify({ action: 'provide', evidence: candidate, language: 'kn', languageRequested: false })
-        : 'ರವಿ ಎಂದು ಕೇಳಿದೆ.';
-      return Response.json({ choices: [{ message: { content } }] });
-    });
-    let failures = 0;
-    let spoken = 0;
-    let checkpoints = 0;
-    const conversation = createReceptionConversation({
-      openRouter: createOpenRouterClient({ apiKey: 'mock-openrouter' }),
-      system: 'Chintu',
-      languages: ['hi', 'kn'],
-      intake,
-      speak: async () => {
-        spoken++;
-        return new Int16Array(160);
-      },
-      play: () => {},
-      checkpoint: () => {
-        checkpoints++;
-      },
-      clearAudio: () => {},
-      fail: () => {
-        failures++;
-      },
-    });
-    try {
-      conversation.greet('Welcome');
-      await waitFor(() => spoken, 1);
-      conversation.onTranscript(candidate, 'kn');
-      await waitFor(() => failures, 1);
-      expect(checkpoints).toBe(0);
-      conversation.onPlayedCheckpoint('intake-1');
-      conversation.onTranscript('ಹೌದು', 'kn');
-      await waitFor(() => failures, 2);
-      expect(classifications).toBe(1);
-      expect(spoken).toBe(1);
-      expect(checkpoints).toBe(0);
-      expect((await profiles.get(callerNumber))?.[field]).toBeUndefined();
-    } finally {
-      conversation.close();
-      supplier.mockRestore();
-      await rm(directory, { recursive: true, force: true });
-    }
-  },
-);
 
 test.each(['DeepSeek', 'OpenRouter'])(
   'returns a validated language tool result and aborts %s when the call closes',

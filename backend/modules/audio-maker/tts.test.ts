@@ -7,7 +7,7 @@ import { openRouterModels } from '../../config/ai-models';
 import { AUDIO_ROOT, DEFAULT_STYLE, DEFAULT_VOICE } from './config';
 import { makeClip } from './service';
 import { audioStore } from './store';
-import { synthesize, synthesizePhonePcm } from './tts';
+import { synthesize, synthesizePhonePcm, synthesizeReceptionPhonePcm } from './tts';
 import { encodeWav, parseWav } from './wav';
 
 const samplePrompts = {
@@ -151,4 +151,43 @@ test('shared speech uses injected request settings and cancels PCM streams over 
   expect(canceled).toBe(true);
   expect(pulls).toBeGreaterThanOrEqual(4);
   expect(pulls).toBeLessThanOrEqual(5);
+});
+
+test.each([402, 429])('reception speaks the same answer through its backup route after HTTP %s', async (status) => {
+  const requests: Record<string, unknown>[] = [];
+  const client = {
+    async post(_path: string, body: Record<string, unknown>) {
+      requests.push(body);
+      if (requests.length === 1) return new Response(null, { status });
+      return new Response(Buffer.alloc(48_000), { headers: { 'Content-Type': 'audio/pcm;rate=24000;channels=1' } });
+    },
+  };
+  const input = { text: 'ನಮಸ್ಕಾರ.', voice: 'Charon', signal: new AbortController().signal };
+  const { samples } = await synthesizeReceptionPhonePcm(input, { client });
+  expect(samples).toHaveLength(8_000);
+  expect(requests).toEqual([
+    expect.objectContaining({ model: openRouterModels.speech.model, input: input.text, voice: input.voice }),
+    expect.objectContaining({
+      model: openRouterModels.receptionSpeechFallback.model,
+      provider: { only: [openRouterModels.receptionSpeechFallback.provider] },
+      input: input.text,
+      voice: input.voice,
+    }),
+  ]);
+});
+
+test('reception does not synthesize a fallback after caller interruption', async () => {
+  const controller = new AbortController();
+  let requests = 0;
+  const client = {
+    async post() {
+      requests++;
+      controller.abort();
+      return new Response(null, { status: 429 });
+    },
+  };
+  await expect(
+    synthesizeReceptionPhonePcm({ text: 'Hello.', voice: 'Charon', signal: controller.signal }, { client }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(requests).toBe(1);
 });

@@ -75,6 +75,13 @@ export interface StartOutboundCallInput {
   idempotencyKey?: string;
   /** What the callee hears when they answer: synthesized with Gemini TTS before dialling (Plivo provider). */
   message?: string;
+  /**
+   * Pre-made audio to play on answer (skips synthesising `message`). Used by the Data Gatherer, whose call audio is
+   * ephemeral and must not land in the business's audio-maker clip library. null = no playback audio.
+   */
+  playbackUrl?: string | null;
+  /** Caller ID override (E.164), e.g. the Chintu reception number for platform-to-owner calls. */
+  fromNumber?: string | null;
 }
 
 export interface ListCallsInput {
@@ -112,6 +119,17 @@ export interface CallingServiceOptions {
   speech?: (businessId: string, text: string) => Promise<string>;
   /** The business's own number (E.164) to present as caller ID; null falls back to CALLING_CALLER_ID. */
   callerIdForBusiness?: (businessId: string) => Promise<string | null>;
+  /**
+   * Guardrail Agent check before dialling (purpose + recipient). Returns a refusal message to stop the call, or null.
+   * Injected so calling never imports guardrail internals.
+   */
+  guardOutbound?: (input: {
+    businessId: string;
+    actorUserId: string | null;
+    to: string;
+    message: string | null;
+    displayName: string | null;
+  }) => Promise<string | null>;
 }
 
 /** CallEvent.type that stores the audio played when an outbound call is answered. */
@@ -135,7 +153,10 @@ export class CallingService {
     this.aiAnswering = options.aiAnswering;
     this.speech = options.speech;
     this.callerIdForBusiness = options.callerIdForBusiness;
+    this.guardOutbound = options.guardOutbound;
   }
+
+  private readonly guardOutbound: CallingServiceOptions['guardOutbound'];
 
   /** Caller ID for a business: its own ACTIVE number, else CALLING_CALLER_ID. */
   async callerIdFor(businessId: string): Promise<string | null> {
@@ -256,10 +277,26 @@ export class CallingService {
       if (existing) return callView(existing);
     }
 
+    // Guardrail: check the call's purpose and recipient before any TTS or dialling.
+    if (this.guardOutbound) {
+      const refusal = await this.guardOutbound({
+        businessId: input.businessId,
+        actorUserId: input.actorUserId,
+        to: destination,
+        message: input.message ?? null,
+        displayName: input.displayName ?? null,
+      });
+      if (refusal) throw new CallingError(403, refusal);
+    }
+
     // Synthesize before creating the call, so a TTS failure never leaves a half-made call behind.
-    const spoken = await this.spokenMessageFor(input.businessId, input.message);
-    const audioUrl = spoken ? await this.prepareSpeech(input.businessId, spoken) : null;
-    const fromNumber = await this.callerIdFor(input.businessId);
+    let audioUrl: string | null;
+    if (input.playbackUrl !== undefined) audioUrl = input.playbackUrl;
+    else {
+      const spoken = await this.spokenMessageFor(input.businessId, input.message);
+      audioUrl = spoken ? await this.prepareSpeech(input.businessId, spoken) : null;
+    }
+    const fromNumber = input.fromNumber || (await this.callerIdFor(input.businessId));
 
     let call: Call;
     try {

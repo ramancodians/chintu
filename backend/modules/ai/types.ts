@@ -28,6 +28,8 @@ export interface JsonSchemaObject {
 export interface ToolContext {
   userId: string;
   businessId: string | null;
+  /** Live phone call this run belongs to (set by the calling channel). Enables call-only tools like ask_keypad. */
+  callId?: string | null;
 }
 
 export interface ToolDefinition<Args = Record<string, unknown>> {
@@ -35,6 +37,11 @@ export interface ToolDefinition<Args = Record<string, unknown>> {
   description: string;
   parameters: JsonSchemaObject;
   handler: (ctx: ToolContext, args: Args) => Promise<unknown> | unknown;
+  /**
+   * The tool calls, messages, pays or schedules (Guardrail Agent gates it before it runs). When omitted, the name
+   * decides: prepare_/send_/call_/create_/run_/… are side effects, get_/list_/search_ are reads.
+   */
+  sideEffect?: boolean;
 }
 
 export interface AiUsage {
@@ -53,12 +60,18 @@ export interface AiRunInput {
   modelLevel?: AiModelLevel;
   /** Caller surface, recorded on AiRun (e.g. "api", "messages", "calling"). */
   channel?: string;
+  /** Live call id when the agent is on a phone call (enables ask_keypad). Server-derived, never from the model. */
+  callId?: string | null;
   /** Restrict to a subset of registered tools by name; omit for all. */
   tools?: string[];
   maxSteps?: number;
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
+  /** Called as each tool call starts (e.g. Silence Killer `onToolCallStart` on a voice call). */
+  onToolCallStart?: (toolName: string) => void;
+  /** Who is driving this run, for Guardrail events (default: the user; organiser runs pass agent "organiser"). */
+  actorAgentId?: string;
 }
 
 export interface AiToolCallRecord {
@@ -79,4 +92,6 @@ export interface AiRunResult {
   /** Number of model calls made. */
   steps: number;
   status: 'ok' | 'step_limit';
+  /** Present when the Guardrail Agent warned or blocked this run (block: content is the safe reply). */
+  guardrail?: { verdict: 'warn' | 'block'; categories: string[]; reason: string; event_id?: string };
 }

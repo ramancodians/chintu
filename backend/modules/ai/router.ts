@@ -27,7 +27,17 @@ const runSchema = z.object({
 });
 
 /** Authenticated AI endpoints. Mount at /api/ai. */
-export function createAiRouter(prisma: PrismaClient, jwtSecret: string, engine?: AiEngine): Router {
+export interface AiRouterOptions {
+  /** Extra per-business system context for the in-app Assistant (e.g. the Daily Memory MEMORY.md excerpt). */
+  systemContext?: (businessId: string | null) => Promise<string | null>;
+}
+
+export function createAiRouter(
+  prisma: PrismaClient,
+  jwtSecret: string,
+  engine?: AiEngine,
+  options: AiRouterOptions = {},
+): Router {
   const ai = engine ?? createAiEngine({ prisma });
   const router = Router();
   router.use(requireUserAuth(jwtSecret));
@@ -63,12 +73,15 @@ export function createAiRouter(prisma: PrismaClient, jwtSecret: string, engine?:
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
+    const context = await options.systemContext?.(user.businessId).catch(() => null);
     try {
       const result = await runAssistantWithCredits(
         prisma,
         ai,
         {
-          messages: parsed.data.messages,
+          messages: context
+            ? [{ role: 'system' as const, content: context }, ...parsed.data.messages]
+            : parsed.data.messages,
           system: parsed.data.system,
           userId,
           businessId: user.businessId,

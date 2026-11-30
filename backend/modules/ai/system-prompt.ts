@@ -39,6 +39,16 @@ export function buildSystemPrompt(business: SystemPromptBusiness | null | undefi
   ].join(' ');
 }
 
+/**
+ * Per-business prompt addenda (e.g. the Self-Improving Agent's `skills/SKILLS.md`), registered from backend/index.ts
+ * so the ai module never imports another module's internals. A failing addendum is skipped.
+ */
+type PromptAddendum = (businessId: string) => Promise<string | null>;
+const promptAddenda: PromptAddendum[] = [];
+export function registerSystemPromptAddendum(addendum: PromptAddendum) {
+  promptAddenda.push(addendum);
+}
+
 /** Loads the business and builds its default prompt; falls back to the generic prompt. */
 export async function loadSystemPrompt(prisma: PrismaClient, businessId: string | null | undefined) {
   if (!businessId) return GENERIC_SYSTEM_PROMPT;
@@ -46,5 +56,8 @@ export async function loadSystemPrompt(prisma: PrismaClient, businessId: string 
     where: { id: businessId },
     select: { name: true, industry: true, labels: true },
   });
-  return buildSystemPrompt(business);
+  const base = buildSystemPrompt(business);
+  if (!business || !promptAddenda.length) return base;
+  const extras = await Promise.all(promptAddenda.map((addendum) => addendum(businessId).catch(() => null)));
+  return [base, ...extras.filter((text): text is string => !!text)].join('\n\n');
 }

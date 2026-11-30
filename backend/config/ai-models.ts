@@ -15,7 +15,19 @@ export const openRouterModels = {
   transcription: 'elevenlabs/scribe-v2',
   receptionTranscription: 'elevenlabs/scribe-v2',
   speech: { model: 'google/gemini-3.1-flash-tts-preview', voice: 'Charon', pcmSampleRate: 24_000 },
+  receptionSpeechFallback: { model: 'google/gemini-3.8-flash-lite-tts', provider: 'google-ai-studio' },
   image: 'google/gemini-nano-banana-2.1',
+} as const;
+
+/**
+ * Raman 2026-11-30: the ONE exception to the DeepSeek rule. Claude Opus 5.5 runs only the nightly Self-Improving
+ * Agent (`modules/self-improve`). Deliberately outside `openRouterModels.text`, AI-plan levels and `aiAgents`, so no
+ * level/plan lookup can select it; ESLint (`no-restricted-imports`) forbids importing it outside modules/self-improve.
+ * Prices (USD per 1M tokens) are a fallback when OpenRouter omits usage.cost; checked on openrouter.ai 2026-11-30.
+ */
+export const selfImproveAgentModel = {
+  model: 'anthropic/claude-opus-5.5',
+  pricePerMillion: { input: 4, output: 20 },
 } as const;
 
 /** OpenRouter provider routing for text agents: always the cheapest provider that supports every sent parameter. */
