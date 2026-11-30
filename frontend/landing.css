@@ -6,6 +6,12 @@
   --accent: #9c3625;
   --mustard: #f3c665;
   --paper: #faf4e8;
+  --olive-ink: #62694c;
+  --press-hatch: repeating-linear-gradient(
+    135deg,
+    rgb(98 105 76 / 28%) 0 1px,
+    transparent 1px 4px
+  );
   --display: Georgia, 'Times New Roman', serif;
   --body: system-ui, sans-serif;
 }
@@ -80,12 +86,25 @@ p {
 }
 
 .edition {
+  position: relative;
   display: flex;
   min-block-size: 5rem;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   border-block-end: 3px double var(--ink);
+}
+
+.edition::after {
+  position: absolute;
+  inset-block-end: -0.29rem;
+  inset-inline-start: calc(50% - 0.25rem);
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border: 1px solid var(--olive-ink);
+  background: var(--paper);
+  content: '';
+  transform: rotate(45deg);
 }
 
 .wordmark {
@@ -123,10 +142,27 @@ p {
 }
 
 .classified-label {
+  display: flex;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  align-items: center;
+  gap: 0.55rem;
   margin-block-end: clamp(1rem, 2.5vw, 1.75rem);
+  border-block: 1px solid var(--rule);
+  padding-block: 0.35rem;
+  padding-inline: 0.4rem 0.65rem;
   color: var(--accent);
   font-size: 0.875rem;
   font-weight: 750;
+}
+
+.classified-label::before {
+  inline-size: 0.35rem;
+  block-size: 0.35rem;
+  flex: none;
+  background: var(--olive-ink);
+  content: '';
+  transform: rotate(45deg);
 }
 
 .intro h1 {
@@ -255,8 +291,10 @@ p {
 
 .section-title::before,
 .section-title::after {
-  block-size: 0.2rem;
-  border-block: 1px solid var(--ink);
+  block-size: 0.42rem;
+  border-block-start: 1px solid var(--olive-ink);
+  border-block-end: 1px solid var(--rule);
+  background: var(--press-hatch);
   content: '';
 }
 
@@ -274,6 +312,7 @@ p {
 }
 
 .capability {
+  position: relative;
   display: grid;
   min-block-size: 60vh;
   min-block-size: 60svh;
@@ -284,8 +323,24 @@ p {
   padding-block: clamp(2.625rem, 5.25vw, 5.25rem);
 }
 
-.capability + .capability {
-  border-block-start: 1px solid var(--rule);
+.capability + .capability::before {
+  position: absolute;
+  inset-block-start: -0.4rem;
+  inset-inline: 0;
+  block-size: 0.8rem;
+  background:
+    radial-gradient(ellipse, var(--olive-ink) 65%, transparent 72%) center 14% / 0.24rem 0.34rem
+      no-repeat,
+    radial-gradient(ellipse, var(--olive-ink) 65%, transparent 72%) center 86% / 0.24rem 0.34rem
+      no-repeat,
+    radial-gradient(ellipse, var(--olive-ink) 65%, transparent 72%) calc(50% - 0.17rem) center / 0.34rem
+      0.24rem no-repeat,
+    radial-gradient(ellipse, var(--olive-ink) 65%, transparent 72%) calc(50% + 0.17rem) center / 0.34rem
+      0.24rem no-repeat,
+    linear-gradient(var(--rule), var(--rule)) left center / calc(50% - 0.9rem) 1px no-repeat,
+    linear-gradient(var(--rule), var(--rule)) right center / calc(50% - 0.9rem) 1px no-repeat;
+  content: '';
+  pointer-events: none;
 }
 
 .capability:nth-child(even) {
@@ -302,9 +357,20 @@ p {
 }
 
 .capability-copy {
+  position: relative;
   grid-area: copy;
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.capability-copy::before {
+  position: absolute;
+  inset-block-start: -0.7rem;
+  inset-inline-start: 0;
+  inline-size: 2.625rem;
+  block-size: 0.25rem;
+  background: var(--press-hatch);
+  content: '';
 }
 
 .capability-copy h3 {
