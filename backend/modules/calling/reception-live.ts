@@ -9,6 +9,10 @@ import {
 } from '../../../shared/locales';
 import { normalizePlivoCallerNumber } from '../../lib/phone';
 import { createOpenRouterClient, openRouterApiKey } from '../ai/openrouter-client';
+import { withBusinessRecordingConsent } from '../business-agents/post-call-consent';
+import type { BusinessReceptionCallSession } from '../business-agents/post-call-media';
+import type { BusinessReceptionRoute } from '../business-agents/reception-route';
+import type { BusinessAgentUseFence } from '../business-agents/runtime-demand';
 import {
   ASK_KEYPAD_DESCRIPTION,
   ASK_KEYPAD_PARAMETERS,
@@ -26,6 +30,7 @@ import { getPreferredCallerLanguage, setCallerLanguage } from './caller-language
 import {
   createReceptionConversation,
   GEMINI_RECEPTION_MODEL,
+  type ReceptionDialogue,
   type SpeakReceptionText,
 } from './reception-conversation';
 import { openReceptionIntake, type QueueReceptionDetailsForm } from './reception-intake';
@@ -98,6 +103,24 @@ interface Options {
     setCallerLanguage: typeof setCallerLanguage;
   };
   connectGemini?: (params: LiveConnectParameters) => Promise<LiveSession>;
+  businessReception?: (
+    route: BusinessReceptionRoute,
+    callId: string,
+    use?: BusinessAgentUseFence,
+    client?: ReturnType<typeof createOpenRouterClient>,
+    callerNumber?: string,
+  ) => Promise<ReceptionDialogue | null>;
+  businessUse?: {
+    activate(use: BusinessAgentUseFence): Promise<boolean>;
+    release(use: BusinessAgentUseFence): Promise<unknown>;
+  };
+  businessPostCall?: (input: {
+    route: BusinessReceptionRoute;
+    use: BusinessAgentUseFence;
+    callId: string;
+    callerNumber?: string;
+    startedAt: Date;
+  }) => Promise<BusinessReceptionCallSession | undefined>;
   /** IVR Agent prompt audio (defaults to the shared content-addressed clip cache). */
   keypadAudio?: KeypadAudio;
 }
@@ -107,6 +130,8 @@ interface CallTicket {
   callerNumber: string | null;
   greetedByIvr: boolean;
   expires: number;
+  businessRoute?: BusinessReceptionRoute;
+  businessUse?: BusinessAgentUseFence;
 }
 
 type RecordingFrame =
@@ -172,6 +197,9 @@ export function createReceptionLive(
     intakeProfiles = receptionProfiles,
     callerLanguage = { getPreferredCallerLanguage, setCallerLanguage },
     connectGemini,
+    businessReception,
+    businessUse,
+    businessPostCall,
     keypadAudio,
   }: Options = {},
 ) {
@@ -207,6 +235,9 @@ export function createReceptionLive(
     : env.CHINTU_LIVE_MODEL?.trim() || 'gemini-3.8-live';
   const gateway = usesOpenRouter && routerKey ? createOpenRouterClient({ apiKey: routerKey }) : undefined;
   const routerVoice = gateway ? createOpenRouterReceptionVoice(gateway) : undefined;
+  const businessGateway =
+    businessReception && routerKey ? (gateway ?? createOpenRouterClient({ apiKey: routerKey })) : undefined;
+  const businessVoice = businessGateway ? createOpenRouterReceptionVoice(businessGateway) : undefined;
   const openingAudio = routerVoice
     ? createReceptionOpeningAudio(publicBaseUrl, signingKey, routerVoice.speak)
     : undefined;
@@ -217,14 +248,18 @@ export function createReceptionLive(
   const keypadClips = keypadAudio ?? createClipAudio({ publicBaseUrl });
   const tickets = new Map<string, CallTicket>();
   const active = new Map<string, () => void>();
-  const recordingWrites = new Set<Promise<void>>();
+  const callFinalizers = new Set<Promise<unknown>>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024, perMessageDeflate: false });
   let closed = false;
 
   function signature(nonce: string, ticket: CallTicket): Buffer {
-    return createHmac('sha256', signingKey!)
-      .update(`chintu-reception-stream\n${ticket.callId}\n${ticket.expires}\n${nonce}`)
-      .digest();
+    const mac = createHmac('sha256', signingKey!).update(
+      `chintu-reception-stream\n${ticket.callId}\n${ticket.expires}\n${nonce}`,
+    );
+    if (ticket.businessRoute)
+      mac.update(`\nbusiness\n${JSON.stringify([ticket.businessRoute, ticket.callerNumber])}`);
+    if (ticket.businessUse) mac.update(`\nuse\n${JSON.stringify(ticket.businessUse)}`);
+    return mac.digest();
   }
 
   async function openingGreeting(callId: string, callerNumber: string): Promise<string | undefined> {
@@ -253,16 +288,24 @@ export function createReceptionLive(
     return `<Speak voice="Polly.Aditi" language="${english ? 'en-IN' : 'hi-IN'}">${xmlEscape(greeting)}</Speak>`;
   }
 
-  function issueStreamUrl(callId: string, callerNumber: string, greetedByIvr = false): string | null {
+  function issueStreamUrl(
+    callId: string,
+    callerNumber: string,
+    greetedByIvr = false,
+    businessRoute?: BusinessReceptionRoute,
+    use?: BusinessAgentUseFence,
+  ): string | null {
     if (closed || !UUID.test(callId) || active.size >= CALL_LIMIT) return null;
     const now = Date.now();
     for (const [id, ticket] of tickets) if (ticket.expires <= now) tickets.delete(id);
     if (tickets.size >= 64) return null;
-    const ticket = {
+    const ticket: CallTicket = {
       callId: callId.toLowerCase(),
       callerNumber: normalizePlivoCallerNumber(callerNumber),
       greetedByIvr,
       expires: now + TICKET_MILLISECONDS,
+      ...(businessRoute ? { businessRoute: { ...businessRoute } } : {}),
+      ...(use ? { businessUse: { ...use } } : {}),
     };
     const nonce = randomBytes(18).toString('base64url');
     tickets.set(nonce, ticket);
@@ -272,12 +315,20 @@ export function createReceptionLive(
   }
 
   function accept(ws: WebSocket, ticket: CallTicket) {
+    const businessRoute = ticket.businessRoute;
+    const use = ticket.businessUse;
+    const voice = businessRoute ? businessVoice : routerVoice;
+    let businessUseActive = false;
     let session: LiveSession | undefined;
     let conversation: ReturnType<typeof createReceptionConversation> | undefined;
     let initialLanguage: Language | undefined;
     let transcriptionLanguage: Language | undefined;
     let streamId: string | undefined;
     let recorder: Recorder | undefined;
+    let businessCallPending: Promise<BusinessReceptionCallSession | undefined> | undefined;
+    let businessCall: BusinessReceptionCallSession | undefined;
+    let businessDialogue: ReceptionDialogue | undefined;
+    let businessRecordingConsent: ReturnType<typeof withBusinessRecordingConsent> | undefined;
     let recordingStarting = false;
     let declined = false;
     let setupComplete = false;
@@ -339,13 +390,25 @@ export function createReceptionLive(
     });
     const unbindKeypad = bindCallKeypad(ticket.callId, keypad);
 
-    function completeRecording(operation: Promise<void>, errorEvent: string) {
-      const tracked = operation.catch(() => log(errorEvent)).finally(() => recordingWrites.delete(tracked));
-      recordingWrites.add(tracked);
+    function trackFinalizer(operation: Promise<unknown>, errorEvent: string) {
+      const tracked = operation.catch(() => log(errorEvent)).finally(() => callFinalizers.delete(tracked));
+      callFinalizers.add(tracked);
+    }
+
+    async function releaseBusinessUse() {
+      if (!businessUseActive || !use || !businessUse) return;
+      businessUseActive = false;
+      await businessUse.release(use);
     }
 
     function record(frame: RecordingFrame) {
       if (declined) return;
+      if (businessCall) {
+        if (frame.track === 'caller') businessCall.appendCaller(frame.audio, frame.timestamp);
+        else if (frame.track === 'assistant') businessCall.appendAssistant(frame.audio);
+        else businessCall.clearAssistant();
+        return;
+      }
       if (!recorder) {
         if (recordingStarting && earlyRecording.length < 150) earlyRecording.push(frame);
         return;
@@ -365,8 +428,23 @@ export function createReceptionLive(
       unbindKeypad();
       unbindKeypadActivity();
       silence.onCallEnd();
-      if (recorder) completeRecording(recorder.finish(), 'recording_finish_failed');
+      if (recorder) trackFinalizer(recorder.finish(), 'recording_finish_failed');
+      const callEnd =
+        reason === 'plivo_closed' || reason === 'plivo_stopped'
+          ? 'remote'
+          : reason === 'call_timeout' || reason === 'start_timeout'
+            ? 'timeout'
+            : reason === 'server_shutdown'
+              ? 'shutdown'
+              : 'failed';
+      if (businessCallPending)
+        trackFinalizer(
+          businessCallPending.then((call) => call?.finish(callEnd)).finally(releaseBusinessUse),
+          'business_call_finish_failed',
+        );
+      else trackFinalizer(releaseBusinessUse(), 'business_use_release_failed');
       transcription?.abort();
+      businessDialogue?.close?.();
       conversation?.close();
       try {
         session?.close();
@@ -384,7 +462,7 @@ export function createReceptionLive(
 
     const startTimeout = setTimeout(
       () => finish('start_timeout'),
-      usesTranscription || usesOpenRouter ? 15_000 : 8_000,
+      businessRoute || usesTranscription || usesOpenRouter ? 15_000 : 8_000,
     );
     const callTimeout = setTimeout(() => finish('call_timeout'), CALL_SECONDS * 1_000);
     active.set(ticket.callId, () => {
@@ -446,14 +524,14 @@ export function createReceptionLive(
     }
 
     function transcribe(audio: Buffer) {
-      if (!routerVoice || ended || !conversation) return;
+      if (!voice || ended || !conversation) return;
       if (++transcriptionCount > MAX_TRANSCRIPTIONS_PER_CALL) {
         finish('transcription_turn_limit');
         return;
       }
       const request = new AbortController();
       transcription = request;
-      void routerVoice
+      void voice
         .transcribe(audio, request.signal, transcriptionLanguage)
         .then((result) => {
           if (ended || request.signal.aborted) return;
@@ -473,7 +551,100 @@ export function createReceptionLive(
         });
     }
 
+    function beginOpenRouterSpeech() {
+      detector = createReceptionUtteranceDetector({
+        onStart: () => {
+          silence.onCallerSpeechStart();
+          transcription?.abort();
+          conversation?.interrupt();
+        },
+        onUtterance: (audio) => {
+          silence.onCallerTurnEnd();
+          transcribe(audio);
+        },
+      });
+      setupComplete = true;
+      beginSpeech();
+    }
+
     async function connect() {
+      if (businessRoute) {
+        if (businessUse) {
+          if (!use) return finish('business_use_unavailable');
+          const activation = businessUse.activate(use).then(async (activated) => {
+            if (!activated) return false;
+            if (ended) {
+              await businessUse.release(use);
+              return false;
+            }
+            businessUseActive = true;
+            return true;
+          });
+          trackFinalizer(activation, 'business_use_activation_failed');
+          if (!(await activation) || ended) return finish('business_use_unavailable');
+        }
+        if (use && businessPostCall) {
+          businessCallPending = businessPostCall({
+            route: businessRoute,
+            use,
+            callId: ticket.callId,
+            callerNumber: ticket.callerNumber ?? undefined,
+            startedAt: new Date(startedAt),
+          }).catch(() => {
+            log('business_call_log_unavailable');
+            return undefined;
+          });
+        }
+        const dialogue = await businessReception?.(
+          businessRoute,
+          ticket.callId,
+          use,
+          businessGateway,
+          ticket.callerNumber ?? undefined,
+        );
+        if (ended) {
+          dialogue?.close?.();
+          return;
+        }
+        businessDialogue = dialogue ?? undefined;
+        if (!dialogue || !businessGateway || !businessVoice) return finish('business_reception_unavailable');
+        businessCall = await businessCallPending;
+        if (ended) return;
+        if (businessCall) {
+          businessRecordingConsent = withBusinessRecordingConsent(dialogue, businessCall);
+          if (declined) {
+            businessRecordingConsent.stopOffering();
+            trackFinalizer(businessCall.decline(), 'business_recording_decline_failed');
+          }
+        }
+        conversation = createReceptionConversation({
+          openRouter: businessGateway,
+          system: '',
+          languages: LANGUAGES,
+          language: 'hi',
+          selectLanguage: (language) => {
+            transcriptionLanguage = language;
+          },
+          respondToTranscript: businessRecordingConsent?.respond ?? dialogue,
+          speak: businessVoice.speak,
+          play: (audio) => {
+            silence.onReplyAudioReady();
+            playAudio(audio);
+          },
+          checkpoint: (name) => send({ event: 'checkpoint', streamId, name }),
+          clearAudio,
+          fail: () => {
+            silence.cancelGap();
+            finish('business_reception_turn_failed');
+          },
+          filler: (language, kind) =>
+            !language || silenceKillerLimits.languages.includes(language) || isKeypadActive(ticket.callId)
+              ? undefined
+              : pickReceptionFiller(language, kind),
+        });
+        beginOpenRouterSpeech();
+        return;
+      }
       const number = ticket.callerNumber;
       const preferred = number
         ? await callerLanguage.getPreferredCallerLanguage(number).catch(() => null)
@@ -549,19 +720,7 @@ export function createReceptionLive(
         });
       }
       if (gateway) {
-        detector = createReceptionUtteranceDetector({
-          onStart: () => {
-            silence.onCallerSpeechStart();
-            transcription?.abort();
-            conversation?.interrupt();
-          },
-          onUtterance: (audio) => {
-            silence.onCallerTurnEnd();
-            transcribe(audio);
-          },
-        });
-        setupComplete = true;
-        beginSpeech();
+        beginOpenRouterSpeech();
         return;
       }
       // Gemini Live finds turns itself; a local VAD only tells the Silence Killer when the caller stops or starts.
@@ -679,9 +838,9 @@ export function createReceptionLive(
           }
           streamId = start.streamId;
           log('stream_started', { accountFormat: start.accountFormat });
-          if (recording) {
+          if (recording && !businessRoute) {
             recordingStarting = true;
-            completeRecording(
+            trackFinalizer(
               recording
                 .open(ticket.callId)
                 .then(async (opened) => {
@@ -701,7 +860,13 @@ export function createReceptionLive(
             );
           }
           void connect().catch(() =>
-            finish(usesOpenRouter ? 'openrouter_setup_failed' : 'gemini_connect_failed'),
+            finish(
+              businessRoute
+                ? 'business_reception_setup_failed'
+                : usesOpenRouter
+                  ? 'openrouter_setup_failed'
+                  : 'gemini_connect_failed',
+            ),
           );
           return;
         }
@@ -721,9 +886,22 @@ export function createReceptionLive(
         if (frame.event === 'dtmf' && frame.dtmf?.digit === '2' && !declined) {
           declined = true;
           earlyRecording.length = 0;
-          if (recorder) completeRecording(recorder.decline(), 'recording_decline_failed');
+          if (recorder) trackFinalizer(recorder.decline(), 'recording_decline_failed');
           recorder = undefined;
+          if (businessCall) {
+            trackFinalizer(businessCall.decline(), 'business_recording_decline_failed');
+            if (businessRecordingConsent?.wantsDecision()) conversation?.onTranscript('no');
+            else businessRecordingConsent?.stopOffering();
+          }
         }
+        if (
+          frame.event === 'dtmf' &&
+          frame.streamId === streamId &&
+          frame.dtmf?.digit === '1' &&
+          !declined &&
+          businessRecordingConsent?.wantsDecision()
+        )
+          conversation?.onTranscript('yes');
         const payload = frame.media?.payload;
         if (
           frame.event !== 'media' ||
@@ -786,7 +964,7 @@ export function createReceptionLive(
     let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        Promise.allSettled(recordingWrites),
+        Promise.allSettled(callFinalizers),
         new Promise<void>((resolve) => {
           deadline = setTimeout(resolve, 3_000);
         }),
@@ -800,6 +978,22 @@ export function createReceptionLive(
     openingGreeting,
     getOpeningAudio: (token: string) => openingAudio?.read(token),
     issueStreamUrl,
+    businessMediaAvailable: Boolean(businessVoice),
+    businessStreamXml(
+      route: BusinessReceptionRoute,
+      callId: string,
+      use?: BusinessAgentUseFence,
+      callerNumber?: string | null,
+    ) {
+      if (
+        !businessVoice ||
+        (businessUse && (!use || use.businessId !== route.businessId || use.generation !== route.generation))
+      )
+        return undefined;
+      const bound = use ? { ...route, runtimeLeaseToken: use.runtimeLeaseToken } : route;
+      const url = issueStreamUrl(callId, callerNumber ?? '', false, bound, use);
+      return url ? streamXml(url) : undefined;
+    },
     attach,
     close,
   };
@@ -807,6 +1001,10 @@ export function createReceptionLive(
 
 function xmlEscape(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function streamXml(url: string): string {
+  return `<Stream bidirectional="true" keepCallAlive="true" audioTrack="inbound" contentType="${MIME};rate=${RATE}" streamTimeout="${CALL_SECONDS}">${xmlEscape(url)}</Stream>`;
 }
 
 export function receptionReplyXml({
@@ -823,8 +1021,7 @@ export function receptionReplyXml({
   greetedByIvr?: boolean;
 }): string {
   const url = live?.issueStreamUrl(callId, callerNumber, greetedByIvr);
-  if (url)
-    return `<Stream bidirectional="true" keepCallAlive="true" audioTrack="inbound" contentType="${MIME};rate=${RATE}" streamTimeout="${CALL_SECONDS}">${xmlEscape(url)}</Stream><Hangup/>`;
+  if (url) return `${streamXml(url)}<Hangup/>`;
   const greeting = `${publicBaseUrl}/api/audio/chintu-reception/hello-hi-v1.wav`;
   return `<Play>${xmlEscape(greeting)}</Play><Hangup/>`;
 }

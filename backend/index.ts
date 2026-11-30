@@ -27,6 +27,30 @@ import { createAiCreditMcp } from './modules/ai-credits/mcp-tools';
 import { createAiCreditPricePolicy } from './modules/ai-credits/pricing';
 import { createAiCreditRouter } from './modules/ai-credits/router';
 import { AiCreditService } from './modules/ai-credits/service';
+import { hasNoEnabledHermesToolsets } from './modules/business-agents/hermes-client';
+import { createOwnerAgentRouter } from './modules/business-agents/owner-router';
+import { createBusinessReceptionFollowUpMcp } from './modules/business-agents/post-call-follow-up';
+import {
+  createBusinessReceptionPostCallMedia,
+  readBusinessReceptionArtifact,
+} from './modules/business-agents/post-call-media';
+import {
+  createBusinessReceptionPostCallMcp,
+  createBusinessReceptionPostCallRouter,
+} from './modules/business-agents/post-call-router';
+import { startBusinessReceptionPostCallWorker } from './modules/business-agents/post-call-worker';
+import { createBusinessReceptionBookingRouter } from './modules/business-agents/reception-booking-router';
+import { startBusinessAgentPilotWorker } from './modules/business-agents/pilot-runtime-worker';
+import { createBusinessReceptionDialogue } from './modules/business-agents/reception-dialogue';
+import { createBusinessReceptionFormRouter } from './modules/business-agents/reception-form-router';
+import { createBusinessReceptionWhatsApp } from './modules/business-agents/reception-form-whatsapp';
+import { createBusinessReceptionFormWhatsAppProvider } from './modules/business-agents/reception-form-whatsapp-provider';
+import { businessHermesRuntimeDirectory } from './modules/business-agents/runtime-directory';
+import {
+  activateBusinessAgentUse,
+  admitBusinessAgentUse,
+  releaseBusinessAgentUse,
+} from './modules/business-agents/runtime-demand';
 import {
   createChintuDetailsReplyHandler,
   createChintuWhatsAppHandoff,
@@ -219,6 +243,14 @@ async function main() {
   // WhatsApp: Meta Cloud API (Embedded Signup) + WhatsApp Web (Baileys QR) behind the WHATSAPP channel.
   // Meta signs the raw body, so its webhook is also mounted before the JSON parser.
   const whatsApp = createWhatsAppProviders(prisma);
+  const businessFormWhatsApp = createBusinessReceptionWhatsApp(prisma, {
+    applicationSecret: jwtSecret,
+    enabled: isProduction && getAppEnv() === 'production' && Boolean(whatsApp.config.appSecret),
+    provider: createBusinessReceptionFormWhatsAppProvider(prisma, {
+      meta: whatsApp.meta,
+      graphApiVersion: whatsApp.config.graphApiVersion,
+    }),
+  });
   const handoffConfig = {
     businessId: process.env.CHINTU_WHATSAPP_BUSINESS_ID?.trim() ?? '',
     phoneNumberId: whatsApp.d10?.phoneNumberId ?? process.env.CHINTU_WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '',
@@ -286,7 +318,9 @@ async function main() {
       }),
     );
   }
-  app.use('/api/messages/whatsapp/webhook', createWhatsAppWebhookRouter(whatsApp, messages, onFlowReply));
+  app.use('/api/messages/whatsapp/webhook', createWhatsAppWebhookRouter(whatsApp, messages, async (reply) =>
+    (await businessFormWhatsApp.receive(reply)) || Boolean(await onFlowReply?.(reply)),
+  ));
   app.use(express.json({ limit: '5mb' }));
 
   // Feature modules: one shared instance each so modules can call one another in-process.
@@ -399,14 +433,30 @@ async function main() {
       ? configuredReceptionNumber
       : undefined;
   const publicBaseUrl = resolveMcpConfig().baseUrl;
+  const businessPostCall = createBusinessReceptionPostCallMedia(prisma, { publicBaseUrl });
+  const businessHermesRuntimeFile = process.env.CHINTU_HERMES_RUNTIME_FILE?.trim();
+  const businessHermesRuntime = businessHermesRuntimeFile
+    ? businessHermesRuntimeDirectory(businessHermesRuntimeFile)
+    : undefined;
   // Open the shared cache's Redis connection now so the first ring doesn't pay for it (lib/cache.ts).
   warmCache();
   const receptionRecording = receptionNumber ? createReceptionRecording({ publicBaseUrl }) : undefined;
-  const receptionLive = receptionNumber
+  const receptionLive = receptionNumber || businessHermesRuntime
     ? createReceptionLive(publicBaseUrl, {
+        env: receptionNumber ? process.env : { ...process.env, CHINTU_LIVE_PROVIDER: 'openrouter' },
         recording: receptionRecording,
         speak: synthesizeReceptionSpeech,
         queueDetailsForm: chintuWhatsApp?.queueDetailsForm,
+        businessReception: businessHermesRuntime
+          ? createBusinessReceptionDialogue(prisma, businessHermesRuntime.resolveCustomer, businessFormWhatsApp.handoff)
+          : undefined,
+        businessUse: businessHermesRuntime
+          ? {
+              activate: (use) => activateBusinessAgentUse(prisma, use),
+              release: (use) => releaseBusinessAgentUse(prisma, use),
+            }
+          : undefined,
+        businessPostCall: businessHermesRuntime ? businessPostCall.begin : undefined,
       })
     : undefined;
   const receptionReply = (callId: string, callerNumber: string, greetedByIvr?: boolean) =>
@@ -436,6 +486,21 @@ async function main() {
     createIvrRouter(prisma, {
       gathererTurn: gathererCallTurn,
       liveIvr: liveIvrForCall,
+      businessReception: receptionLive?.businessMediaAvailable && businessHermesRuntime
+        ? async (route, callId, callerNumber) => {
+            const admission = await admitBusinessAgentUse(prisma, {
+              businessId: route.businessId,
+              ownerUserId: route.ownerUserId,
+              generation: route.generation,
+              requestKey: callId,
+              kind: 'CALL',
+            });
+            if (admission.status !== 'reserved') return undefined;
+            const runtime = await businessHermesRuntime.resolveCustomer(route);
+            if (!runtime?.socketPath || !(await hasNoEnabledHermesToolsets(runtime))) return undefined;
+            return receptionLive.businessStreamXml(route, callId, admission.use, callerNumber);
+          }
+        : undefined,
       publicBaseUrl,
       receptionNumber,
       receptionGreeting: receptionLive?.openingGreeting,
@@ -475,7 +540,22 @@ async function main() {
   app.use('/api/website', generalLimiter, createWebsiteAdminRouter(prisma, jwtSecret));
   app.use('/api/website-engagement', generalLimiter, createWebsiteInquiryRouter(prisma));
   app.use('/api/presence/google', generalLimiter, createGooglePresenceRouter(prisma, jwtSecret));
+  app.use(
+    '/api/business/reception-forms',
+    generalLimiter,
+    createBusinessReceptionFormRouter(prisma, jwtSecret, businessFormWhatsApp),
+  );
+  app.use(
+    '/api/business/reception-booking',
+    generalLimiter,
+    createBusinessReceptionBookingRouter(prisma, jwtSecret),
+  );
   // Business profile, onboarding (industry template), hours, services, staff, customers and bookings.
+  app.use(
+    '/api/business/reception-calls',
+    generalLimiter,
+    createBusinessReceptionPostCallRouter(prisma, jwtSecret),
+  );
   app.use(
     '/api/business',
     generalLimiter,
@@ -517,6 +597,8 @@ async function main() {
     messages: guardDirectMessageContribution(messagesMcp, communicationsOptions),
     calling: callingMcp,
     'reception-transcription': createReceptionTranscriptionMcp(),
+    'business-reception-post-call': createBusinessReceptionPostCallMcp(),
+    'business-reception-follow-up': createBusinessReceptionFollowUpMcp(),
     payments: paymentsMcp,
     website: websiteMcp,
     members: membersMcp,
@@ -538,10 +620,18 @@ async function main() {
     guardrail: guardrailMcp,
     'data-gatherer': dataGathererMcp,
   };
-  mountMcp(app, prisma, jwtSecret, {
+  const mcp = mountMcp(app, prisma, jwtSecret, {
     contributions: Object.values(mcpContributions),
     resolveTimezone: resolveBusinessTimezone,
   });
+  if (businessHermesRuntime) {
+    app.use('/api/business-agents', createOwnerAgentRouter(
+      prisma,
+      jwtSecret,
+      mcp.executor,
+      businessHermesRuntime.resolve,
+    ));
+  }
   // DEV ONLY: agent/tool/prompt catalog for the frontend /agents page.
   if (!isProduction) app.use('/api/dev', createDevAgentsRouter(mcpContributions));
 
@@ -581,6 +671,10 @@ async function main() {
     );
   });
   receptionLive?.attach(server);
+  const stopBusinessAgentPilot =
+    receptionLive?.businessMediaAvailable && businessHermesRuntime
+      ? startBusinessAgentPilotWorker(prisma, businessHermesRuntime)
+      : undefined;
 
   // Reconnect linked WhatsApp Web devices from their encrypted credentials.
   void whatsApp.web.restore().catch((error) => console.error('[whatsapp-web] session restore failed', error));
@@ -588,6 +682,15 @@ async function main() {
   const stopMarketingWorker = startOwnerMarketingWorker(prisma);
   const stopCallingReadBridge = callingReadBridge?.start(prisma);
   chintuWhatsApp?.start();
+  const stopBusinessFormWhatsApp = businessFormWhatsApp.start();
+  const postCallApiKey = process.env.OPENROUTER_API_KEY?.trim();
+  const stopBusinessPostCall =
+    isProduction && getAppEnv() === 'production' && postCallApiKey
+      ? startBusinessReceptionPostCallWorker(prisma, {
+          apiKey: postCallApiKey,
+          readRecording: readBusinessReceptionArtifact,
+        })
+      : undefined;
   // Organiser scheduler (BullMQ on REDIS_URL). Fired runs are delivered as INTERNAL messages to the job's creator.
   const stopOrganiser = await startOrganiser({
     prisma,
@@ -754,7 +857,10 @@ ${text}${extra ? `
       stopMarketingWorker(),
       stopCallingReadBridge?.(),
       receptionLive?.close(),
+      stopBusinessAgentPilot?.(),
       chintuWhatsApp?.close(),
+      stopBusinessFormWhatsApp(),
+      stopBusinessPostCall?.(),
       stopOrganiser(),
       stopDailyMemory(),
       stopSelfImprove(),

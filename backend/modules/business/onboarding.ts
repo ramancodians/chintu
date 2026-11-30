@@ -13,6 +13,7 @@ import {
 } from '../../../shared/industries';
 import { formatWallClockMinute } from '../../../shared/india-time';
 import type { PrismaClient } from '../../lib/prisma';
+import { queueBusinessAgent } from '../business-agents/provisioning';
 import { getAppDomain, isClaimableSlug, siteUrlFor } from '../website/tenant';
 import { BusinessError, type BusinessDb } from './errors';
 import { writeBusinessHours } from './hours';
@@ -214,10 +215,15 @@ export async function onboardBusiness(prisma: PrismaClient, userId: string, inpu
   const actor = `user:${userId}`;
 
   await prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({
-      where: { id: userId },
-      select: { email: true, firstName: true, lastName: true },
-    });
+    // Serialize repeat onboarding for the same owner before resolving the primary business.
+    const [user] = await tx.$queryRaw<
+      Array<{ email: string; firstName: string | null; lastName: string | null; isVerified: boolean }>
+    >`
+      SELECT "email", "firstName", "lastName", "isVerified"
+      FROM "User"
+      WHERE "id" = ${userId}
+      FOR UPDATE
+    `;
     if (!user) throw new BusinessError('NOT_FOUND', 'User not found.');
     const now = new Date();
 
@@ -356,6 +362,7 @@ export async function onboardBusiness(prisma: PrismaClient, userId: string, inpu
 
     if (!business.onboardedAt)
       await tx.business.update({ where: { id: business.id }, data: { onboardedAt: now } });
+    if (user.isVerified) await queueBusinessAgent(tx, business.id, userId);
   });
 
   const profile = await getBusinessProfile(prisma, userId);

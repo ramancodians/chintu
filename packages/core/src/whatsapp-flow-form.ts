@@ -2,7 +2,9 @@ import {
   defineForm,
   formTextLimit,
   isFormChoiceSource,
+  validateFormAnswers,
   validateFormChoices,
+  type FormAnswers,
   type FormChoice,
   type FormChoiceLists,
   type FormDefinition,
@@ -18,6 +20,7 @@ import {
   type FlowComponent,
   type FlowJson,
   type FlowObject,
+  type FlowValue,
 } from './whatsapp-flow-ui';
 
 export const WHATSAPP_FORM_SCREEN = 'FORM';
@@ -27,10 +30,66 @@ export interface WhatsAppFormCopy {
   readonly wholeNumberHint: string;
 }
 
+export interface WhatsAppFormOptions {
+  /** Compile a Flow asset that accepts a sparse map of confirmed voice answers at launch. */
+  readonly resume?: boolean;
+}
+
 const defaultCopy: WhatsAppFormCopy = {
   submit: 'Submit',
   wholeNumberHint: 'Enter a whole number.',
 };
+const resumeDataKey = 'resume_values';
+type ResumeField = Exclude<FormField, { kind: 'optIn' }>;
+
+function resumableFields(definition: FormDefinition) {
+  const fields: ResumeField[] = [];
+  const ids = new Set<string>();
+  for (const field of definition.fields) {
+    // A fresh check is needed on WhatsApp before displaying fields gated by consent.
+    if (field.kind === 'optIn' || (field.visibleWhen && !ids.has(field.visibleWhen.fieldId))) continue;
+    fields.push(field);
+    ids.add(field.id);
+  }
+  return fields;
+}
+
+function resumeExample(field: ResumeField): string | string[] | undefined {
+  switch (field.kind) {
+    case 'number':
+      return '1';
+    case 'date':
+      return field.minDate ?? field.maxDate ?? '2030-01-01';
+    case 'select':
+    case 'multiSelect': {
+      const choices = isFormChoiceSource(field.choices) ? field.choices.preview : field.choices;
+      const id = choices.find((choice) => choice.enabled !== false)?.id;
+      return field.kind === 'multiSelect' ? (id ? [id] : []) : id;
+    }
+    case 'text':
+    case 'longText': {
+      const sample =
+        field.kind === 'text' && field.format === 'email'
+          ? 'a@example.com'
+          : field.kind === 'text' && field.format === 'phone'
+            ? '5550100'
+            : field.label.trim().slice(0, formTextLimit(field));
+      return sample.length <= formTextLimit(field) ? sample : undefined;
+    }
+  }
+}
+
+function resumeDataModel(fields: readonly ResumeField[]): FlowObject {
+  const properties: Record<string, FlowObject> = {};
+  const example: Record<string, string | string[]> = {};
+  for (const field of fields) {
+    properties[field.id] =
+      field.kind === 'multiSelect' ? { type: 'array', items: { type: 'string' } } : { type: 'string' };
+    const value = resumeExample(field);
+    if (value !== undefined) example[field.id] = value;
+  }
+  return { type: 'object', properties, __example__: example };
+}
 
 function choicesKey(fieldId: string): string {
   return `choices_${fieldId}`;
@@ -87,6 +146,7 @@ function component(formField: FormField, copy: WhatsAppFormCopy): FlowComponent 
 export function compileWhatsAppForm(
   definition: FormDefinition,
   copy: WhatsAppFormCopy = defaultCopy,
+  { resume = false }: WhatsAppFormOptions = {},
 ): FlowJson {
   defineForm(definition);
   const description = definition.description?.trim();
@@ -146,16 +206,26 @@ export function compileWhatsAppForm(
     const expression = `\`${gate}\``;
     return { ...input, visible: expression, ...(formField.required && { required: expression }) };
   });
-  const children = [
-    ui.heading(definition.title),
-    ...(description ? [ui.body(description)] : []),
+  const formChildren = [
     ...inputs,
     ui.footer(
       copy.submit,
       action.complete(Object.fromEntries(definition.fields.map(({ id }) => [id, field(id)]))),
     ),
   ];
-  if (children.length > 50) throw new Error('A WhatsApp form screen supports at most 50 components.');
+  const resumeFields = resume ? resumableFields(definition) : [];
+  const resumeEnabled = resumeFields.length > 0;
+  if (resumeEnabled) dataModel[resumeDataKey] = resumeDataModel(resumeFields);
+  const children = [
+    ui.heading(definition.title),
+    ...(description ? [ui.body(description)] : []),
+    ...(resumeEnabled
+      ? [ui.form('form', formChildren, { 'init-values': data(resumeDataKey) })]
+      : formChildren),
+  ];
+  if (children.length + (resumeEnabled ? formChildren.length : 0) > 50) {
+    throw new Error('A WhatsApp form screen supports at most 50 components.');
+  }
   if (definition.fields.filter(({ kind }) => kind === 'optIn').length > 5) {
     throw new Error('A WhatsApp form screen supports at most five opt-in fields.');
   }
@@ -169,10 +239,14 @@ export function compileWhatsAppForm(
   ]);
 }
 
-/** Pass the real choices as the first screen's launch data. Preview examples are never used for responses. */
-export function whatsappFormLaunchData(definition: FormDefinition, choiceLists: FormChoiceLists): FlowObject {
+/** Pass real choices and, for a resume-enabled asset, the allowed confirmed answers. */
+export function whatsappFormLaunchData(
+  definition: FormDefinition,
+  choiceLists: FormChoiceLists,
+  answers?: FormAnswers,
+): FlowObject {
   defineForm(definition);
-  const launchData: Record<string, FlowObject[]> = {};
+  const launchData: Record<string, FlowValue> = {};
   for (const formField of definition.fields) {
     if (formField.kind !== 'select' && formField.kind !== 'multiSelect') continue;
     const { choices } = formField;
@@ -184,5 +258,17 @@ export function whatsappFormLaunchData(definition: FormDefinition, choiceLists: 
     validateFormChoices(runtimeChoices, choices.source);
     launchData[choicesKey(formField.id)] = whatsappChoices(runtimeChoices, formField);
   }
+  if (answers === undefined) return launchData;
+
+  const fields = resumableFields(definition);
+  if (!fields.length) return launchData;
+  const requested = Object.fromEntries(
+    fields.filter(({ id }) => Object.hasOwn(answers, id)).map(({ id }) => [id, answers[id]]),
+  );
+  const checked = validateFormAnswers(definition, requested, choiceLists).answers;
+  // Meta Text Entry fields take string values, including digit strings for number inputs.
+  launchData[resumeDataKey] = Object.fromEntries(
+    Object.entries(checked).map(([id, value]) => [id, typeof value === 'number' ? String(value) : value]),
+  );
   return launchData;
 }

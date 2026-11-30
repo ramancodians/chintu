@@ -89,6 +89,13 @@ export type SpeakReceptionText = (
   language?: ChintuLanguage,
 ) => Promise<Int16Array>;
 
+export interface ReceptionDialogue {
+  (transcript: string, language: ChintuLanguage | undefined, signal: AbortSignal): Promise<
+    string | { text: string; language: ChintuLanguage; selectLanguage?: boolean; onPlayed?: () => void }
+  >;
+  close?(): void;
+}
+
 type ReplyStage = 'intake' | 'dialogue' | 'speech';
 type ReplyFailure = { stage: ReplyStage; kind: string; status?: number };
 
@@ -120,6 +127,7 @@ type Options = ConversationProvider & {
   preferredLanguage?: ChintuLanguage;
   selectLanguage?: (language: ChintuLanguage) => void;
   rememberLanguage?: (language: unknown) => Promise<boolean>;
+  respondToTranscript?: ReceptionDialogue;
   /** IVR Agent: run a keypad (DTMF) form on this call. Waits for the caller, so it is not bound by the reply timeout. */
   askKeypad?: (args: Record<string, unknown>, signal: AbortSignal) => Promise<unknown>;
   keypadTool?: { description: string; parameters: Record<string, unknown> };
@@ -149,8 +157,7 @@ export function createReceptionConversation(options: Options) {
   let sessionLanguage = options.language;
   let selectedLanguage = options.preferredLanguage;
   let checkpointOrdinal = 0;
-  let pendingCheckpoint:
-    { name: string; confirmation: NonNullable<IntakeSpeech['confirmation']> } | undefined;
+  let pendingCheckpoint: { name: string; onPlayed: () => void } | undefined;
   const parameters = {
     type: 'object',
     required: ['language'],
@@ -371,6 +378,7 @@ export function createReceptionConversation(options: Options) {
     try {
       let reply = typeof greeting === 'string' ? greeting : undefined;
       let intakeSpeech = typeof greeting === 'object' ? greeting : undefined;
+      let afterPlayback: (() => void) | undefined;
       if (transcript && options.intake?.active()) {
         stage = 'intake';
         intakeSpeech = (await options.intake.respond(transcript, readIntake(observed), signal)) ?? undefined;
@@ -379,7 +387,20 @@ export function createReceptionConversation(options: Options) {
           unansweredLanguage = undefined;
         } else signal = fresh();
       }
-      if (transcript && !intakeSpeech) {
+      if (transcript && !intakeSpeech && options.respondToTranscript) {
+        stage = 'dialogue';
+        // Business (Hermes) reception keeps its own per-call history; it only sees this caller turn.
+        language = selectedLanguage ?? observed ?? sessionLanguage;
+        sessionLanguage = language;
+        const response = await options.respondToTranscript(transcript, language, signal);
+        if (typeof response === 'string') reply = response;
+        else {
+          reply = response.text;
+          language = sessionLanguage = response.language;
+          if (response.selectLanguage) select(language);
+          afterPlayback = response.onPlayed;
+        }
+      } else if (transcript && !intakeSpeech) {
         stage = 'dialogue';
         // Guardrail stage (d): each caller turn is data; injection-looking speech is wrapped before the model sees it.
         const callerTurn = wrapUntrusted(transcript);
@@ -494,9 +515,13 @@ export function createReceptionConversation(options: Options) {
         reply = spoken.text;
         language = spoken.language;
         sessionLanguage = chintuLanguage(intakeSpeech.language) ?? sessionLanguage;
+        const confirmation = intakeSpeech.confirmation;
+        if (confirmation) afterPlayback = () => options.intake?.onConfirmationPlayed(confirmation);
       }
       if (!reply) throw new Error('Phone conversation returned an empty reply');
-      reply = reply.slice(0, 600);
+      if (afterPlayback && reply.length > 1_200)
+        throw new Error('The complete read-back exceeds the voice prompt limit');
+      if (!afterPlayback) reply = reply.slice(0, 600);
       signal.throwIfAborted();
       stage = 'speech';
       signal = fresh();
@@ -511,11 +536,12 @@ export function createReceptionConversation(options: Options) {
       signal.throwIfAborted();
       if (!pcm.length) throw new Error('Speech provider returned no conversation audio');
       if (transcript && !intakeSpeech) {
-        history.push({ role: 'user', content: wrapUntrusted(transcript).text });
+        if (!options.respondToTranscript)
+          history.push({ role: 'user', content: wrapUntrusted(transcript).text });
         unansweredTranscript = '';
         unansweredLanguage = undefined;
       }
-      if (!intakeSpeech)
+      if (!intakeSpeech && !options.respondToTranscript)
         history.push({ role: 'assistant', content: [...keypadNotes, reply].join(' ').slice(0, 2_000) });
       if (greeting) greeted = true;
       if (history.length > HISTORY_TURNS * 2) history.splice(0, 2);
@@ -533,9 +559,9 @@ export function createReceptionConversation(options: Options) {
           break;
         }
       }
-      if (intakeSpeech?.confirmation && options.checkpoint) {
+      if (afterPlayback && options.checkpoint) {
         const name = `intake-${++checkpointOrdinal}`;
-        pendingCheckpoint = { name, confirmation: intakeSpeech.confirmation };
+        pendingCheckpoint = { name, onPlayed: afterPlayback };
         options.checkpoint(name);
       }
       if (greeting && intakeSpeech?.confirmation) {
@@ -576,8 +602,9 @@ export function createReceptionConversation(options: Options) {
     interrupt,
     onPlayedCheckpoint(name: string) {
       if (pendingCheckpoint?.name !== name) return;
-      options.intake?.onConfirmationPlayed(pendingCheckpoint.confirmation);
+      const { onPlayed } = pendingCheckpoint;
       pendingCheckpoint = undefined;
+      onPlayed();
     },
     onTranscript(text: string, observed?: ChintuLanguage) {
       const transcript = text.trim().slice(0, 2_000);
@@ -591,6 +618,9 @@ export function createReceptionConversation(options: Options) {
     close() {
       closed = true;
       current?.abort();
+      history.length = 0;
+      pendingCheckpoint = undefined;
+      unansweredTranscript = '';
     },
   };
 }

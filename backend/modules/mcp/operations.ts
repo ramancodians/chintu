@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
-import { WEBMCP_GRANT_ID, assertMcpPrincipal, scopeList } from './auth';
+import { WEBMCP_GRANT_ID, assertMcpPrincipal, isBusinessAgentMcpPrincipal, scopeList } from './auth';
 import { guardrail, OUTBOUND_ACTIONS } from '../guardrail';
 import {
   McpDomainError,
@@ -208,7 +208,7 @@ export class McpOperationService {
       async (tx) => {
         // Recheck the live grant (OAuth) inside the write transaction; revocation wins over in-flight commits.
         let grantScopes: string[] | null = null;
-        if (principal.grantId !== WEBMCP_GRANT_ID) {
+        if (principal.grantId !== WEBMCP_GRANT_ID && !isBusinessAgentMcpPrincipal(principal)) {
           const grant = await tx.mcpGrant.findFirst({
             where: {
               id: principal.grantId,
@@ -233,10 +233,7 @@ export class McpOperationService {
         try {
           await assertMcpPrincipal(tx, principal);
         } catch (error) {
-          throw new McpDomainError(
-            'FORBIDDEN',
-            error instanceof Error ? error.message : 'Reconnect Chintu.',
-          );
+          throw new McpDomainError('FORBIDDEN', error instanceof Error ? error.message : 'Reconnect Chintu.');
         }
         if (operation.status === 'EXECUTED')
           return { operation_id: operation.id, status: 'executed', replayed: true, result: operation.result };

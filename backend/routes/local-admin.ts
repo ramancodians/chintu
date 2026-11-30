@@ -21,6 +21,8 @@ import {
   type createLocalAdminUserMutations,
 } from '../modules/admin/mutations';
 import type { AuditLog } from '../modules/audit';
+import { readBusinessReceptionCallMedia } from '../modules/business-agents/post-call-media';
+import { businessReceptionCallProvider } from '../modules/business-agents/post-call-store';
 import { createAdminReceptionMedia, receptionRecordingId } from '../modules/calling/admin-reception-media';
 import { readReceptionCalls } from '../modules/calling/reception-history';
 import { receptionProfiles } from '../modules/calling/reception-profile';
@@ -94,6 +96,7 @@ interface LocalAdminOptions {
     notes?: boolean;
   };
   audit?: AuditLog;
+  businessMedia?: typeof readBusinessReceptionCallMedia;
 }
 
 function adminAuditResource(value: unknown) {
@@ -220,7 +223,13 @@ export function createLocalAdminRouter(
   knowledgeBase: KnowledgeBaseService,
   token: string,
   getCallSummary?: ReadCallSummary,
-  { readOnly = false, requireLoopback = true, mutations, audit }: LocalAdminOptions = {},
+  {
+    readOnly = false,
+    requireLoopback = true,
+    mutations,
+    audit,
+    businessMedia = readBusinessReceptionCallMedia,
+  }: LocalAdminOptions = {},
 ) {
   const router = Router();
   const expected = Buffer.from(`Bearer ${token}`);
@@ -628,11 +637,15 @@ export function createLocalAdminRouter(
     if (kind !== 'calls' || !/^[\w-]{1,64}$/.test(id)) return null;
     const call = await prisma.call.findUnique({
       where: { id },
-      select: { id: true, businessId: true, providerCallId: true, recordingObjectKey: true },
+      select: { id: true, businessId: true, provider: true, providerCallId: true, recordingObjectKey: true },
     });
     if (!call) return null;
     const recordingId =
-      call.providerCallId && receptionRecordingId.test(call.providerCallId) ? call.providerCallId : null;
+      call.provider !== businessReceptionCallProvider &&
+      call.providerCallId &&
+      receptionRecordingId.test(call.providerCallId)
+        ? call.providerCallId
+        : null;
     return { recordingId, call };
   }
 
@@ -640,6 +653,25 @@ export function createLocalAdminRouter(
     const match = await resolveMediaCall(req.params.kind, req.params.id);
     if (!match) {
       res.status(404).json({ error: 'Call was not found.' });
+      return;
+    }
+    if (match.call?.provider === businessReceptionCallProvider) {
+      const { report, audio } = await businessMedia(prisma, {
+        businessId: match.call.businessId,
+        callId: match.call.id,
+      });
+      res.json({
+        audioAvailable: Boolean(audio),
+        audioReason: null,
+        canTranscribe: false,
+        transcript: report?.receipt ?? null,
+        transcriptReason: null,
+        postCallStatus: report && {
+          consent: report.consentStatus,
+          capture: report.captureStatus,
+          processing: report.jobStatus,
+        },
+      });
       return;
     }
     const media = match.recordingId ? await receptionMedia.read(match.recordingId) : null;
@@ -682,7 +714,17 @@ export function createLocalAdminRouter(
 
   router.get('/:kind/:id/recording', async (req, res) => {
     const match = await resolveMediaCall(req.params.kind, req.params.id);
-    const recording = match?.recordingId ? await readFinalizedReceptionRecording(match.recordingId) : null;
+    const recording =
+      match?.call?.provider === businessReceptionCallProvider
+        ? (
+            await businessMedia(prisma, {
+              businessId: match.call.businessId,
+              callId: match.call.id,
+            })
+          ).audio
+        : match?.recordingId
+          ? await readFinalizedReceptionRecording(match.recordingId)
+          : null;
     if (!recording || !(await recording.isCurrent())) {
       res.status(404).json({ error: 'This recording is unavailable.' });
       return;

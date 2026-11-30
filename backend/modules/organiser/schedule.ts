@@ -7,6 +7,7 @@
  *   "2026-12-01T17:00"               → once at that wall-clock time in the job's timezone (or an explicit offset)
  */
 import { CronExpressionParser } from 'cron-parser';
+import { formatIndiaDateTime } from '../../../shared/india-time';
 
 export type ScheduleKind = 'ONCE' | 'INTERVAL' | 'CRON';
 
@@ -71,7 +72,7 @@ function zonedToUtc(fields: number[], tz: string): Date {
 
 export function formatInTz(date: Date | null | undefined, tz: string): string | null {
   if (!date) return null;
-  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return formatIndiaDateTime(date, { timeZone: tz, showZone: false });
 }
 
 export function parseSchedule(input: string, timezone: string, now = new Date()): ParsedSchedule {

@@ -3,11 +3,15 @@
  * Mirrors Hermes `cron/jobs.py` (create/list/update/pause/resume/remove/trigger, mark_job_run, repeat limit) and
  * `cron/scheduler.py` (run_job: one agent turn on the stored prompt, [SILENT] suppresses delivery).
  */
+import { createHash } from 'node:crypto';
+import { formatIndiaDateTime } from '../../../shared/india-time';
+import { chintuLocales, type ChintuLanguage } from '../../../shared/locales';
 import type { Prisma, PrismaClient, ScheduledJob, ScheduledJobRun } from '../../generated/prisma/client';
 import { runAssistantWithCredits } from '../ai/credit-run';
 import { resolveBusinessTimezone } from '../business/hours';
 import type { AiEngine } from '../ai/engine';
 import { buildRunInstruction, MAX_SCHEDULED_JOBS_PER_BUSINESS, SILENT_MARKER } from './prompt';
+import { deliverDueReceptionFollowUps, receptionFollowUpMetadata } from './reception-follow-up-delivery';
 import {
   assertTimezone,
   computeNextRun,
@@ -160,6 +164,68 @@ export async function createJob(db: Db, scope: { businessId: string; userId: str
   return job;
 }
 
+export async function createReceptionFollowUpJob(
+  db: Prisma.TransactionClient,
+  scope: { businessId: string; userId: string },
+  input: {
+    source: { callId: string; summaryReceiptId: string; followUpIndex: number; fingerprint: string };
+    runAt: Date;
+    timezone: string;
+    language: ChintuLanguage;
+    name: string;
+  },
+) {
+  const source = receptionFollowUpMetadata.parse({ ...input.source, language: input.language });
+  const key = createHash('sha256')
+    .update(JSON.stringify([scope.businessId, source.summaryReceiptId, source.followUpIndex]))
+    .digest('hex');
+  return withBusinessLock(db, scope.businessId, async (tx) => {
+    if (!(input.runAt.getTime() > Date.now())) {
+      throw new OrganiserError('INVALID_ARGUMENT', 'Choose a future time for the reminder.');
+    }
+    const schedule = input.runAt.toISOString();
+    const current = await tx.scheduledJob.findUnique({ where: { receptionFollowUpKey: key } });
+    if (current) {
+      const stored = receptionFollowUpMetadata.safeParse(current.receptionFollowUp);
+      if (
+        current.createdByUserId !== scope.userId ||
+        current.scheduleExpr !== schedule ||
+        current.timezone !== input.timezone ||
+        !stored.success ||
+        stored.data.callId !== source.callId ||
+        stored.data.fingerprint !== source.fingerprint ||
+        stored.data.language !== source.language
+      ) {
+        throw new OrganiserError('CONFLICT', 'This call follow-up already has an approved reminder.');
+      }
+      return { job: serializeJob(current), reused: true };
+    }
+    await assertUnderLimit(tx, scope.businessId);
+    const { existing, ...plan } = await planJob(tx, scope.businessId, {
+      name: input.name,
+      prompt: input.name,
+      schedule,
+      timezone: input.timezone,
+      deliver: 'internal',
+    });
+    void existing;
+    const job = await tx.scheduledJob.create({
+      data: {
+        ...plan,
+        scheduleDisplay: formatIndiaDateTime(input.runAt, {
+          locale: chintuLocales[source.language].locale,
+          timeZone: input.timezone,
+        }),
+        businessId: scope.businessId,
+        createdByUserId: scope.userId,
+        receptionFollowUpKey: key,
+        receptionFollowUp: source,
+      },
+    });
+    return { job: serializeJob(job), reused: false };
+  });
+}
+
 export async function getJob(db: Db, businessId: string, id: string) {
   const job = await db.scheduledJob.findFirst({ where: { id, businessId } });
   if (!job) throw new OrganiserError('NOT_FOUND', 'No scheduled job with that id.');
@@ -184,6 +250,12 @@ export async function listRuns(db: Db, businessId: string, jobId: string, limit 
 export async function updateJob(db: Db, businessId: string, id: string, patch: JobPatch) {
   const job = await withBusinessLock(db, businessId, async (tx) => {
     const current = await getJob(tx, businessId, id);
+    if (current.receptionFollowUpKey) {
+      throw new OrganiserError(
+        'CONFLICT',
+        'Remove this call follow-up and approve a new reminder to change it.',
+      );
+    }
     if (current.status === 'DONE' && patch.status !== 'ACTIVE' && !patch.schedule)
       throw new OrganiserError('CONFLICT', 'This job is finished. Give it a new schedule to reactivate it.');
     if (current.status === 'DONE') await assertUnderLimit(tx, businessId, id);
@@ -233,6 +305,13 @@ export async function deleteJob(db: Db, businessId: string, id: string) {
 }
 
 export function serializeJob(job: ScheduledJob) {
+  const followUp = receptionFollowUpMetadata.safeParse(job.receptionFollowUp);
+  const nextRunLocal = followUp.success && job.nextRunAt
+    ? formatIndiaDateTime(job.nextRunAt, {
+        locale: chintuLocales[followUp.data.language].locale,
+        timeZone: job.timezone,
+      })
+    : formatInTz(job.nextRunAt, job.timezone);
   return {
     id: job.id,
     name: job.name,
@@ -241,7 +320,7 @@ export function serializeJob(job: ScheduledJob) {
     timezone: job.timezone,
     status: job.status,
     next_run_at: job.nextRunAt?.toISOString() ?? null,
-    next_run_local: formatInTz(job.nextRunAt, job.timezone),
+    next_run_local: nextRunLocal,
     last_run_at: job.lastRunAt?.toISOString() ?? null,
     last_status: job.lastStatus,
     last_error: job.lastError,
@@ -276,13 +355,14 @@ async function fireScheduled(jobId: string) {
     where: {
       id: jobId,
       status: 'ACTIVE',
+      receptionFollowUpKey: null,
       OR: [{ lastRunAt: null }, { lastRunAt: { lt: new Date(now.getTime() - 30_000) } }],
     },
     data: { lastRunAt: now, runCount: { increment: 1 } },
   });
   if (!claimed.count) {
     const job = await rt.prisma.scheduledJob.findUnique({ where: { id: jobId } });
-    if (!job || job.status !== 'ACTIVE') await unscheduleJob(jobId);
+    if (!job || job.status !== 'ACTIVE' || job.receptionFollowUpKey) await unscheduleJob(jobId);
     return;
   }
   const job = await rt.prisma.scheduledJob.findUniqueOrThrow({ where: { id: jobId } });
@@ -301,6 +381,9 @@ export async function runJobNow(businessId: string, id: string) {
   const rt = runtime;
   if (!rt) throw new OrganiserError('UNAVAILABLE', 'The Organiser is not running.');
   const job = await getJob(rt.prisma, businessId, id);
+  if (job.receptionFollowUpKey) {
+    throw new OrganiserError('CONFLICT', 'This call follow-up runs at the approved time.');
+  }
   return executeRun(rt, job, 'manual');
 }
 
@@ -377,20 +460,37 @@ async function executeRun(rt: Runtime, job: ScheduledJob, trigger: 'schedule' | 
   return saved;
 }
 
-/** Start the Organiser: runtime wiring + BullMQ scheduler (re-syncs every ACTIVE job). Never throws. */
+/** Start the Organiser and the independent PostgreSQL poll for approved call reminders. */
 export async function startOrganiser(options: Runtime & { redisUrl?: string }) {
   runtime = { prisma: options.prisma, engine: options.engine, deliver: options.deliver };
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: Promise<void> | undefined;
+  const poll = () => {
+    pending = deliverDueReceptionFollowUps(options.prisma)
+      .then(() => {})
+      .catch(() => console.warn('[organiser] call follow-up poll failed'))
+      .finally(() => {
+        if (!stopped) timer = setTimeout(poll, 5_000).unref();
+      });
+  };
+  poll();
   const redisUrl = options.redisUrl || process.env.REDIS_URL || 'redis://127.0.0.1:6379';
   try {
     await startScheduler({
       redisUrl,
       process: fireScheduled,
-      activeJobs: () => options.prisma.scheduledJob.findMany({ where: { status: 'ACTIVE' } }),
+      activeJobs: () =>
+        options.prisma.scheduledJob.findMany({
+          where: { status: 'ACTIVE', receptionFollowUpKey: null },
+        }),
     });
   } catch (error) {
     console.warn('[organiser] scheduler failed to start', error instanceof Error ? error.message : error);
   }
   return async () => {
-    await stopScheduler();
+    stopped = true;
+    clearTimeout(timer);
+    await Promise.all([pending, stopScheduler()]);
   };
 }

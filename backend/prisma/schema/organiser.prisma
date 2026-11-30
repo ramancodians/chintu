@@ -46,6 +46,9 @@ model ScheduledJob {
   maxRuns         Int?
   /// "internal" = INTERNAL message to the creator via the messages module; "local" = run log only.
   deliver         String             @default("internal")
+  /// Identifier and private source reference for an owner-approved call reminder.
+  receptionFollowUpKey String?       @unique
+  receptionFollowUp    Json?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 

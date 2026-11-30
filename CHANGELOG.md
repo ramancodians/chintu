@@ -2,6 +2,15 @@
 
 ## 2026-11-30
 
+- **Hermes business agents (branch `feat/business-hermes-sync`, PR open, not deployed).** Syncs Codex's local
+  Hermes work into main: per-business owner agents (`modules/business-agents`, `/api/business-agents`), on-demand
+  runtime leases, verified business reception calls answered by a tenant Hermes runtime (customer lane, stateless
+  per-call history, dialogue closed on hangup), reception forms continued on WhatsApp, consented post-call
+  transcripts/summaries, owner-approved bookings and follow-up reminders, plus `ops/hermes/**` (runtime Dockerfile,
+  launcher, skills). Migrations renamed to `20261201000100`…`20261201000700` (two collided with main's
+  `20261130120000_contact_book` / `20261130150000_self_improvement`); all additive. Off unless
+  `CHINTU_HERMES_RUNTIME_FILE` points at an operator manifest, so prod boots unchanged without the Hermes container.
+
 - **Chintu knows he can send WhatsApp (call prompt).** `calling/agent.md` now lists the business details form on
   WhatsApp under CAN (sent to the caller's own number after one yes during signup) and answers "what can you do?"
   with it. Free-text WhatsApp and messaging anyone else stay under CANNOT. Prod config (no code): the D10 WhatsApp

@@ -2,6 +2,54 @@
 
 Chintu is a business automation platform with live phone reception, voice signup, WhatsApp intake, business knowledge, and agent tools over MCP.
 
+## Business on-call agents
+
+The [Hermes engineering plan](docs/plans/2026-11-30-chintu-business-hermes.md) defines one persistent agent per verified business, guest reception on the shared line, and a separate engineering on-call agent. The implementation branch includes the [role and skill policy](backend/config/business-agents.ts), [eight skills](ops/hermes/skills), and the [private dialogue adapter](backend/modules/business-agents/hermes-client.ts).
+
+Verified onboarding queues one agent binding per business. A provisioning lease ties readiness to the verified owner and profile generation. The media bridge takes a V3-signed Plivo answer through the existing bidirectional audio stream, uses OpenRouter for speech, and sends the matching Hermes gateway a transcript and approved public facts. Each call has its own opaque session. Chintu rechecks the binding before sending a turn and before playing the reply. The assigned IVR follows the stream in the answer response.
+
+The managed Linux supervisor starts one private gateway per active profile within its configured capacity. A verified inbound call to a rented business number or an authorized workspace turn can wake the runtime. A cold call follows the assigned IVR. An admitted call holds a reservation through media startup and playback, and the supervisor drains an idle runtime before freeing its slot. The gateway uses a private socket, a persistent volume and a loopback-only network. Its OpenRouter broker checks the running lease and the current subscription entitlements. See the [managed Linux runtime contract](ops/hermes/runtime/CONTRACT.md).
+
+For independently prepared synthetic pilot gateways, set `CHINTU_HERMES_RUNTIME_FILE` to a private JSON manifest with the `runtimes` array. Each HTTP entry has `profileName`, `generation`, `url` and `apiKey`. Use distinct origins and bearer keys with empty Hermes toolsets and MCP config. The application verifies the effective built-in toolsets before marking the HTTP entries ready. The pilot branch supports approved public facts, call-bound forms and booking, and consented recording. Hermes v0.18 persists caller turns even when a request omits the session header and sets `store: false`. Temporary storage for caller sessions and an opted-in handset check remain release requirements. [Hermes v0.18 gateway source](https://github.com/NousResearch/hermes-agent/blob/86a0c555/gateway/platforms/api_server.py)
+
+Use `bun --no-env-file ops/hermes/check-profiles.ts --hermes` for skill discovery and `bun --no-env-file ops/hermes/check-gateway.ts` for the two-profile gateway smoke. The smoke uses synthetic inference over loopback and checks independent session state and an empty built-in tool inventory.
+
+### Authenticated Hermes tools
+
+The signed-in owner or staff member can send a turn to `POST /api/business-agents/:businessId/turn`. Send a UUID `conversation_id`, a UUID `request_id`, the request `text`, and optionally `language` and `model_level`. While a runtime warms, the API returns HTTP 202 with `BUSINESS_AGENT_WAKING`. Use the same request ID when retrying an identical turn. Hermes uses the selected business's scopes, paid features and model entitlement. The current catalogue covers business summaries, services, customers, bookings, inbox, calls, knowledge and reminders.
+
+When a turn returns `confirmation_required`, show the stored operation preview to the user. After their explicit approval, submit `{ "confirmed": true, "operation_token": "…" }` to `POST /api/business-agents/:businessId/operations/:operationId/confirm` using the same authenticated workspace. Chintu can accept the confirmation while the runtime is cold if the profile generation and permissions still match. The app keeps the confirmation credential outside the model conversation. Repeating a completed confirmation returns the stored receipt.
+
+Run `bun --no-env-file ops/hermes/operator-report.ts --json` with the operator's read-only `DATABASE_URL` for aggregate runtime diagnostics. To phrase a report with Hermes, pass a private operator manifest path and a question in place of `--json`. That manifest holds the separately prepared `chintu-internal-on-call` runtime at generation 1. Reports contain lifecycle counts and timestamps. The operator profile has no change credentials.
+
+### Business reception forms
+
+A verified workspace owner can publish an immutable revision with `POST /api/business/reception-forms/:businessId/publish`. Send `variants` keyed by all 13 Chintu languages, with one shared form ID, version and field schema. Supply localized `choiceLists` for named option sources. Select the revision separately with `PUT /api/business/reception-forms/:businessId/selection` and `{ "formRevisionId": "…" }`. Set the ID to `null` to disable new offers.
+
+On a verified business call, Chintu asks for permission to open the selected form. It reads back each answer and asks for explicit submission after reviewing the answers. Carrier playback acknowledgements gate confirmation. The business owner can read submitted receipts with `GET /api/business/reception-forms/:businessId/receipts`. Each receipt names its form revision, and the recorded text preserves the caller's script.
+
+To offer WhatsApp continuation, the workspace owner can export a locale's resume-enabled Flow from `GET /api/business/reception-forms/:businessId/whatsapp/:formRevisionId/:language/flow`. Upload and publish that exact JSON in the connected Meta account, then obtain approval for a utility template with a Flow button. Link it using `PUT /api/business/reception-forms/:businessId/whatsapp/:formRevisionId/:language` with `{ "asset": { "flowId": "…", "templateName": "…", "templateLanguage": "…" } }`. Pass `{ "asset": null }` to revoke the route. Chintu checks the account, Flow document and template before accepting the binding and before sending. [Meta Flow templates](https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/guides/sendingaflow)
+
+During the call, a WhatsApp handoff asks whether to send the form and confirmed answers to the signed caller number. A played prompt and explicit yes queue one send. The Flow prefills eligible draft answers. Its signed reply must match the pending grant, sender account, caller and accepted message ID to return a receipt. A stale handoff cannot overwrite newer voice edits. Voice remains available for all 13 languages. Meta's template list currently omits Odia and Assamese, so calls in those languages continue by voice when no approved route exists. [Meta template languages](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/supported-languages)
+
+The D10 WhatsApp signer and approved Chintu Details template belong to the shared signup route. Business form continuation uses a separately approved asset from the workspace's connected Meta account. Native handset and production delivery verification are pending.
+
+### Business call recordings and summaries
+
+Verified tenant media sessions create inbound records in the existing call history. Recording is off for each workspace until its verified owner enables it with `PUT /api/business/reception-calls/:businessId/policy` and `{ "enabled": true, "modelLevel": "fast" }`. The existing `CHINTU_RECORDING_ENABLED` runtime setting also controls capture. Paid summary model levels require an active entitlement when configured and when the worker uses them.
+
+Chintu asks to record and share a transcript and summary in the caller's language. A matching Plivo playback acknowledgement and an explicit spoken yes or keypad 1 start capture. Keypad 2 stops capture and discards audio for that call. The recording lives in the private `businesses` subdirectory of the reception recording volume. [Plivo playback and keypad events](https://www.plivo.com/docs/voice-agents/audio-streaming/concepts/audio-streaming-reference)
+
+An eligible recording queues automatic transcription and summarization through OpenRouter after hangup. The local admin call detail can play the recording and display its saved transcript and summary. A verified owner can read call media with `GET /api/business/reception-calls/:businessId/:callId/media` or stream the WAV from the corresponding `/recording` endpoint. The owner-scoped `get_business_reception_call_summary` tool returns the summary and explicit follow-ups with the receipt ID. It keeps the transcript out of Hermes conversation history.
+
+The owner can use `prepare_business_reception_follow_up` to select a numbered item from that exact receipt and approve a future reminder time. The tool takes a zero-based item index and an ISO timestamp with an offset. It previews the time using the workspace timezone and a 12-hour clock. An approved item creates one internal Organiser reminder under the existing job limit. At delivery, Chintu rechecks access and consent and shows only the call reference and item number in the inbox. The original request stays in the call summary.
+
+### Book appointments by phone
+
+Voice booking is off by default. A verified workspace owner can opt in using `PUT /api/business/reception-booking/:businessId/policy` with `{ "enabled": true, "serviceIds": ["…"] }`. Choose active services in the workspace and configure business hours. The existing reception rule also controls whether business calls reach Chintu.
+
+A caller can ask to book, choose a service and available time, and give their name. Chintu reads back the exact service, local time, name, and permission to use the number they are calling from. The caller's explicit yes after the carrier acknowledges playback confirms one booking. Chintu checks availability again at commit and offers fresh times if the slot was taken. The booking appears in the existing calendar. Appointment times use the workspace timezone and a 12-hour clock, with IST as the default.
+
 ## Manage production from the local admin
 
 Open [Chintu admin](http://localhost:6173/admin). The **Production data** badge identifies the preview connected to live PostgreSQL over SSH. The admin reads reception history, eligible recordings, saved transcripts and Markdown knowledge from the VPS. It requires no local database.

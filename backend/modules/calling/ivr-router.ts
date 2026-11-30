@@ -9,8 +9,11 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { normalizePlivoCallerNumber } from '../../lib/phone';
+import { selectBusinessReception, type BusinessReceptionRoute } from '../business-agents/reception-route';
 import { CACHE_TTL, cacheKeys, getOrSet } from '../../lib/cache';
 import { recordReceptionCall } from './reception-history';
+import { validPlivoPost } from './reception-recording';
 
 export interface LiveIvr {
   greetingUrl: string;
@@ -21,6 +24,11 @@ export interface LiveIvr {
 
 export interface IvrRouterOptions {
   liveIvr: (businessId: string) => Promise<LiveIvr | null>;
+  businessReception?: (
+    route: BusinessReceptionRoute,
+    callId: string,
+    callerNumber: string | null,
+  ) => Promise<string | undefined>;
   /** Public API origin Plivo calls (used for action URLs and signature checks). */
   publicBaseUrl: string;
   /** Dedicated Chintu number in E.164 format, with no business assignment. */
@@ -69,7 +77,12 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
   const router = Router();
   router.use(express.urlencoded({ extended: false, limit: '32kb' }));
   router.use((req, res, next) => {
-    if (validPlivoSignature(req, options.publicBaseUrl)) next();
+    const authToken = process.env.PLIVO_AUTH_TOKEN?.trim();
+    const verifiedBusinessAnswer =
+      Boolean(options.businessReception && req.method === 'POST' && req.path === '/answer') &&
+      Boolean(authToken && validPlivoPost(req, options.publicBaseUrl, authToken));
+    res.locals.verifiedBusinessAnswer = verifiedBusinessAnswer;
+    if (verifiedBusinessAnswer || validPlivoSignature(req, options.publicBaseUrl)) next();
     else res.status(403).end();
   });
 
@@ -88,7 +101,7 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
     getOrSet(cacheKeys.callNumberRoute(to), CACHE_TTL.callNumberRoute, async () => {
       const rental = await prisma.businessPhoneNumber.findUnique({
         where: { phoneNumber: to },
-        select: { businessId: true, status: true },
+        select: { id: true, businessId: true, status: true },
       });
       return rental && (await businessExists(rental.businessId)) ? rental : null;
     });
@@ -146,16 +159,43 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
       xml(res, '<Hangup reason="rejected"/>');
       return;
     }
+    let businessStream: string | undefined;
+    if (
+      res.locals.verifiedBusinessAnswer &&
+      options.businessReception &&
+      field(req, 'Direction').toLowerCase() === 'inbound'
+    ) {
+      try {
+        const callId = field(req, 'CallUUID');
+        const route = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(callId)
+          ? await selectBusinessReception(
+              prisma,
+              { businessId: number.businessId, phoneNumberId: number.id },
+              new Date(),
+              { requireReady: false },
+            )
+          : null;
+        if (route) {
+          const callerNumber = normalizePlivoCallerNumber(field(req, 'From'));
+          businessStream = await options.businessReception(route, callId.toLowerCase(), callerNumber);
+        }
+        if (businessStream) {
+          res.set('Cache-Control', 'no-store');
+        }
+      } catch {
+        console.warn('[chintu:ivr] Business reception unavailable; using the assigned IVR');
+      }
+    }
     const ivr = await liveIvr(number.businessId);
     if (!ivr) {
-      xml(res, '<Hangup reason="rejected"/>');
+      xml(res, businessStream ? `${businessStream}<Hangup/>` : '<Hangup reason="rejected"/>');
       return;
     }
     const action = `${options.publicBaseUrl}/api/calls/ivr/digits/${encodeURIComponent(number.businessId)}`;
     const valid = ivr.options.map((o) => o.digit).join('');
     xml(
       res,
-      `<GetDigits action="${xmlEscape(action)}" method="POST" numDigits="1" timeout="8" retries="1"${
+      `${businessStream ?? ''}<GetDigits action="${xmlEscape(action)}" method="POST" numDigits="1" timeout="8" retries="1"${
         valid ? ` validDigits="${xmlEscape(valid)}"` : ''
       }>${play(ivr.greetingUrl)}</GetDigits>${play(ivr.fallbackUrl)}<Hangup/>`,
     );

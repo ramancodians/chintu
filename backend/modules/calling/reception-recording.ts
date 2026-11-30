@@ -14,6 +14,7 @@ const optOutDigit = '2';
 const sampleRate = 8000;
 const maxFrames = sampleRate * 60 * 10;
 const RECEPTION_RECORDING_ROOT = path.resolve(import.meta.dir, '../../data/reception-recordings');
+export const BUSINESS_RECEPTION_RECORDING_ROOT = path.join(RECEPTION_RECORDING_ROOT, 'businesses');
 
 type Status =
   | 'notice_pending'
@@ -82,10 +83,12 @@ export async function readFinalizedReceptionRecording(rawId: string, directory =
     const isCurrent = async () => {
       try {
         const latest = await readRecordingState(directory, callId);
-        return latest?.status === 'recorded' &&
+        return (
+          latest?.status === 'recorded' &&
           latest.callId === callId &&
           latest.updatedAt === state.updatedAt &&
-          isSameFile(await lstat(file));
+          isSameFile(await lstat(file))
+        );
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         return false;
@@ -193,10 +196,11 @@ export function createReceptionRecording({
 
   const statePath = (callId: string) => path.join(directory, `${callId}.json`);
   const audioPath = (callId: string) => path.join(directory, `${callId}.wav`);
-  const removeRecordingMedia = (callId: string) => Promise.all([
-    rm(audioPath(callId), { force: true }),
-    rm(path.join(directory, `${callId}.transcript.json`), { force: true }),
-  ]);
+  const removeRecordingMedia = (callId: string) =>
+    Promise.all([
+      rm(audioPath(callId), { force: true }),
+      rm(path.join(directory, `${callId}.transcript.json`), { force: true }),
+    ]);
 
   const readState = (callId: string) => readRecordingState(directory, callId);
 
@@ -280,7 +284,11 @@ export function createReceptionRecording({
         await removeRecordingMedia(callId);
       } else if (state.status === 'notice_pending') {
         const available = await noticeAvailable(state.noticeName ?? NOTICE_NAME);
-        await saveState({ ...state, status: available ? 'ready' : 'notice_unavailable', updatedAt: timestamp() });
+        await saveState({
+          ...state,
+          status: available ? 'ready' : 'notice_unavailable',
+          updatedAt: timestamp(),
+        });
       }
       return { greetedByIvr: state.greetedByIvr === true };
     });
@@ -297,12 +305,14 @@ export function createReceptionRecording({
     });
   }
 
-  async function open(rawId: string): Promise<ReceptionStreamRecorder | undefined> {
+  async function open(rawId: string, explicitConsent = false): Promise<ReceptionStreamRecorder | undefined> {
     if (!callIdPattern.test(rawId)) return;
     const callId = rawId.toLowerCase();
     const initial = await serial(callId, async () => {
-      const state = await readState(callId);
-      if (state?.status !== 'ready') return;
+      const prior = await readState(callId);
+      if (explicitConsent ? prior !== undefined : prior?.status !== 'ready') return;
+      const time = timestamp();
+      const state = prior ?? { callId, status: 'ready' as const, createdAt: time, updatedAt: time };
       await saveState({ ...state, status: 'capturing', updatedAt: timestamp() });
       return state;
     });
@@ -400,13 +410,15 @@ export function createReceptionRecording({
     continueCall,
     hangup,
     open,
+    // Only the business call control plane may authorize this on its private recording directory.
+    openAfterConsent: (recordingId: string) => open(recordingId, true),
     isAuthentic: (request: Request) => validPlivoPost(request, origin, authToken),
   };
 }
 
 type ReceptionRecording = NonNullable<ReturnType<typeof createReceptionRecording>>;
 
-function validPlivoPost(req: Request, origin: string, authToken: string): boolean {
+export function validPlivoPost(req: Request, origin: string, authToken: string): boolean {
   const nonce = req.get('X-Plivo-Signature-V3-Nonce');
   if (!nonce || req.originalUrl.includes('?')) return false;
   const fields = Object.entries((req.body ?? {}) as Record<string, unknown>);

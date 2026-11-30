@@ -1,7 +1,6 @@
 // Calling module (backend/modules/calling). Ported from the standalone calling service's
 // prisma/schema.prisma (Call, CallEvent and the call enums), trimmed to the in-process scope:
-// no PlatformClient/CallingTenant (tenancy is the business), no number provisioning, compliance,
-// forwarding, recordings table, AI/voice sessions, cost tracking or outbound event delivery.
+// no PlatformClient/CallingTenant (tenancy is the business), cost tracking or outbound event delivery.
 // businessId/actorUserId are plain ids on purpose (no @relation into base.prisma models).
 
 enum CallStatus {
@@ -51,7 +50,7 @@ model Call {
   remoteNumber           String?
   displayName            String?
   status                 CallStatus            @default(PREPARED)
-  /// Provider implementation that owns the call ("mock" | "livekit-plivo").
+  /// Provider implementation that owns the call (for example "mock", "livekit-plivo", "business-reception").
   provider               String
   providerStatus         String?
   providerCallId         String?               @unique
@@ -69,6 +68,7 @@ model Call {
   durationSeconds        Int?
   eventSequence          Int                   @default(0)
   events                 CallEvent[]
+  receptionPostCall      BusinessReceptionPostCall?
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
 
