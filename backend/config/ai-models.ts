@@ -15,6 +15,7 @@ export const openRouterModels = {
   transcription: 'elevenlabs/scribe-v2',
   receptionTranscription: 'elevenlabs/scribe-v2',
   speech: { model: 'google/gemini-3.1-flash-tts-preview', voice: 'Charon', pcmSampleRate: 24_000 },
+  receptionSpeechFallback: { model: 'google/gemini-3.8-flash-lite-tts', provider: 'google-ai-studio' },
   image: 'google/gemini-nano-banana-2.1',
 } as const;
 

@@ -36,9 +36,14 @@ interface SynthesisOptions {
   timeoutMs?: number;
 }
 
+type SpeechRoute = { model: string; provider: string };
+
 const maxSpeechBytes = 3_000_000;
 
-export async function synthesizePhonePcm(input: SpeechInput, options: SynthesisOptions = {}): Promise<Pcm16> {
+export async function synthesizePhonePcm(
+  input: SpeechInput,
+  options: SynthesisOptions & { route?: SpeechRoute } = {},
+): Promise<Pcm16> {
   let client = options.client;
   if (!client) {
     const apiKey = openRouterApiKey();
@@ -51,10 +56,11 @@ export async function synthesizePhonePcm(input: SpeechInput, options: SynthesisO
     response = await client.post(
       'audio/speech',
       {
-        model: TTS_MODEL,
+        model: options.route?.model ?? TTS_MODEL,
         input: input.text,
         voice: input.voice,
         response_format: 'pcm',
+        ...(options.route ? { provider: { only: [options.route.provider] } } : {}),
         instructions: [
           'Read only the supplied text. Preserve its language, code-switching, and proper names.',
           input.style,
@@ -123,9 +129,24 @@ export async function synthesize(input: SpeechInput): Promise<TtsResult> {
   };
 }
 
+export async function synthesizeReceptionPhonePcm(
+  input: SpeechInput,
+  options: SynthesisOptions = {},
+): Promise<Pcm16> {
+  try {
+    return await synthesizePhonePcm(input, options);
+  } catch (error) {
+    if (!(error instanceof TtsError) || !error.status || ![402, 429, 502, 503, 504].includes(error.status))
+      throw error;
+    input.signal?.throwIfAborted();
+    console.info('[chintu:tts] reception_fallback', JSON.stringify({ status: error.status }));
+    return synthesizePhonePcm(input, { ...options, route: openRouterModels.receptionSpeechFallback });
+  }
+}
+
 /** Ephemeral phone audio. Do not save the caller's reply as a reusable IVR clip. */
 export async function synthesizeReceptionSpeech(text: string, signal: AbortSignal): Promise<Int16Array> {
-  const { samples } = await synthesizePhonePcm({
+  const { samples } = await synthesizeReceptionPhonePcm({
     text,
     voice: openRouterModels.speech.voice,
     style: 'A warm, conversational Indian man speaking clearly on a phone call.',
