@@ -46,6 +46,7 @@ import {
   silenceKillerTimings,
 } from '../modules/silence-killer';
 import { fillerStyle, fillerVoice, toolCategoryRules } from '../modules/silence-killer/config';
+import { SELF_IMPROVE_CONFIG, SELF_IMPROVE_MODEL_ID, SELF_IMPROVE_SYSTEM_PROMPT } from '../modules/self-improve';
 import { DATA_GATHERER_SYSTEM_PROMPT, GATHERER_CONFIG, gathererAssistantTools, ITEM_DEFINITIONS } from '../modules/data-gatherer';
 
 const MODULES_DIR = path.join(import.meta.dir, '../modules');
@@ -208,6 +209,28 @@ export function createDevAgentsRouter(contributions: Record<string, McpModuleCon
           { label: 'Profile merge (system)', text: PROFILER_SYSTEM_PROMPT },
           { label: 'Listing search (prompt, example)', text: buildListingSearchPrompt('Glow Studio Jaipur') },
         ],
+      },
+      {
+        id: 'self-improve',
+        name: 'Self-Improving Agent',
+        type: 'ai-agent',
+        module: 'self-improve',
+        // Raman 2026-11-30: the only agent on Claude Opus 5.5; everything else stays on DeepSeek.
+        model: SELF_IMPROVE_MODEL_ID,
+        maxSteps: 1,
+        summary: readmeSummary('self-improve'),
+        tools: (contributions['self-improve']?.mcpTools ?? []).map(({ name, description }) => ({
+          name,
+          description: `[MCP] ${description}`,
+        })),
+        guardrails: [
+          `Nightly ${SELF_IMPROVE_CONFIG.cron} ${SELF_IMPROVE_CONFIG.timezone}, businesses active in the last ${SELF_IMPROVE_CONFIG.activityWindowHours}h only`,
+          `One Opus call per business: <= ${SELF_IMPROVE_CONFIG.maxInputTokensPerBusiness} input + ${SELF_IMPROVE_CONFIG.maxOutputTokensPerBusiness} output tokens; daily budget $${SELF_IMPROVE_CONFIG.dailyBudgetUsd}`,
+          'Every change cites a quote verified against the run inputs; unverifiable changes are dropped',
+          'Prices, hours, phones, addresses, legal/medical claims and payments become owner proposals',
+          'Edits that remove or reword safety/guardrail lines are dropped; owner-rejected changes are never repeated',
+        ],
+        instructions: [{ label: 'System prompt (SELF_IMPROVE_SYSTEM_PROMPT)', text: SELF_IMPROVE_SYSTEM_PROMPT }],
       },
       {
         id: 'mcp-server',

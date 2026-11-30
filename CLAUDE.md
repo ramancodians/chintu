@@ -58,6 +58,10 @@ auto-published → connect Claude / ChatGPT / Codex to `/mcp` (or use WebMCP in 
   Gemini stays for audio and images: TTS clips and Nano Banana (Gemini models through OpenRouter), the phone reception
   conversation (`openRouterModels.voice`, Gemini Flash-Lite) and Gemini Live realtime voice (`GEMINI_API_KEY`).
   Offline `mock` model when the OpenRouter key is unset. See `docs/runbooks/deploy.md`.
+- Single exception (Raman, 2026-11-30): the **Self-Improving Agent** (`backend/modules/self-improve`) runs on Claude
+  Opus 5.5 (`anthropic/claude-opus-5.5`, `selfImproveAgentModel` in `ai-models.ts`). No other agent may use Opus;
+  ESLint `no-restricted-imports` blocks importing it outside that module. Nightly 04:00 IST, capped per business and
+  per day (`self-improve/config.ts`).
 - Auth: Google sign-in only, shares D10's `JWT_SECRET` and Google OAuth client (same token payload/expiry, same `dn_token` key).
 
 ## Tooling

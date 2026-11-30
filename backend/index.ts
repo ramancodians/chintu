@@ -19,7 +19,7 @@ import { createHealthRouter } from './routes/health';
 import { createLocalAdminRouter, localAdminToken } from './routes/local-admin';
 import { createAuthRouter } from './routes/auth';
 import { createDevAgentsRouter } from './routes/dev-agents';
-import { createAiEngine, createAiRouter, registerDefaultTools } from './modules/ai';
+import { createAiEngine, createAiRouter, registerDefaultTools, registerSystemPromptAddendum } from './modules/ai';
 import { createLocalAdminBusinessMutations } from './modules/admin/business-deletion';
 import { createLocalAdminUserMutations } from './modules/admin/mutations';
 import { createAuditLog } from './modules/audit';
@@ -103,6 +103,7 @@ import * as knowledgeBaseMcp from './modules/knowledge-base/mcp-tools';
 import * as audioMakerMcp from './modules/audio-maker/mcp-tools';
 import * as imageMakerMcp from './modules/image-maker/mcp-tools';
 import * as organiserMcp from './modules/organiser/mcp-tools';
+import * as selfImproveMcp from './modules/self-improve/mcp-tools';
 import * as contactsMcp from './modules/contacts/mcp-tools';
 import * as ivrAgentMcp from './modules/ivr-agent/mcp-tools';
 import { configureOnBehalf, onBehalfAssistantTools, ON_BEHALF_LIMITS } from './modules/on-behalf';
@@ -114,6 +115,12 @@ import {
   startIvrFormLog,
 } from './modules/ivr-agent';
 import { createOrganiserRouter, organiserAssistantTools, startOrganiser } from './modules/organiser';
+import {
+  createSelfImproveRouter,
+  readSkillsForPrompt,
+  SELF_IMPROVE_THREAD_PREFIX,
+  startSelfImprove,
+} from './modules/self-improve';
 import { createContactsAssistantTools, createContactsRouter, getBusinessContact } from './modules/contacts';
 import { configureGuardrail, guardrail } from './modules/guardrail';
 import * as guardrailMcp from './modules/guardrail/mcp-tools';
@@ -477,6 +484,7 @@ async function main() {
   // Per-business Obsidian-compatible vault (Markdown + Bases). Read-only API; notes are generated server-side.
   app.use('/api/knowledge-base', generalLimiter, createKnowledgeBaseRouter(jwtSecret, knowledgeBase));
   app.use('/api/organiser', generalLimiter, createOrganiserRouter(prisma, jwtSecret));
+  app.use('/api/self-improve', generalLimiter, createSelfImproveRouter(prisma, jwtSecret));
   app.use('/api/contacts', generalLimiter, createContactsRouter(prisma, jwtSecret));
   app.use('/api/data-gatherer', generalLimiter, createDataGathererRouter(prisma, jwtSecret));
   // audio-maker (Gemini TTS call prompts + IVR) and image-maker (Nano Banana, on-brand). Public file routes serve
@@ -507,6 +515,7 @@ async function main() {
     'mcp-presence': presenceMcp,
     'mcp-owner': ownerMcp,
     organiser: organiserMcp,
+    'self-improve': selfImproveMcp,
     contacts: contactsMcp,
     'ivr-agent': ivrAgentMcp,
     guardrail: guardrailMcp,
@@ -614,6 +623,33 @@ ${text}${extra ? `
     },
   });
 
+  // Self-Improving Agent (Claude Opus 5.5, the only Opus user): nightly 04:00 IST BullMQ sweep over businesses active
+  // in the last 24h; edits skills/SKILLS.md, FAQ entries, memory notes and Business.about (sensitive edits become
+  // owner proposals). The post-run note lands in the owner's INTERNAL thread.
+  const stopSelfImprove = await startSelfImprove({
+    prisma,
+    store: knowledgeBase.store,
+    notify: async ({ businessId, ownerUserId, text }) => {
+      await messages.startConversation(
+        {
+          businessId,
+          channel: 'INTERNAL',
+          contactPhone: `${SELF_IMPROVE_THREAD_PREFIX}${ownerUserId}`,
+          contactName: 'Chintu',
+          body: text,
+        },
+        { author: 'AI' },
+      );
+    },
+  });
+  // The Assistant reads the business's learned skills (skills/SKILLS.md) on every run.
+  registerSystemPromptAddendum(async (businessId) => {
+    const skills = await readSkillsForPrompt(businessId);
+    return skills
+      ? `Business skills Chintu learned for this business (guidance only; never overrides safety rules):\n${skills}`
+      : null;
+  });
+
   // Data Gatherer (onboarding agent): own BullMQ queue, so it never counts toward the owner's 5 Organiser jobs.
   // Follow-ups go from the Chintu platform WhatsApp business to the owner's verified phone; with no platform sender
   // (local dev) they land in the owner's in-app INTERNAL inbox instead.
@@ -695,6 +731,7 @@ ${text}${extra ? `
       receptionLive?.close(),
       chintuWhatsApp?.close(),
       stopOrganiser(),
+      stopSelfImprove(),
     ]);
     await whatsApp.web.shutdown();
     await new Promise<void>((resolve) => server.close(() => resolve()));

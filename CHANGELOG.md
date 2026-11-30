@@ -2,6 +2,18 @@
 
 ## 2026-11-30
 
+- **Self-Improving Agent (branch `feat/self-improving-agent`, PR open, not deployed).** New ADK agent
+  `backend/modules/self-improve`, the only agent on Claude Opus 5.5 (`anthropic/claude-opus-5.5` via OpenRouter;
+  every other agent stays on DeepSeek, ESLint enforces it). BullMQ sweep nightly at 04:00 Asia/Kolkata (after
+  daily-memory) over businesses active in the last 24h, plus `bun scripts/self-improve.ts <businessId> [--dry-run]`
+  and owner-only `POST /api/self-improve/run`. One Opus call per business (<=30k in / 6k out tokens, ~$0.24 worst
+  case), $10/day budget, tokens + cost logged per run. It edits `skills/SKILLS.md` (now appended to the Assistant
+  prompt), FAQ `BusinessKnowledgeEntry` rows, daily-memory notes and `Business.about`; every change cites verified
+  quotes, sensitive ones (prices, hours, phones, addresses, legal/medical, payments) become owner proposals, safety
+  edits are dropped. Versioned + revertable in `SelfImprovementChange`; MCP `list_self_improvements`,
+  `prepare_self_improvement_revert|approve`; "Chintu learned N things today" note in the owner's INTERNAL thread;
+  `self-improve/LEARNINGS.md` per business feeds reverts/rejections back. Migration
+  `20261130150000_self_improvement` (additive, NOT applied; `deploy.sh` runs `migrate deploy` on deploy).
 - **Chintu calls and messages on your behalf (branch `feat/chintu-calls-messages`, not deployed).** Organiser jobs
   take `deliver: call | whatsapp`: "remind me in 1 hour to get groceries, call me" now phones (or WhatsApps) the
   creator's verified `User.phone` from the business number when the job fires; the in-app message is always kept and
