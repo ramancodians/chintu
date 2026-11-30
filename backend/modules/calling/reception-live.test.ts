@@ -148,7 +148,8 @@ describe('reception call stream', () => {
       expect(validUrl).not.toContain(callerNumber);
       const xml = receptionReplyXml({ live, callId, callerNumber, publicBaseUrl });
       expect(xml).toMatch(/<Stream bidirectional="true".*audio\/x-mulaw;rate=8000/);
-      expect(xml).toContain('/hello-hi-v1.wav</Play><Hangup/>');
+      expect(xml).toMatch(/<\/Stream><Hangup\/>$/);
+      expect(xml).not.toContain('<Play>');
 
       const tampered = new URL(localUrl);
       const ticket = tampered.searchParams.get('ticket')!;
@@ -371,6 +372,73 @@ describe('reception call stream', () => {
   test('routes signed Plivo signup through DeepSeek Flash', () => testPlivoSignup('deepseek-flash'));
   test('routes signed Plivo signup through Gemini Flash-Lite without a DeepSeek key', () =>
     testPlivoSignup('gemini-flash-lite'));
+
+  test('keeps the Plivo stream open after a failed turn and answers a business question during signup', async () => {
+    const question = 'Can you handle calls for my shop?';
+    const answer = 'Chintu can handle incoming calls for your shop once you set it up in the app.';
+    const reply = (content: string) => Response.json({ choices: [{ message: { content } }] });
+    const requests: Array<{ response_format?: unknown; messages: Array<{ content: string }> }> = [];
+    const supplier = mockFetch(async (_url, request) => {
+      const body = JSON.parse(String(request?.body));
+      requests.push(body);
+      if (requests.length === 1) return new Response(null, { status: 503 });
+      if (body.response_format)
+        return reply(JSON.stringify({ action: 'help', evidence: question, language: 'en' }));
+      return reply(answer);
+    });
+    const spoken: string[] = [];
+    let connection: LiveConnectParameters | undefined;
+    const live = createReceptionLive(publicBaseUrl, {
+      env: { ...env, CHINTU_LIVE_PROVIDER: 'gemini-flash-lite' },
+      speak: async (text) => {
+        spoken.push(text);
+        return new Int16Array(160);
+      },
+      connectGemini: async (params) => {
+        connection = params;
+        params.callbacks.onmessage(liveMessage({ setupComplete: {} }));
+        return { sendRealtimeInput: () => {}, sendToolResponse: () => {}, close: () => {} };
+      },
+    })!;
+    const server = createServer();
+    live.attach(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as { port: number };
+    const callId = randomUUID();
+    const streamId = randomUUID();
+    const carrier = new WebSocket(live.issueStreamUrl(callId, '')!.replace('wss://example.test', `ws://127.0.0.1:${port}`));
+    const received: string[] = [];
+    carrier.on('message', (raw) => received.push(JSON.parse(raw.toString()).event));
+    const transcript = (text: string) => connection!.callbacks.onmessage(
+      liveMessage({ serverContent: { inputTranscription: { text } } }),
+    );
+    const played = () => received.filter((event) => event === 'playAudio').length;
+    try {
+      await once(carrier, 'open');
+      carrier.send(JSON.stringify({
+        event: 'start',
+        start: { callId, streamId, accountId: env.PLIVO_AUTH_ID, mediaFormat: { encoding: 'audio/x-mulaw', sampleRate: 8000 } },
+      }));
+      await waitFor(played, 1);
+      transcript('नमस्ते');
+      await waitFor(played, 2);
+      expect(spoken[1]).toBe(receptionCopy.hi.retryPrompt);
+      expect(carrier.readyState).toBe(WebSocket.OPEN);
+      transcript(question);
+      await waitFor(played, 3);
+      expect(spoken[2]).toBe(answer);
+      expect(requests[1]?.response_format).toBeDefined();
+      expect(requests[2]?.messages.at(-1)?.content).toBe(question);
+      expect(requests[2]?.response_format).toBeUndefined();
+      expect(carrier.readyState).toBe(WebSocket.OPEN);
+    } finally {
+      carrier.terminate();
+      await live.close();
+      server.close();
+      supplier.mockRestore();
+    }
+  });
 });
 
 test('runs signed Plivo signup over only OpenRouter, keeping Kannada evidence and a signed returning greeting', async () => {
@@ -660,15 +728,15 @@ test.each(['name', 'location'] as const)(
       return Response.json({ choices: [{ message: { content } }] });
     });
     let failures = 0;
-    let spoken = 0;
+    const spoken: string[] = [];
     let checkpoints = 0;
     const conversation = createReceptionConversation({
       openRouter: createOpenRouterClient({ apiKey: 'mock-openrouter' }),
       system: 'Chintu',
       languages: ['hi', 'kn'],
       intake,
-      speak: async () => {
-        spoken++;
+      speak: async (text) => {
+        spoken.push(text);
         return new Int16Array(160);
       },
       play: () => {},
@@ -682,7 +750,7 @@ test.each(['name', 'location'] as const)(
     });
     try {
       conversation.greet('Welcome');
-      await waitFor(() => spoken, 1);
+      await waitFor(() => spoken.length, 1);
       conversation.onTranscript(candidate, 'kn');
       await waitFor(() => failures, 1);
       expect(checkpoints).toBe(0);
@@ -690,7 +758,7 @@ test.each(['name', 'location'] as const)(
       conversation.onTranscript('ಹೌದು', 'kn');
       await waitFor(() => failures, 2);
       expect(classifications).toBe(1);
-      expect(spoken).toBe(1);
+      expect(spoken.slice(1)).toEqual([receptionCopy.kn.retryPrompt, receptionCopy.kn.retryPrompt]);
       expect(checkpoints).toBe(0);
       expect((await profiles.get(callerNumber))?.[field]).toBeUndefined();
     } finally {

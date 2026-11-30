@@ -17,7 +17,7 @@ function isConfirmation(stage: Stage): stage is ConfirmationStage {
 }
 
 export interface IntakeResponse {
-  action: 'provide' | 'yes' | 'no' | 'skip' | 'unclear';
+  action: 'provide' | 'yes' | 'no' | 'skip' | 'help' | 'unclear';
   evidence?: string;
   language?: string;
 }
@@ -266,6 +266,10 @@ export async function openReceptionIntake(options: Options) {
       if (result.language && options.languages.includes(result.language)) language = result.language;
       const evidence = quotedEvidence(result.evidence, transcript);
 
+      if (result.action === 'help' && evidence) {
+        stage = 'done';
+        return null;
+      }
       if (result.action === 'skip' && evidence && stage !== 'permission') {
         stage = 'done';
         return question();
