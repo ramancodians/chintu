@@ -2,6 +2,16 @@
 
 ## 2026-11-30
 
+- **Daily conversation memory (branch `feat/daily-conversation-memory`, PR open, not deployed).** New
+  `backend/modules/daily-memory`: a system BullMQ repeatable job (`daily-memory` queue, `0 3 * * *` Asia/Kolkata)
+  summarises each active business's previous-day WhatsApp/SMS/web conversations and calls (plus Calling Service
+  summaries when the read bridge is bound) with DeepSeek v4.1 Flash, chunked for long days, into the business's
+  knowledge-base vault: `memory/MEMORY.md` (what to know now: open follow-ups, recurring customers; index of days,
+  people, topics), `memory/daily/YYYY-MM-DD.md`, `memory/people/*.md`, `memory/topics/*.md`. Idempotent per
+  (business, date); per-business failures isolated. Read back via Assistant tool `memory_recall`, MCP
+  `recall_conversation_memory` (`biz:communications:read`), and a 1,500-char MEMORY.md excerpt in the in-app
+  Assistant's system context. Manual run: `bun run backend/scripts/daily-memory.ts --business <id> --date <yyyy-mm-dd>`.
+  No migration, no new env vars.
 - **Chintu calls and messages on your behalf (branch `feat/chintu-calls-messages`, not deployed).** Organiser jobs
   take `deliver: call | whatsapp`: "remind me in 1 hour to get groceries, call me" now phones (or WhatsApps) the
   creator's verified `User.phone` from the business number when the job fires; the in-app message is always kept and
