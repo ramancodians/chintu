@@ -50,7 +50,8 @@ export const SELF_IMPROVE_PATHS = {
   /** Written by the daily-memory module (branch feat/daily-conversation-memory). Optional. */
   memoryIndex: 'memory/MEMORY.md',
   memoryDaily: 'memory/daily/',
-  memoryEditable: ['memory/MEMORY.md', 'memory/people/', 'memory/topics/'],
+  // MEMORY.md is rebuilt whole by daily-memory at 03:00, so edits there would be lost; read-only here.
+  memoryEditable: ['memory/people/', 'memory/topics/'],
 } as const;
 
 /** INTERNAL thread the post-run note goes to (excluded from activity so the note never triggers another run). */

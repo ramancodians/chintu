@@ -2,6 +2,16 @@
 
 ## 2026-11-30
 
+- **Daily conversation memory (branch `feat/daily-conversation-memory`, PR open, not deployed).** New
+  `backend/modules/daily-memory`: a system BullMQ repeatable job (`daily-memory` queue, `0 3 * * *` Asia/Kolkata)
+  summarises each active business's previous-day WhatsApp/SMS/web conversations and calls (plus Calling Service
+  summaries when the read bridge is bound) with DeepSeek v4.1 Flash, chunked for long days, into the business's
+  knowledge-base vault: `memory/MEMORY.md` (what to know now: open follow-ups, recurring customers; index of days,
+  people, topics), `memory/daily/YYYY-MM-DD.md`, `memory/people/*.md`, `memory/topics/*.md`. Idempotent per
+  (business, date); per-business failures isolated. Read back via Assistant tool `memory_recall`, MCP
+  `recall_conversation_memory` (`biz:communications:read`), and a 1,500-char MEMORY.md excerpt in the in-app
+  Assistant's system context. Manual run: `bun run backend/scripts/daily-memory.ts --business <id> --date <yyyy-mm-dd>`.
+  No migration, no new env vars.
 - **Self-Improving Agent (branch `feat/self-improving-agent`, PR open, not deployed).** New ADK agent
   `backend/modules/self-improve`, the only agent on Claude Opus 5.5 (`anthropic/claude-opus-5.5` via OpenRouter;
   every other agent stays on DeepSeek, ESLint enforces it). BullMQ sweep nightly at 04:00 Asia/Kolkata (after

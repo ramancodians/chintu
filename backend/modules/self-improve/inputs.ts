@@ -78,7 +78,7 @@ export async function loadVaultTargets(store: KnowledgeStore, businessId: string
   return { skills, learnings, memoryNotes, daily };
 }
 
-/** memory/MEMORY.md, memory/people/*.md, memory/topics/*.md. Daily files are history and never edited. */
+/** Editable: memory/people/*.md, memory/topics/*.md. MEMORY.md (rebuilt nightly by daily-memory) and daily files are read-only. */
 export function isEditableMemoryPath(notePath: string) {
   return (
     notePath.endsWith('.md') &&

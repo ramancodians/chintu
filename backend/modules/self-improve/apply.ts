@@ -5,7 +5,7 @@
  *
  * Targets:
  *   SKILL                -> vault skills/SKILLS.md
- *   MEMORY               -> vault memory/MEMORY.md | memory/people/*.md | memory/topics/*.md
+ *   MEMORY               -> vault memory/people/*.md | memory/topics/*.md (MEMORY.md is daily-memory's, read-only)
  *   FAQ                  -> BusinessKnowledgeEntry (+ BusinessKnowledgeRevision, actor agent:self-improve)
  *   BUSINESS_DESCRIPTION -> Business.about
  */

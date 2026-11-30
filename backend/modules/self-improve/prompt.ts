@@ -12,7 +12,7 @@ export const SELF_IMPROVE_SYSTEM_PROMPT = [
   `- "skill": Chintu's per-business skills file (${P.skills}). Short how-to instructions for recurring situations, in Markdown sections.`,
   '- "faq": a business knowledge entry (question + answer) that customers can be told.',
   '- "business_description": the business "about" text (max ' + C.maxBusinessDescriptionChars + ' chars). Tighten, never embellish.',
-  '- "memory": memory notes (memory/MEMORY.md, memory/people/*.md, memory/topics/*.md). Merge duplicates, fix stale notes. Never daily files.',
+  '- "memory": memory notes (memory/people/*.md, memory/topics/*.md only). Merge duplicates, fix stale notes. Never memory/MEMORY.md (rebuilt nightly) or daily files.',
   '',
   'Hard rules:',
   '1. Never invent facts. Every change cites evidence: source_id from the inputs and a quote copied EXACTLY (at least 3 words) from that source. Changes without a real quote are discarded.',
@@ -44,7 +44,7 @@ export function renderBundle(bundle: Bundle, today: string): string {
     `## Existing FAQ keys\n${bundle.faq.length ? bundle.faq.map((f) => `- ${f.key} [${f.kind}, ${f.visibility}] ${f.title}`).join('\n') : '(none)'}`,
   );
   parts.push(
-    `## Editable memory notes\n${bundle.memoryNotes.size ? [...bundle.memoryNotes.keys()].map((p) => `- ${p}`).join('\n') : '(none yet; memory/MEMORY.md may be created with append)'}`,
+    `## Editable memory notes\n${bundle.memoryNotes.size ? [...bundle.memoryNotes.keys()].map((p) => `- ${p}`).join('\n') : '(none yet)'}`,
   );
   parts.push(`## Failure signals\n${bundle.signals.length ? bundle.signals.map((s) => `- ${s}`).join('\n') : '(none detected)'}`);
   parts.push('## Sources (cite source_id)');
