@@ -1,6 +1,7 @@
 import { chintuLanguage, type ChintuLanguage } from '../../../shared/locales';
 import { openRouterModels } from '../../config/ai-models';
 import { receptionCopy } from '../../config/reception-copy';
+import { FILLER_DELAY_MS, FILLER_REPEAT_GAP_MS, MAX_FILLERS_PER_TURN } from '../../config/reception-fillers';
 import type { createOpenRouterClient } from '../ai/openrouter-client';
 import { wrapUntrusted } from '../guardrail';
 import { phonePcmToMuLaw } from './reception-live-audio';
@@ -19,6 +20,25 @@ const RESPONSE_TIMEOUT_MS = 15_000;
 /** Keypad forms one reply may chain (e.g. service → date → time) before the agent must speak. */
 const MAX_KEYPAD_STEPS = 4;
 const LANGUAGE_NAMES = new Intl.DisplayNames('en', { type: 'language' });
+const MIN_SPEECH_CHUNK = 40;
+const MAX_SPEECH_CHUNKS = 4;
+
+/** Split a reply at sentence ends (incl. Hindi danda) into a few TTS-sized chunks. */
+export function speechChunks(text: string): string[] {
+  const sentences =
+    text
+      .match(/[^.!?।|]+(?:[.!?।|]+|$)/gu)
+      ?.map((s) => s.trim())
+      .filter(Boolean) ?? [];
+  const chunks: string[] = [];
+  for (const sentence of sentences) {
+    const last = chunks.length - 1;
+    if (last >= 0 && (chunks[last]!.length < MIN_SPEECH_CHUNK || chunks.length >= MAX_SPEECH_CHUNKS))
+      chunks[last] += ' ' + sentence;
+    else chunks.push(sentence);
+  }
+  return chunks.length ? chunks : [text];
+}
 
 const INTAKE_INSTRUCTIONS: Record<Parameters<ReadIntakeResponse>[0], string> = {
   name: 'We asked what the caller’s name is. Use provide only for a stated personal name. Quote the exact name without a title or introductory words.',
@@ -93,6 +113,8 @@ type Options = ConversationProvider & {
   onToolCall?: (name: string) => void;
   clearAudio: () => void;
   fail: () => void;
+  /** Pre-made "thinking" clip (8 kHz PCM16) played while a reply is late; see reception-fillers.ts. */
+  filler?: (language: ChintuLanguage | undefined, kind: 'first' | 'still') => Int16Array | undefined;
 };
 
 export function createReceptionConversation(options: Options) {
@@ -283,6 +305,29 @@ export function createReceptionConversation(options: Options) {
     playingUntil = 0;
   }
 
+  /** Voice "shimmer": keep the line alive with short thinking clips until the real reply starts. */
+  function startFillers(signal: AbortSignal, language: ChintuLanguage | undefined) {
+    const pick = options.filler;
+    if (!pick) return () => undefined;
+    let played = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (delay: number) => {
+      timer = setTimeout(() => {
+        if (signal.aborted || played >= MAX_FILLERS_PER_TURN) return;
+        const pcm = pick(language, played === 0 ? 'first' : 'still');
+        if (!pcm?.length) return;
+        played++;
+        const audio = phonePcmToMuLaw(pcm);
+        playingUntil = Math.max(playingUntil, Date.now()) + audio.length / 8;
+        for (let offset = 0; offset < audio.length; offset += 1_600)
+          options.play(audio.subarray(offset, offset + 1_600));
+        schedule(audio.length / 8 + FILLER_REPEAT_GAP_MS);
+      }, delay);
+    };
+    schedule(FILLER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }
+
   async function respond(
     greeting: string | IntakeSpeech | undefined,
     transcript?: string,
@@ -294,6 +339,9 @@ export function createReceptionConversation(options: Options) {
     const fresh = () => AbortSignal.any([turn.signal, AbortSignal.timeout(RESPONSE_TIMEOUT_MS)]);
     let signal = fresh();
     const keypadNotes: string[] = [];
+    const stopFillers = transcript
+      ? startFillers(turn.signal, selectedLanguage ?? observed ?? sessionLanguage)
+      : () => undefined;
     try {
       let reply = typeof greeting === 'string' ? greeting : undefined;
       let intakeSpeech = typeof greeting === 'object' ? greeting : undefined;
@@ -413,7 +461,14 @@ export function createReceptionConversation(options: Options) {
       if (!reply) throw new Error('Phone conversation returned an empty reply');
       reply = reply.slice(0, 600);
       signal.throwIfAborted();
-      const pcm = await options.speak(reply, signal, language);
+      // Latency quick fix: synthesize every sentence in parallel and start playing the first one as
+      // soon as it is ready, instead of waiting for TTS of the whole reply.
+      // Intake prompts (consent, read-backs) stay one clip so a partial prompt can never be checkpointed.
+      const chunks = intakeSpeech ? [reply] : speechChunks(reply);
+      const pending = chunks.map((chunk) => options.speak(chunk, signal, language));
+      for (const chunk of pending) chunk.catch(() => undefined);
+      const pcm = await pending[0]!;
+      stopFillers();
       signal.throwIfAborted();
       if (!pcm.length) throw new Error('Speech provider returned no conversation audio');
       const audio = phonePcmToMuLaw(pcm);
@@ -431,6 +486,18 @@ export function createReceptionConversation(options: Options) {
         signal.throwIfAborted();
         options.play(audio.subarray(offset, offset + 1_600));
       }
+      for (const chunk of pending.slice(1)) {
+        // A later sentence failing should cut the reply short, not end the call.
+        const rest = await chunk.catch(() => null);
+        signal.throwIfAborted();
+        if (!rest?.length) break;
+        const more = phonePcmToMuLaw(rest);
+        playingUntil = Math.max(playingUntil, Date.now()) + more.length / 8;
+        for (let offset = 0; offset < more.length; offset += 1_600) {
+          signal.throwIfAborted();
+          options.play(more.subarray(offset, offset + 1_600));
+        }
+      }
       if (intakeSpeech?.confirmation && options.checkpoint) {
         const name = `intake-${++checkpointOrdinal}`;
         pendingCheckpoint = { name, confirmation: intakeSpeech.confirmation };
@@ -444,6 +511,7 @@ export function createReceptionConversation(options: Options) {
     } catch {
       if (!turn.signal.aborted) options.fail();
     } finally {
+      stopFillers();
       if (current === turn) current = undefined;
     }
   }

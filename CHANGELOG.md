@@ -2,6 +2,19 @@
 
 ## 2026-11-30
 
+- **Phone reply latency quick fix.** Prod recordings showed a 7.9 s median (p90 14 s) gap between the caller
+  finishing and Chintu speaking, because the whole reply (up to 600 chars) was synthesized in one blocking TTS
+  request before any audio played. `reception-conversation.ts` now splits the reply into up to 4 sentence chunks
+  (`speechChunks`; consent and read-back prompts stay one clip), fires all TTS requests in parallel and plays the first as soon as it is ready; a failed later
+  chunk truncates the reply instead of ending the call. Same TTS cost, no extra LLM calls. Not yet deployed (PR open).
+- **Voice "shimmer" fillers.** New filler agent `calling/reception-fillers.ts` pre-generates short thinking clips
+  (`config/reception-fillers.ts`: hi, en, kn, ta, te, mr, bn, gu; others fall back to Hindi) in Chintu's call voice
+  once at startup and caches them under `data/call-audio/chintu-reception/fillers/` (file name = text hash, so
+  edited copy regenerates). A turn with no reply audio 700 ms after the caller stops plays a filler, then "still
+  working" fillers 1.2 s after each one ends (max 3), so silence stays under 2 s. Barge-in clears them; the real
+  reply queues right after. Silence Killer (merged in #4) owns hi/en/ur, so these clips
+  play only for kn/ta/te/mr/bn/gu callers, never alongside it or during an IVR keypad form. Non-hi/en copy needs
+  native review.
 - **Agents integration (branch `chintu-agents-20261130`, pushed, not deployed).** Merges IVR Agent, Silence Killer,
   Guardrail Agent and Aggressive Data Gatherer. Guardrail migration renamed to `20261130100500_guardrail_events` so
   the order is data_gatherer 090000, ivr_agent 100000, guardrail 100500. Cross-agent wiring: the Silence Killer stays
