@@ -104,6 +104,7 @@ import * as imageMakerMcp from './modules/image-maker/mcp-tools';
 import * as organiserMcp from './modules/organiser/mcp-tools';
 import * as contactsMcp from './modules/contacts/mcp-tools';
 import * as ivrAgentMcp from './modules/ivr-agent/mcp-tools';
+import { configureOnBehalf, onBehalfAssistantTools, ON_BEHALF_LIMITS } from './modules/on-behalf';
 import {
   askKeypadTool,
   createClipAudio,
@@ -112,7 +113,7 @@ import {
   startIvrFormLog,
 } from './modules/ivr-agent';
 import { createOrganiserRouter, organiserAssistantTools, startOrganiser } from './modules/organiser';
-import { createContactsAssistantTools, createContactsRouter } from './modules/contacts';
+import { createContactsAssistantTools, createContactsRouter, getBusinessContact } from './modules/contacts';
 import { configureGuardrail, guardrail } from './modules/guardrail';
 import * as guardrailMcp from './modules/guardrail/mcp-tools';
 import * as dataGathererMcp from './modules/data-gatherer/mcp-tools';
@@ -288,6 +289,8 @@ async function main() {
   startIvrFormLog(prisma);
   // Data Gatherer read/challenge tools, so the Assistant and Organiser runs can question the onboarding agent.
   registerDefaultTools(...gathererAssistantTools);
+  // On-behalf calls / WhatsApp to contact-book people (configured below, once calling exists).
+  registerDefaultTools(...onBehalfAssistantTools);
   const ai = createAiEngine({ prisma });
   aiMcp.configureAiMcp({ engine: ai, prisma });
   const aiCredits = new AiCreditService(prisma);
@@ -315,6 +318,18 @@ async function main() {
   });
   // The MCP call tools must use this same service (business caller ID + Gemini messages), not a bare fallback.
   callingMcp.configureCallingMcp({ service: calling });
+  configureOnBehalf({
+    findContact: (businessId, contactId) => getBusinessContact(prisma, businessId, contactId),
+    call: ({ businessId, userId, to, name, message, idempotencyKey }) =>
+      calling.startOutboundCall({ businessId, actorUserId: userId, to, displayName: name, message, idempotencyKey }),
+    message: async ({ businessId, userId, to, name, body }) =>
+      (
+        await messages.startConversation(
+          { businessId, channel: 'WHATSAPP', contactPhone: to, contactName: name, body },
+          { author: 'AI', authorUserId: userId },
+        )
+      ).message,
+  });
   // Business profiler → knowledge base: a finished profile (re)writes the business's `Business Profile.md`.
   const profiler = getBusinessProfiler(prisma);
   const knowledgeBase = configureKnowledgeBase(prisma, profiler);
@@ -548,17 +563,51 @@ async function main() {
   const stopOrganiser = await startOrganiser({
     prisma,
     engine: ai,
-    deliver: async ({ businessId, userId, jobName, text }) => {
-      await messages.startConversation(
-        {
-          businessId,
-          channel: 'INTERNAL',
-          contactPhone: `organiser:${userId}`,
-          contactName: 'Organiser',
-          body: `Organiser: ${jobName}\n\n${text}`,
-        },
-        { author: 'AI' },
-      );
+    // Every result lands in the creator's INTERNAL thread (the record + fallback); deliver call / whatsapp also phones
+    // or WhatsApps the creator's verified number. A failed call or send is noted in the thread, never lost.
+    deliver: async ({ businessId, userId, runId, channel, jobName, text }) => {
+      const note = async (extra?: string) => {
+        await messages.startConversation(
+          {
+            businessId,
+            channel: 'INTERNAL',
+            contactPhone: `organiser:${userId}`,
+            contactName: 'Organiser',
+            body: `Organiser: ${jobName}
+
+${text}${extra ? `
+
+(${extra})` : ''}`,
+          },
+          { author: 'AI' },
+        );
+      };
+      if (channel === 'internal') return note();
+      const how = channel === 'call' ? 'call' : 'WhatsApp';
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { phone: true, isPhoneVerified: true } });
+      if (!user?.phone || !user.isPhoneVerified)
+        return note(`Couldn't ${how} you: add and verify your phone number first.`);
+      try {
+        if (channel === 'call') {
+          await calling.startOutboundCall({
+            businessId,
+            actorUserId: userId,
+            to: user.phone,
+            displayName: `Reminder: ${jobName}`,
+            message: text.slice(0, ON_BEHALF_LIMITS.callMessageChars),
+            idempotencyKey: `organiser-run-${runId}`,
+          });
+        } else {
+          const { message } = await messages.startConversation(
+            { businessId, channel: 'WHATSAPP', contactPhone: user.phone, contactName: 'Organiser', body: text },
+            { author: 'AI', authorUserId: userId },
+          );
+          if (message.status === 'FAILED') throw new Error(message.failureMessage ?? 'send failed');
+        }
+        await note(channel === 'call' ? 'Also called you with this reminder.' : 'Also sent to your WhatsApp.');
+      } catch (error) {
+        await note(`The ${how} didn't go through: ${error instanceof Error ? error.message : String(error)}`);
+      }
     },
   });
 

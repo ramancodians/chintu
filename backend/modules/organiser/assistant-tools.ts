@@ -29,6 +29,7 @@ const SCHEDULE_HELP =
 
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
+const deliver = (v: unknown) => (v === 'internal' || v === 'call' || v === 'whatsapp' ? v : undefined);
 
 export const organiserAssistantTools: ToolDefinition<any>[] = [
   {
@@ -56,6 +57,12 @@ export const organiserAssistantTools: ToolDefinition<any>[] = [
         schedule: { type: 'string', description: SCHEDULE_HELP },
         timezone: { type: 'string', description: 'IANA timezone; omit to use the business timezone.' },
         max_runs: { type: 'number', description: 'Optional: stop after this many runs (recurring only).' },
+        deliver: {
+          type: 'string',
+          enum: ['internal', 'call', 'whatsapp'],
+          description:
+            'How the result reaches the user: internal = in-app message (default); call = Chintu also phones the user; whatsapp = Chintu also WhatsApps the user. Use call/whatsapp when the user says "call me" / "WhatsApp me" / "remind me on my phone".',
+        },
       },
       required: ['prompt', 'schedule'],
       additionalProperties: false,
@@ -68,6 +75,7 @@ export const organiserAssistantTools: ToolDefinition<any>[] = [
         schedule: str(args.schedule) ?? '',
         timezone: str(args.timezone),
         maxRuns: num(args.max_runs) ?? null,
+        deliver: deliver(args.deliver),
       });
       return { job: serializeJob(job) };
     },
@@ -84,6 +92,12 @@ export const organiserAssistantTools: ToolDefinition<any>[] = [
         schedule: { type: 'string' },
         timezone: { type: 'string' },
         status: { type: 'string', enum: ['active', 'paused'], description: 'paused = pause, active = resume.' },
+        deliver: {
+          type: 'string',
+          enum: ['internal', 'call', 'whatsapp'],
+          description:
+            'How the result reaches the user: internal = in-app message (default); call = Chintu also phones the user; whatsapp = Chintu also WhatsApps the user. Use call/whatsapp when the user says "call me" / "WhatsApp me" / "remind me on my phone".',
+        },
       },
       required: ['job_id'],
       additionalProperties: false,
@@ -96,6 +110,7 @@ export const organiserAssistantTools: ToolDefinition<any>[] = [
         prompt: str(args.prompt),
         schedule: str(args.schedule),
         timezone: str(args.timezone),
+        deliver: deliver(args.deliver),
         status: status === 'paused' ? 'PAUSED' : status === 'active' ? 'ACTIVE' : undefined,
       });
       return { job: serializeJob(job) };
