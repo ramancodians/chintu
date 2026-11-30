@@ -145,6 +145,8 @@ export function createMockModel(): { name: 'mock'; model: string; llm: BaseLlm }
 const RESERVED_ARGUMENTS = new Set([
   'business_id',
   'businessId',
+  'call_id',
+  'callId',
   'clinic_id',
   'clinicId',
   'user_id',
@@ -212,11 +214,23 @@ export interface ToolCallRecord {
  * arguments; calls that try to supply those keys are rejected), and a failing handler returns `{ error }` so the
  * model can recover.
  */
+/**
+ * Guardrail hooks around one tool call. `before` returns a refusal (the tool does not run) or null; `after` may
+ * annotate a result that carries third-party text (customer messages, transcripts) as untrusted data.
+ */
+export interface ToolGuardHooks {
+  before?: (name: string, args: Record<string, unknown>) => Promise<{ error: string; guardrail: unknown } | null>;
+  after?: (name: string, result: unknown) => unknown;
+}
+
 export class BusinessTool extends BaseTool {
   constructor(
     private readonly definition: ToolDefinition<any>,
     private readonly ctx: ToolContext,
     private readonly onCall: (record: ToolCallRecord, durationMs: number) => void,
+    /** Fired before the handler runs (voice pipelines use it to pick a contextual Silence Killer filler). */
+    private readonly onStart?: (name: string) => void,
+    private readonly guard?: ToolGuardHooks,
   ) {
     super({ name: definition.name, description: definition.description });
   }
@@ -237,12 +251,23 @@ export class BusinessTool extends BaseTool {
   async execute(args: Record<string, unknown>, id: string): Promise<unknown> {
     const started = Date.now();
     const record: ToolCallRecord = { id, name: this.name, arguments: args ?? {}, status: 'ok' };
+    this.onStart?.(this.name);
     try {
       if (!args || typeof args !== 'object' || Array.isArray(args))
         throw new Error('The model returned non-object tool parameters');
       if (Object.keys(args).some((key) => RESERVED_ARGUMENTS.has(key)))
         throw new Error('The model attempted to supply trusted context');
-      const result = await this.definition.handler(this.ctx, args);
+      // Guardrail stage (b): side-effect tools wait for the verdict before running.
+      const refusal = this.guard?.before ? await this.guard.before(this.name, args) : null;
+      if (refusal) {
+        record.status = 'error';
+        record.error = refusal.error;
+        record.result = refusal;
+        return refusal;
+      }
+      const raw = await this.definition.handler(this.ctx, args);
+      // Guardrail stage (c): third-party text in tool output is flagged as data, never dropped.
+      const result = this.guard?.after ? this.guard.after(this.name, raw) : raw;
       record.result = result;
       return result && typeof result === 'object' && !Array.isArray(result) ? result : { result };
     } catch (err) {

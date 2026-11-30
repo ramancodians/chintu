@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { WEBMCP_GRANT_ID, assertMcpPrincipal, scopeList } from './auth';
+import { guardrail, OUTBOUND_ACTIONS } from '../guardrail';
 import {
   McpDomainError,
   requireMcpOwner,
@@ -176,6 +177,32 @@ export class McpOperationService {
     const supplied = Buffer.from(token);
     if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
       throw new McpDomainError('INVALID_CONFIRMATION', 'Invalid operation token.');
+    }
+    // Guardrail stage (b) at commit: outbound actions re-run the rules (recipient, rate limits, quiet hours, content)
+    // right before they execute. The LLM already saw this payload-hash-bound command at prepare time.
+    const pending = await this.prisma.mcpOperation.findFirst({
+      where: { id: operationId, grantId: principal.grantId, subjectUserId: principal.subjectUserId, status: 'PENDING' },
+      select: { action: true, command: true },
+    });
+    if (pending && OUTBOUND_ACTIONS.has(pending.action)) {
+      const verdict = await guardrail.check({
+        businessId: principal.businessId,
+        actor: {
+          type: principal.clientId === 'webmcp' ? 'user' : 'mcp_client',
+          userId: principal.subjectUserId,
+          agentId: principal.clientId,
+        },
+        stage: 'mcp_commit',
+        action: pending.action,
+        toolArgs: (pending.command ?? {}) as Record<string, unknown>,
+        mode: 'rules',
+      });
+      if (verdict.verdict === 'block')
+        throw new McpDomainError('GUARDRAIL_BLOCKED', verdict.safe_reply ?? 'Blocked by the Guardrail Agent.', {
+          categories: verdict.categories,
+          reason: verdict.reason,
+          ...(verdict.eventId ? { guardrail_event_id: verdict.eventId } : {}),
+        });
     }
     return this.prisma.$transaction(
       async (tx) => {

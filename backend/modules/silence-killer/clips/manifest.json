@@ -1,0 +1,402 @@
+[
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "अच्छा, एक second…",
+    "id": "15a8c825782ff03b3b60d2ac",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1800
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "ठीक है, मैं देखता हूँ…",
+    "id": "92e694058ae75512e61a3e16",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2120
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "हाँ हाँ, let me check…",
+    "id": "60070b55c8b19cc3b4538ca4",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2480
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "बस एक second…",
+    "id": "908bd1fa80ad2532dac349f1",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1440
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "एक minute रुकिए…",
+    "id": "a78ba316e81bd7686654281c",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1600
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "अच्छा, मैं सोचता हूँ…",
+    "id": "7c5a375b37ddf16bc3bee412",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2760
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "हम्म, ठीक है…",
+    "id": "326333e3afa834340006039a",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1920
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "जी, मैं check कर रहा हूँ…",
+    "id": "16ead23826526a0942d9f1b2",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2200
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "ओके, एक moment…",
+    "id": "ce5fc473b82412097930a14f",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2040
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "हाँ जी, बस देख रहा हूँ…",
+    "id": "c9da22858666078a1fec179a",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2560
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "अच्छा अच्छा, समझ गया…",
+    "id": "65d99634f97d4f018363ad76",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2720
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "हम्म, let me see…",
+    "id": "4ac76a945aed52d1fe6d4acc",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2560
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "बिल्कुल, एक second…",
+    "id": "0bd6ce018b8703226adaff07",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2240
+  },
+  {
+    "category": "generic",
+    "stage": "first",
+    "text": "अच्छा, ज़रा देखने दीजिए…",
+    "id": "439aadb964ccacbd5994caf6",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 3080
+  },
+  {
+    "category": "generic",
+    "stage": "hold",
+    "text": "बस थोड़ा सा और…",
+    "id": "d03469b7ee2f304772fe5c89",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2280
+  },
+  {
+    "category": "generic",
+    "stage": "hold",
+    "text": "जी, लगभग हो गया…",
+    "id": "79bc369b5a1c124af78308ba",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2640
+  },
+  {
+    "category": "generic",
+    "stage": "hold",
+    "text": "ठीक है जी, बस थोड़ा सा time…",
+    "id": "2ef12c70b2898d3e915b2508",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2680
+  },
+  {
+    "category": "generic",
+    "stage": "hold",
+    "text": "एक second और दीजिए…",
+    "id": "3e108c18bccf70b609ad7096",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1720
+  },
+  {
+    "category": "generic",
+    "stage": "hold",
+    "text": "बस आ गया, एक moment…",
+    "id": "09f3e7df0cf4eb20deec3ce5",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2440
+  },
+  {
+    "category": "generic",
+    "stage": "hold",
+    "text": "हाँ, मैं अभी बताता हूँ…",
+    "id": "d882f427d21beea7621a972f",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2280
+  },
+  {
+    "category": "search",
+    "stage": "first",
+    "text": "Google पे search कर रहा हूँ…",
+    "id": "a2b0ec954ab9c0175e943ef0",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1960
+  },
+  {
+    "category": "search",
+    "stage": "first",
+    "text": "एक second, online देख रहा हूँ…",
+    "id": "341f70c66fd090c81ef69dc0",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2480
+  },
+  {
+    "category": "search",
+    "stage": "first",
+    "text": "मैं search कर रहा हूँ, बस एक moment…",
+    "id": "e9921334ffc6f80846e9dde6",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 3200
+  },
+  {
+    "category": "search",
+    "stage": "first",
+    "text": "अभी web पे check कर रहा हूँ…",
+    "id": "83ef6ec88f146e1ce67bace6",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2160
+  },
+  {
+    "category": "booking",
+    "stage": "first",
+    "text": "Calendar check कर रहा हूँ…",
+    "id": "0f15b28ddcca18a3f16d8ba7",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1960
+  },
+  {
+    "category": "booking",
+    "stage": "first",
+    "text": "एक second, slots देख रहा हूँ…",
+    "id": "3d767cf50e35fb183f408bff",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 3440
+  },
+  {
+    "category": "booking",
+    "stage": "first",
+    "text": "मैं available time देख रहा हूँ…",
+    "id": "74c3e7a17d9febdc0b27d359",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2600
+  },
+  {
+    "category": "booking",
+    "stage": "first",
+    "text": "Booking check कर रहा हूँ, बस एक moment…",
+    "id": "68d44dfec4a54944e304f0af",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2760
+  },
+  {
+    "category": "customer",
+    "stage": "first",
+    "text": "आपका record देख रहा हूँ…",
+    "id": "241ec8945c9ee5f31ba0e3c3",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2120
+  },
+  {
+    "category": "customer",
+    "stage": "first",
+    "text": "एक second, आपकी details निकाल रहा हूँ…",
+    "id": "ef2e52a79cadc81d01634cfb",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2800
+  },
+  {
+    "category": "customer",
+    "stage": "first",
+    "text": "मैं आपकी profile check कर रहा हूँ…",
+    "id": "43016466aabf1fe0585c684b",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2320
+  },
+  {
+    "category": "customer",
+    "stage": "first",
+    "text": "बस आपका account देख रहा हूँ…",
+    "id": "7983440faf03832e5c27e48b",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2160
+  },
+  {
+    "category": "payment",
+    "stage": "first",
+    "text": "Payment link बना रहा हूँ…",
+    "id": "c6dc7ef7cfb2e9df5e9138d1",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1680
+  },
+  {
+    "category": "payment",
+    "stage": "first",
+    "text": "एक second, payment details देख रहा हूँ…",
+    "id": "7778450bf023ce439553d4e1",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 3800
+  },
+  {
+    "category": "payment",
+    "stage": "first",
+    "text": "मैं link तैयार कर रहा हूँ…",
+    "id": "f53792dbb91d65074e72a439",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2160
+  },
+  {
+    "category": "payment",
+    "stage": "first",
+    "text": "बस payment check कर रहा हूँ…",
+    "id": "cb991ab17b6f932ab2de5bfa",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2240
+  },
+  {
+    "category": "knowledge",
+    "stage": "first",
+    "text": "Details देख रहा हूँ…",
+    "id": "0b7699fd55cdef65b4bf7d2a",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 1840
+  },
+  {
+    "category": "knowledge",
+    "stage": "first",
+    "text": "एक second, information check कर रहा हूँ…",
+    "id": "bdd85818f1e4b61f84596eb2",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2880
+  },
+  {
+    "category": "knowledge",
+    "stage": "first",
+    "text": "मैं ये देख लेता हूँ…",
+    "id": "c2f0660477d04f770d3de6b6",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2200
+  },
+  {
+    "category": "knowledge",
+    "stage": "first",
+    "text": "बस सही जानकारी निकाल रहा हूँ…",
+    "id": "c5d4b7002d92c02476d8aebc",
+    "voice": "Charon",
+    "style": "A warm, conversational Indian man speaking clearly on a phone call. Say it casually and briefly, like a natural aside while checking something. Natural Hinglish.",
+    "model": "google/gemini-3.1-flash-tts-preview",
+    "durationMs": 2520
+  }
+]

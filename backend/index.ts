@@ -102,7 +102,34 @@ import * as knowledgeBaseMcp from './modules/knowledge-base/mcp-tools';
 import * as audioMakerMcp from './modules/audio-maker/mcp-tools';
 import * as imageMakerMcp from './modules/image-maker/mcp-tools';
 import * as organiserMcp from './modules/organiser/mcp-tools';
+import * as ivrAgentMcp from './modules/ivr-agent/mcp-tools';
+import {
+  askKeypadTool,
+  createClipAudio,
+  createIvrAgentRouter,
+  createXmlKeypad,
+  startIvrFormLog,
+} from './modules/ivr-agent';
 import { createOrganiserRouter, organiserAssistantTools, startOrganiser } from './modules/organiser';
+import { configureGuardrail, guardrail } from './modules/guardrail';
+import * as guardrailMcp from './modules/guardrail/mcp-tools';
+import * as dataGathererMcp from './modules/data-gatherer/mcp-tools';
+import {
+  answerGathererCall,
+  createDataGathererRouter,
+  createGathererAudioRouter,
+  GATHERER_AUDIO_ROUTE,
+  gathererAssistantTools,
+  gathererCallEnded,
+  gathererCallTurn,
+  handleGathererOwnerStop,
+  isStopMessage,
+  startDataGatherer,
+  STOP_ACK_WHATSAPP,
+} from './modules/data-gatherer';
+import { synthesizePhonePcm } from './modules/audio-maker/tts';
+import { encodeWav } from './modules/audio-maker/wav';
+import { openRouterModels } from './config/ai-models';
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -123,6 +150,8 @@ async function main() {
   await prisma.$connect();
   await prisma.$queryRaw`SELECT 1`;
   const audit = createAuditLog(prisma);
+  // Guardrail Agent: one shared instance; every module reaches it through `guardrail.check`.
+  configureGuardrail(prisma);
   console.log('[database] connection ready');
 
   const app = express();
@@ -197,7 +226,21 @@ async function main() {
       console.warn('[chintu:whatsapp] invalid_handoff_configuration');
     }
   }
-  const messages = new MessagesService(prisma, { adapters: { WHATSAPP: whatsApp.adapter } });
+  const messages = new MessagesService(prisma, {
+    adapters: { WHATSAPP: whatsApp.adapter },
+    guardOutbound: async ({ businessId, to, body, author, onBehalfOf }) => {
+      const verdict = await guardrail.check({
+        // Platform sends on behalf of a business (Data Gatherer → owner) are checked against that business, so its
+        // owner counts as a known team recipient (no unknown-recipient block, no quiet hours).
+        businessId: onBehalfOf?.businessId ?? businessId,
+        actor: { type: 'agent', agentId: onBehalfOf?.agentId ?? `messages:${author.toLowerCase()}` },
+        stage: 'outbound_message',
+        content: body,
+        recipient: { phone: to, channel: 'message' },
+      });
+      return verdict.verdict === 'block' ? (verdict.safe_reply ?? verdict.reason) : null;
+    },
+  });
   whatsApp.web.setSink(messages);
   const messageSendTool = messagesMcp.mcpTools.find((tool) => tool.name === 'prepare_message_send');
   const messageSendOperation = messagesMcp.mcpOperations.find(
@@ -236,6 +279,11 @@ async function main() {
   // Feature modules: one shared instance each so modules can call one another in-process.
   // Organiser (reminders / scheduled agent tasks) tools for the in-app Assistant; must precede createAiEngine.
   registerDefaultTools(...organiserAssistantTools);
+  // IVR Agent: `ask_keypad` is offered only to runs on a live call (AiRunInput.callId); results land in IvrFormLog.
+  registerDefaultTools(askKeypadTool);
+  startIvrFormLog(prisma);
+  // Data Gatherer read/challenge tools, so the Assistant and Organiser runs can question the onboarding agent.
+  registerDefaultTools(...gathererAssistantTools);
   const ai = createAiEngine({ prisma });
   aiMcp.configureAiMcp({ engine: ai, prisma });
   const aiCredits = new AiCreditService(prisma);
@@ -248,6 +296,17 @@ async function main() {
     callerIdForBusiness: async (businessId) => {
       const number = await prisma.businessPhoneNumber.findUnique({ where: { businessId } });
       return number?.status === 'ACTIVE' ? number.phoneNumber : null;
+    },
+    // Guardrail stage (d): purpose + recipient checked before TTS and dialling (REST /api/calls and agents).
+    guardOutbound: async ({ businessId, actorUserId, to, message, displayName }) => {
+      const verdict = await guardrail.check({
+        businessId,
+        actor: actorUserId ? { type: 'user', userId: actorUserId } : { type: 'agent', agentId: 'calling' },
+        stage: 'outbound_call',
+        content: [displayName, message].filter(Boolean).join('\n'),
+        recipient: { phone: to, channel: 'call' },
+      });
+      return verdict.verdict === 'block' ? (verdict.safe_reply ?? verdict.reason) : null;
     },
   });
   // The MCP call tools must use this same service (business caller ID + Gemini messages), not a bare fallback.
@@ -324,10 +383,13 @@ async function main() {
       res.set('Cache-Control', 'private, no-store').type('audio/wav').send(audio);
     });
   }
+  // Ephemeral Data Gatherer call audio (unguessable tokens), fetched by Plivo <Play>; before /api/calls (JWT).
+  app.use(GATHERER_AUDIO_ROUTE, generalLimiter, createGathererAudioRouter());
   app.use(
     '/api/calls/ivr',
     generalLimiter,
     createIvrRouter(prisma, {
+      gathererTurn: gathererCallTurn,
       liveIvr: liveIvrForCall,
       publicBaseUrl,
       receptionNumber,
@@ -341,11 +403,19 @@ async function main() {
       receptionReply,
     }),
   );
+  // IVR Agent XML path: on-the-fly <GetDigits> keypad forms post their digits here (signed by Plivo).
+  const ivrAgentXml = createXmlKeypad({ audio: createClipAudio({ publicBaseUrl }), publicBaseUrl });
+  app.use('/api/ivr-agent', generalLimiter, createIvrAgentRouter(ivrAgentXml, { publicBaseUrl }));
   // Plivo answer/hangup callbacks for outbound calls (signed by Plivo, no JWT): play the call's Gemini audio.
   app.use(
     '/api/calls/plivo',
     generalLimiter,
-    createPlivoCallRouter(calling, { publicBaseUrl: resolveMcpConfig().baseUrl }),
+    createPlivoCallRouter(calling, {
+      publicBaseUrl: resolveMcpConfig().baseUrl,
+      // Data Gatherer calls become an AI conversation (GetInput turns + press 9 to opt out) instead of play-and-hang-up.
+      answerOverride: answerGathererCall,
+      onHangup: gathererCallEnded,
+    }),
   );
   app.use('/api/calls', generalLimiter, createCallingRouter(prisma, jwtSecret, { service: calling }));
   app.use('/api/payments', generalLimiter, createPaymentsRouter(prisma, jwtSecret, payments));
@@ -385,6 +455,7 @@ async function main() {
   // Per-business Obsidian-compatible vault (Markdown + Bases). Read-only API; notes are generated server-side.
   app.use('/api/knowledge-base', generalLimiter, createKnowledgeBaseRouter(jwtSecret, knowledgeBase));
   app.use('/api/organiser', generalLimiter, createOrganiserRouter(prisma, jwtSecret));
+  app.use('/api/data-gatherer', generalLimiter, createDataGathererRouter(prisma, jwtSecret));
   // audio-maker (Gemini TTS call prompts + IVR) and image-maker (Nano Banana, on-brand). Public file routes serve
   // prompts to the telephony provider and images to pages; ids are unguessable.
   app.use('/api/audio', generalLimiter, createAudioPublicRouter(prisma));
@@ -413,6 +484,9 @@ async function main() {
     'mcp-presence': presenceMcp,
     'mcp-owner': ownerMcp,
     organiser: organiserMcp,
+    'ivr-agent': ivrAgentMcp,
+    guardrail: guardrailMcp,
+    'data-gatherer': dataGathererMcp,
   };
   mountMcp(app, prisma, jwtSecret, {
     contributions: Object.values(mcpContributions),
@@ -482,8 +556,81 @@ async function main() {
     },
   });
 
+  // Data Gatherer (onboarding agent): own BullMQ queue, so it never counts toward the owner's 5 Organiser jobs.
+  // Follow-ups go from the Chintu platform WhatsApp business to the owner's verified phone; with no platform sender
+  // (local dev) they land in the owner's in-app INTERNAL inbox instead.
+  const gathererSenderBusinessId = whatsApp.d10?.businessId || handoffConfig.businessId || null;
+  const gathererCallerId = isE164(configuredReceptionNumber) ? configuredReceptionNumber! : null;
+  messages.setOnInbound(async ({ conversation, message }, svc) => {
+    if (
+      conversation.channel !== 'WHATSAPP' ||
+      !gathererSenderBusinessId ||
+      conversation.businessId !== gathererSenderBusinessId ||
+      !isStopMessage(message.body)
+    )
+      return;
+    const optedOut = await handleGathererOwnerStop(conversation.contactPhone);
+    if (optedOut.length)
+      await svc.sendOutbound(conversation.businessId, conversation.id, STOP_ACK_WHATSAPP, {
+        author: 'AI',
+        onBehalfOf: { businessId: optedOut[0]!, agentId: 'data-gatherer' },
+      });
+  });
+  const stopDataGatherer = await startDataGatherer({
+    prisma,
+    publicBaseUrl,
+    knowledge: {
+      read: (businessId, notePath) => knowledgeBase.store.read(businessId, notePath),
+      write: async (businessId, notePath, content) => {
+        await knowledgeBase.ensureScaffold(businessId);
+        await knowledgeBase.store.write(businessId, notePath, content);
+      },
+    },
+    startCall: async ({ businessId, to, playbackUrl, idempotencyKey }) => {
+      const call = await calling.startOutboundCall({
+        businessId,
+        actorUserId: null,
+        to,
+        displayName: 'Chintu Data Gatherer',
+        idempotencyKey,
+        playbackUrl,
+        fromNumber: gathererCallerId,
+      });
+      return { id: call.id, status: call.status, provider: calling.provider.name };
+    },
+    sendOwnerMessage: async ({ businessId, ownerUserId, to, body }) => {
+      const sender = gathererSenderBusinessId
+        ? await prisma.business.findUnique({ where: { id: gathererSenderBusinessId }, select: { id: true } })
+        : null;
+      const { message } = await messages.startConversation(
+        sender
+          ? { businessId: sender.id, channel: 'WHATSAPP', contactPhone: to, contactName: 'Business owner', body }
+          : {
+              businessId,
+              channel: 'INTERNAL',
+              contactPhone: `data-gatherer:${ownerUserId}`,
+              contactName: 'Chintu Data Gatherer',
+              body,
+            },
+        // Guardrail: the owner is checked against their own business (known team recipient, quiet hours exempt).
+        { author: 'AI', onBehalfOf: { businessId, agentId: 'data-gatherer' } },
+      );
+      return { messageId: message.id, channel: sender ? 'WHATSAPP' : 'INTERNAL', status: message.status };
+    },
+    synthesize: async (text) =>
+      encodeWav(
+        await synthesizePhonePcm({
+          text,
+          voice: openRouterModels.speech.voice,
+          style: 'A confident, friendly Indian man speaking Hinglish clearly on a phone call.',
+          signal: AbortSignal.timeout(13_000),
+        }),
+      ),
+  });
+
   const shutdown = async () => {
     await Promise.all([
+      stopDataGatherer(),
       stopCommunicationsWorkers(),
       stopMarketingWorker(),
       stopCallingReadBridge?.(),

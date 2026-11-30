@@ -28,6 +28,25 @@ export interface MessagesServiceOptions {
   /** Used for channels missing from `adapters`. Defaults to LogChannelAdapter. */
   defaultAdapter?: ChannelAdapter;
   onInbound?: OnInboundHook;
+  /**
+   * Guardrail Agent hook for automated (AI / SYSTEM) WhatsApp and SMS sends. Returns a refusal message to stop the
+   * send, or null. Staff typing in the inbox are not gated here; MCP sends are gated in the MCP executor.
+   */
+  guardOutbound?: (input: {
+    businessId: string;
+    to: string;
+    body: string;
+    author: string;
+    onBehalfOf?: SendOutboundOptions['onBehalfOf'];
+  }) => Promise<string | null>;
+}
+
+/** The Guardrail Agent refused an automated send. */
+export class MessageBlockedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MessageBlockedError';
+  }
 }
 
 export interface ListConversationsOptions {
@@ -46,6 +65,11 @@ export interface GetMessagesOptions {
 export interface SendOutboundOptions {
   author?: Extract<MessageAuthor, 'STAFF' | 'AI' | 'SYSTEM'>;
   authorUserId?: string | null;
+  /**
+   * Platform sends on behalf of another business (e.g. the Data Gatherer messaging an onboarded owner from Chintu's
+   * WhatsApp): the Guardrail checks the recipient against `businessId` instead of the sending business.
+   */
+  onBehalfOf?: { businessId: string; agentId: string };
 }
 
 export interface RecordInboundInput {
@@ -85,7 +109,10 @@ export class MessagesService {
     this.adapters = options.adapters ?? {};
     this.defaultAdapter = options.defaultAdapter ?? new LogChannelAdapter();
     this.onInbound = options.onInbound;
+    this.guardOutbound = options.guardOutbound;
   }
+
+  private readonly guardOutbound: MessagesServiceOptions['guardOutbound'];
 
   /** Register (or replace) the inbound hook after construction. */
   setOnInbound(hook: OnInboundHook | undefined): void {
@@ -149,6 +176,21 @@ export class MessagesService {
       where: { id: conversationId, businessId },
     });
     if (!conversation) throw new MessageNotFoundError('Conversation');
+    const author = options.author ?? 'STAFF';
+    if (
+      this.guardOutbound &&
+      author !== 'STAFF' &&
+      (conversation.channel === 'WHATSAPP' || conversation.channel === 'SMS')
+    ) {
+      const refusal = await this.guardOutbound({
+        businessId,
+        to: conversation.contactPhone,
+        body,
+        author,
+        onBehalfOf: options.onBehalfOf,
+      });
+      if (refusal) throw new MessageBlockedError(refusal);
+    }
 
     const now = new Date();
     const [queued] = await this.prisma.$transaction([

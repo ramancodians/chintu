@@ -61,8 +61,10 @@ export function createAudioPublicRouter(prisma: Pick<PrismaClient, 'business'>):
       res.status(404).end();
       return;
     }
+    // Shared namespaces: the reception line and the IVR Agent's keypad prompts (no business row).
+    const shared = businessId === 'chintu-reception' || businessId === 'ivr-agent';
     if (
-      businessId !== 'chintu-reception' &&
+      !shared &&
       !(await prisma.business.findUnique({ where: { id: businessId }, select: { id: true } }))
     ) {
       res.status(404).end();
@@ -76,7 +78,7 @@ export function createAudioPublicRouter(prisma: Pick<PrismaClient, 'business'>):
     res.set('Content-Type', 'audio/wav');
     res.set(
       'Cache-Control',
-      businessId === 'chintu-reception'
+      shared
         ? 'public, max-age=86400, immutable'
         : 'public, max-age=0, must-revalidate',
     );
