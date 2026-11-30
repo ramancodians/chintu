@@ -12,6 +12,18 @@
   `recall_conversation_memory` (`biz:communications:read`), and a 1,500-char MEMORY.md excerpt in the in-app
   Assistant's system context. Manual run: `bun run backend/scripts/daily-memory.ts --business <id> --date <yyyy-mm-dd>`.
   No migration, no new env vars.
+- **Self-Improving Agent (branch `feat/self-improving-agent`, PR open, not deployed).** New ADK agent
+  `backend/modules/self-improve`, the only agent on Claude Opus 5.5 (`anthropic/claude-opus-5.5` via OpenRouter;
+  every other agent stays on DeepSeek, ESLint enforces it). BullMQ sweep nightly at 04:00 Asia/Kolkata (after
+  daily-memory) over businesses active in the last 24h, plus `bun scripts/self-improve.ts <businessId> [--dry-run]`
+  and owner-only `POST /api/self-improve/run`. One Opus call per business (<=30k in / 6k out tokens, ~$0.24 worst
+  case), $10/day budget, tokens + cost logged per run. It edits `skills/SKILLS.md` (now appended to the Assistant
+  prompt), FAQ `BusinessKnowledgeEntry` rows, daily-memory notes and `Business.about`; every change cites verified
+  quotes, sensitive ones (prices, hours, phones, addresses, legal/medical, payments) become owner proposals, safety
+  edits are dropped. Versioned + revertable in `SelfImprovementChange`; MCP `list_self_improvements`,
+  `prepare_self_improvement_revert|approve`; "Chintu learned N things today" note in the owner's INTERNAL thread;
+  `self-improve/LEARNINGS.md` per business feeds reverts/rejections back. Migration
+  `20261130150000_self_improvement` (additive, NOT applied; `deploy.sh` runs `migrate deploy` on deploy).
 - **Chintu calls and messages on your behalf (branch `feat/chintu-calls-messages`, not deployed).** Organiser jobs
   take `deliver: call | whatsapp`: "remind me in 1 hour to get groceries, call me" now phones (or WhatsApps) the
   creator's verified `User.phone` from the business number when the job fires; the in-app message is always kept and
@@ -19,6 +31,18 @@
   person **only by contact-book id** (`modules/contacts`, business-scoped), require `confirmed: true` after the user
   approves recipient + exact words, and go through CallingService / MessagesService so Guardrail recipient, rate-limit
   and quiet-hour checks apply. Organiser runs can use them ("at 5pm call Ravi and tell him his order is ready").
+- **Call agent.md + call-path caching (branch `feat/call-agent-speed`, PR open, not deployed).** New
+  `backend/modules/calling/agent.md` is the one instruction file for every reception call: persona, short-reply
+  rules and a verified CAN / CANNOT capabilities list (PR #6 items kept in a maintainer comment), so "what can you
+  do?" is answered in one or two sentences with no tool call. `calling/agent-prompt.ts` reads it once at module load
+  and memoizes the per-language system prompt; it replaces the old inline `instructions()` in `reception-live.ts`
+  (both the conversation and Gemini Live paths). Trimmed `IVR_USAGE_RULES` (908 → 553 chars), `ask_keypad`
+  description (443 → 292) and the language tool descriptions. New `backend/lib/cache.ts`: in-process LRU in front
+  of Redis (`REDIS_URL`, ioredis like the Organiser), JSON get/set/getOrSet/del with TTLs in `CACHE_TTL`, fails open,
+  disabled under `bun test`, no new env vars. Cached: IVR number → business route (5 min), business exists (10 min),
+  live IVR menu (10 min, invalidated on IVR save), returning-caller greeting TTS (24 h). Number rent/release and
+  business deletion invalidate their keys. The IVR answer webhook now counts the visit and prepares the
+  returning-caller greeting in parallel; the greeting's profile and language reads run in parallel.
 - **Contact book (branch `feat/contact-book`, PR open, not deployed).** New `backend/modules/contacts`: one
   business-scoped lookup over a new `Contact` table (suppliers, vendors, family) plus existing customers and staff,
   without copying customer rows. Ids are `contact:` / `customer:` / `staff:` + row id; phones come back as E.164.

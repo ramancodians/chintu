@@ -5,6 +5,7 @@
  *   ivr.json          the live IVR menu and the latest draft
  * Business ids and clip ids are validated before they touch a path.
  */
+import { cacheKeys, del as cacheDel } from '../../lib/cache';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AUDIO_ROOT } from './config';
@@ -114,5 +115,6 @@ export const audioStore = {
 
   async saveIvr(businessId: string, state: IvrState): Promise<void> {
     await writeJson(path.join(dirFor(businessId), 'ivr.json'), state);
+    await cacheDel(cacheKeys.liveIvr(businessId));
   },
 };
