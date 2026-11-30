@@ -18,6 +18,7 @@ import {
 import { openReceptionIntake, type QueueReceptionDetailsForm } from './reception-intake';
 import { callerAudioToPcm, createAssistantAudioEncoder } from './reception-live-audio';
 import { createReceptionOpeningAudio } from './reception-opening-audio';
+import { pickReceptionFiller, warmReceptionFillers } from './reception-fillers';
 import { createOpenRouterReceptionVoice } from './reception-openrouter';
 import { receptionProfiles } from './reception-profile';
 import { createReceptionUtteranceDetector } from './reception-utterance';
@@ -193,6 +194,7 @@ export function createReceptionLive(
     return;
   }
 
+  if (usesTranscription || usesOpenRouter) void warmReceptionFillers();
   const stream = new URL(STREAM_PATH, publicBaseUrl);
   stream.protocol = 'wss:';
   const model = usesTranscription
@@ -467,6 +469,7 @@ export function createReceptionLive(
           checkpoint: (name) => send({ event: 'checkpoint', streamId, name }),
           clearAudio,
           fail: () => finish('conversation_turn_failed'),
+          filler: pickReceptionFiller,
         });
       }
       if (gateway) {
