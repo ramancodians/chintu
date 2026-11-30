@@ -59,7 +59,7 @@ export function toFormSpec(args: Record<string, unknown>): Record<string, unknow
 }
 
 export const ASK_KEYPAD_DESCRIPTION =
-  'Ask the caller to answer with phone keys (DTMF) instead of speech. Use for every yes/no, confirmation, choice, number, date, amount or rating on a call. Plays the question with auto-generated key lines, collects and validates the keys, retries, and returns {status: answered|no_input|reserved, value, label, digits, attempts}. reserved=opt_out means the caller pressed 9 to stop: honour it. reserved=voice means they pressed * to talk instead.';
+  'Ask the caller to answer on the phone keypad (yes/no, choice, number, date, amount, rating). Plays the question with key lines, validates and retries. Returns {status: answered|no_input|reserved, value, label, digits, attempts}; reserved=opt_out (9) = stop, reserved=voice (*) = talk instead.';
 
 /** Agent-facing view of a KeypadResult. */
 export const toToolResult = (result: KeypadResult) => ({

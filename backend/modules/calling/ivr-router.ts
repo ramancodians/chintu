@@ -9,6 +9,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client';
+import { CACHE_TTL, cacheKeys, getOrSet } from '../../lib/cache';
 import { recordReceptionCall } from './reception-history';
 
 export interface LiveIvr {
@@ -76,19 +77,34 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
     const value = (req.body as Record<string, unknown> | undefined)?.[name] ?? req.query[name];
     return typeof value === 'string' ? value.trim() : '';
   };
-  const businessExists = (id: string) => prisma.business.findUnique({ where: { id }, select: { id: true } });
+  // Cached (lib/cache.ts): these run on every ring and every key press.
+  const businessExists = (id: string) =>
+    getOrSet(cacheKeys.businessExists(id), CACHE_TTL.businessExists, async () =>
+      Boolean(await prisma.business.findUnique({ where: { id }, select: { id: true } })),
+    );
+  const liveIvr = (businessId: string) =>
+    getOrSet(cacheKeys.liveIvr(businessId), CACHE_TTL.liveIvr, () => options.liveIvr(businessId));
+  const numberRoute = (to: string) =>
+    getOrSet(cacheKeys.callNumberRoute(to), CACHE_TTL.callNumberRoute, async () => {
+      const rental = await prisma.businessPhoneNumber.findUnique({
+        where: { phoneNumber: to },
+        select: { businessId: true, status: true },
+      });
+      return rental && (await businessExists(rental.businessId)) ? rental : null;
+    });
 
   router.post('/answer', async (req: Request, res: Response) => {
     const to = field(req, 'To').replace(/^(?!\+)/, '+');
-    const rental = await prisma.businessPhoneNumber.findUnique({
-      where: { phoneNumber: to },
-      select: { businessId: true, status: true },
-    });
-    const number = rental && (await businessExists(rental.businessId)) ? rental : null;
+    const number = await numberRoute(to);
     if (!number && to === options.receptionNumber) {
       res.set('Cache-Control', 'no-store');
       const callUuid = field(req, 'CallUUID');
       const caller = field(req, 'From');
+      // Counting the visit and preparing the returning-caller greeting are independent: run them together.
+      const opening = options.receptionGreeting?.(callUuid, caller).catch(() => {
+        console.warn('[chintu:reception] Could not load the returning caller greeting');
+        return undefined;
+      });
       if (field(req, 'Direction').toLowerCase() === 'inbound') {
         try {
           const visit = await recordReceptionCall(caller, callUuid);
@@ -109,12 +125,9 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
           );
         }
       }
-      const opening = await options.receptionGreeting?.(callUuid, caller).catch(() => {
-        console.warn('[chintu:reception] Could not load the returning caller greeting');
-        return undefined;
-      });
+      const opened = await opening;
       const notice = await options
-        .receptionNotice?.(callUuid, Boolean(opening), caller)
+        .receptionNotice?.(callUuid, Boolean(opened), caller)
         .catch((error: unknown) => {
           console.error(
             '[chintu:reception] Could not prepare recording notice',
@@ -124,16 +137,16 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
       const greeting = `${options.publicBaseUrl}/api/audio/chintu-reception/hello-hi-v1.wav`;
       const reply =
         notice ??
-        (await options.receptionReply?.(callUuid, caller, Boolean(opening))) ??
+        (await options.receptionReply?.(callUuid, caller, Boolean(opened))) ??
         `${play(greeting)}<Hangup/>`;
-      xml(res, (opening ?? '') + reply);
+      xml(res, (opened ?? '') + reply);
       return;
     }
     if (number?.status !== 'ACTIVE') {
       xml(res, '<Hangup reason="rejected"/>');
       return;
     }
-    const ivr = await options.liveIvr(number.businessId);
+    const ivr = await liveIvr(number.businessId);
     if (!ivr) {
       xml(res, '<Hangup reason="rejected"/>');
       return;
@@ -174,7 +187,7 @@ export function createIvrRouter(prisma: PrismaClient, options: IvrRouterOptions)
     const digit = field(req, 'Digits').slice(0, 1);
     const ivr =
       /^[A-Za-z0-9_-]{1,64}$/.test(businessId) && (await businessExists(businessId))
-        ? await options.liveIvr(businessId)
+        ? await liveIvr(businessId)
         : null;
     if (!ivr) {
       xml(res, '<Hangup/>');

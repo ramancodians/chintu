@@ -12,6 +12,7 @@
  */
 import { Prisma } from '../../generated/prisma/client';
 import type { BusinessPhoneNumber, PrismaClient } from '../../generated/prisma/client';
+import { cacheKeys, del as cacheDel } from '../../lib/cache';
 import { getBusinessPlanEntitlement } from '../payments';
 import {
   companyNumberConfig,
@@ -259,6 +260,7 @@ export class PhoneNumberService {
         where: { id: row.id },
         data: { phoneNumber: rented, status: 'ACTIVE', activatedAt: new Date() },
       });
+      await cacheDel(cacheKeys.callNumberRoute(chosen.number), cacheKeys.callNumberRoute(rented));
       return { number: phoneNumberView(row), created: true };
     } catch (error) {
       console.error('[calling/numbers] purchase failed', error);
@@ -293,6 +295,7 @@ export class PhoneNumberService {
       );
     }
     await this.prisma.businessPhoneNumber.delete({ where: { id: row.id } });
+    await cacheDel(cacheKeys.callNumberRoute(row.phoneNumber));
     return { released: true };
   }
 }

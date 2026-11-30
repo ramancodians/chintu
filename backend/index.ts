@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { warmCache } from './lib/cache';
 import express from 'express';
 import type { Request, Response } from 'express';
 import helmet from 'helmet';
@@ -375,6 +376,8 @@ async function main() {
       ? configuredReceptionNumber
       : undefined;
   const publicBaseUrl = resolveMcpConfig().baseUrl;
+  // Open the shared cache's Redis connection now so the first ring doesn't pay for it (lib/cache.ts).
+  warmCache();
   const receptionRecording = receptionNumber ? createReceptionRecording({ publicBaseUrl }) : undefined;
   const receptionLive = receptionNumber
     ? createReceptionLive(publicBaseUrl, {

@@ -9,6 +9,18 @@
   person **only by contact-book id** (`modules/contacts`, business-scoped), require `confirmed: true` after the user
   approves recipient + exact words, and go through CallingService / MessagesService so Guardrail recipient, rate-limit
   and quiet-hour checks apply. Organiser runs can use them ("at 5pm call Ravi and tell him his order is ready").
+- **Call agent.md + call-path caching (branch `feat/call-agent-speed`, PR open, not deployed).** New
+  `backend/modules/calling/agent.md` is the one instruction file for every reception call: persona, short-reply
+  rules and a verified CAN / CANNOT capabilities list (PR #6 items kept in a maintainer comment), so "what can you
+  do?" is answered in one or two sentences with no tool call. `calling/agent-prompt.ts` reads it once at module load
+  and memoizes the per-language system prompt; it replaces the old inline `instructions()` in `reception-live.ts`
+  (both the conversation and Gemini Live paths). Trimmed `IVR_USAGE_RULES` (908 → 553 chars), `ask_keypad`
+  description (443 → 292) and the language tool descriptions. New `backend/lib/cache.ts`: in-process LRU in front
+  of Redis (`REDIS_URL`, ioredis like the Organiser), JSON get/set/getOrSet/del with TTLs in `CACHE_TTL`, fails open,
+  disabled under `bun test`, no new env vars. Cached: IVR number → business route (5 min), business exists (10 min),
+  live IVR menu (10 min, invalidated on IVR save), returning-caller greeting TTS (24 h). Number rent/release and
+  business deletion invalidate their keys. The IVR answer webhook now counts the visit and prepares the
+  returning-caller greeting in parallel; the greeting's profile and language reads run in parallel.
 - **Contact book (branch `feat/contact-book`, PR open, not deployed).** New `backend/modules/contacts`: one
   business-scoped lookup over a new `Contact` table (suppliers, vendors, family) plus existing customers and staff,
   without copying customer rows. Ids are `contact:` / `customer:` / `staff:` + row id; phones come back as E.164.
