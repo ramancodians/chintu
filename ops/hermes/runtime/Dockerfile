@@ -13,7 +13,7 @@ COPY --chmod=0444 ops/hermes/runtime/runtime.py /opt/chintu-runtime/runtime.py
 COPY --chmod=0444 ops/hermes/SOUL.md /opt/chintu-runtime/SOUL.md
 COPY --chmod=0444 ops/hermes/skills/chintu-reception/SKILL.md /opt/chintu-runtime/chintu-reception.md
 COPY --chmod=0444 ops/hermes/skills/chintu-forms/SKILL.md /opt/chintu-runtime/chintu-forms.md
-LABEL com.chintu.hermes.runtime="1"
+LABEL com.chintu.hermes.runtime="2"
 USER 10000:10000
 ENTRYPOINT ["/opt/hermes/.venv/bin/python", "/opt/chintu-runtime/runtime.py"]
 CMD []

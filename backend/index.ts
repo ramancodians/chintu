@@ -344,7 +344,7 @@ async function main() {
         speak: synthesizeReceptionSpeech,
         queueDetailsForm: chintuWhatsApp?.queueDetailsForm,
         businessReception: businessHermesRuntime
-          ? createBusinessReceptionDialogue(prisma, businessHermesRuntime.resolve, businessFormWhatsApp.handoff)
+          ? createBusinessReceptionDialogue(prisma, businessHermesRuntime.resolveCustomer, businessFormWhatsApp.handoff)
           : undefined,
         businessUse: businessHermesRuntime
           ? {
@@ -389,8 +389,8 @@ async function main() {
               kind: 'CALL',
             });
             if (admission.status !== 'reserved') return undefined;
-            const runtime = await businessHermesRuntime.resolve(route);
-            if (!runtime || !(await hasNoEnabledHermesToolsets(runtime))) return undefined;
+            const runtime = await businessHermesRuntime.resolveCustomer(route);
+            if (!runtime?.socketPath || !(await hasNoEnabledHermesToolsets(runtime))) return undefined;
             return receptionLive.businessStreamXml(route, callId, admission.use, callerNumber);
           }
         : undefined,

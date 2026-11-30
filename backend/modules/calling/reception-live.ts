@@ -315,6 +315,7 @@ export function createReceptionLive(
     let recorder: Recorder | undefined;
     let businessCallPending: Promise<BusinessReceptionCallSession | undefined> | undefined;
     let businessCall: BusinessReceptionCallSession | undefined;
+    let businessDialogue: ReceptionDialogue | undefined;
     let businessRecordingConsent: ReturnType<typeof withBusinessRecordingConsent> | undefined;
     let recordingStarting = false;
     let declined = false;
@@ -390,6 +391,7 @@ export function createReceptionLive(
         );
       else trackFinalizer(releaseBusinessUse(), 'business_use_release_failed');
       transcription?.abort();
+      businessDialogue?.close?.();
       conversation?.close();
       try {
         session?.close();
@@ -537,7 +539,11 @@ export function createReceptionLive(
           businessGateway,
           ticket.callerNumber ?? undefined,
         );
-        if (ended) return;
+        if (ended) {
+          dialogue?.close?.();
+          return;
+        }
+        businessDialogue = dialogue ?? undefined;
         if (!dialogue || !businessGateway || !businessVoice) return finish('business_reception_unavailable');
         businessCall = await businessCallPending;
         if (ended) return;

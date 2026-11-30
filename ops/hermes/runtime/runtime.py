@@ -2,11 +2,14 @@
 
 import asyncio
 from contextlib import suppress
+import ctypes
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import resource
+import runpy
 import signal
 import socket
 import stat
@@ -22,6 +25,7 @@ STATE = Path("/opt/data")
 IPC = Path("/run/chintu-ipc")
 ASSETS = Path(__file__).resolve().parent
 BUNDLED_SKILLS_MARKER = ".no-bundled-skills"
+LANE_ENV = "CHINTU_HERMES_LANE"
 MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*/[a-zA-Z0-9][a-zA-Z0-9_.:-]*")
 
 
@@ -100,6 +104,45 @@ def parse_model_routes(raw, default):
     return {alias: {"model": model} for alias, model in routes.items()}
 
 
+def verify_customer_mounts():
+    mounts = {}
+    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+        before, after = line.split(" - ", 1)
+        fields = before.split()
+        mounts[fields[4]] = (after.split()[0], set(fields[5].split(",")))
+    if "ro" not in mounts.get("/", (None, set()))[1]:
+        raise RuntimeError("Customer runtime requires a read-only root filesystem")
+    for mount in (STATE, Path("/tmp")):
+        filesystem, options = mounts.get(str(mount), (None, set()))
+        if filesystem != "tmpfs" or not {"rw", "nosuid", "nodev", "noexec"} <= options:
+            raise RuntimeError("Customer runtime requires dedicated temporary storage")
+    state = STATE.lstat()
+    if (state.st_uid, state.st_gid) != (10000, 10000) or stat.S_IMODE(state.st_mode) != 0o700:
+        raise RuntimeError("Customer runtime requires private temporary storage")
+
+
+def verify_customer_swap():
+    # With a private cgroup-v2 namespace a root group points at this container's
+    # own accounting and limits. Check the enforced setting, not Docker's request.
+    with suppress(OSError):
+        groups = Path("/proc/self/cgroup").read_text().splitlines()
+        if "0::/" in groups and Path("/sys/fs/cgroup/memory.swap.max").read_text().strip() == "0":
+            return
+    swaps = Path("/proc/swaps").read_text().splitlines()
+    if len(swaps) != 1 or not swaps[0].startswith("Filename"):
+        raise RuntimeError("Customer runtime requires swap to be disabled")
+
+
+def disable_customer_core_dumps():
+    if resource.getrlimit(resource.RLIMIT_CORE) != (0, 0):
+        raise RuntimeError("Customer runtime requires a zero core-dump limit")
+    # Linux may ignore RLIMIT_CORE for a host pipe-based core collector. Mark
+    # both the relay and its gateway process non-dumpable after each exec.
+    set_dumpable = 4  # Linux PR_SET_DUMPABLE
+    if ctypes.CDLL(None, use_errno=True).prctl(set_dumpable, 0, 0, 0, 0) != 0:
+        raise RuntimeError("Customer runtime cannot disable process dumps")
+
+
 def configure(home, model, model_routes):
     home.mkdir(mode=0o700, exist_ok=True)
     home_info = home.lstat()
@@ -133,6 +176,7 @@ def configure(home, model, model_routes):
             "context_length": 65536,
         },
         "memory": {"memory_enabled": False, "user_profile_enabled": False},
+        "sessions": {"write_json_snapshots": False},
         "skills": {"external_dirs": [], "inline_shell": False},
         "curator": {"enabled": False},
         "kanban": {"dispatch_in_gateway": False},
@@ -141,14 +185,23 @@ def configure(home, model, model_routes):
     replace_text(home / "config.yaml", json.dumps(settings) + "\n")
 
 
-def gateway_environment(home, gateway_key, model_key):
+def gateway_environment(home, gateway_key, model_key, lane):
     return {
         "PATH": "/opt/hermes/.venv/bin:/usr/bin:/bin",
         "LANG": "C.UTF-8",
         "HOME": str(home),
+        "XDG_CACHE_HOME": str(home / "xdg-cache"),
+        "XDG_CONFIG_HOME": str(home / "xdg-config"),
+        "XDG_DATA_HOME": str(home / "xdg-data"),
+        "XDG_STATE_HOME": str(home / "xdg-state"),
+        "XDG_RUNTIME_DIR": str(home / "xdg-runtime"),
+        "TMPDIR": "/tmp",
+        "TEMP": "/tmp",
+        "TMP": "/tmp",
         "HERMES_HOME": str(home),
         "HERMES_DISABLE_LAZY_INSTALLS": "1",
         "HERMES_WRITE_SAFE_ROOT": str(home),
+        "HERMES_DUMP_REQUEST_STDOUT": "0",
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUNBUFFERED": "1",
         "API_SERVER_ENABLED": "true",
@@ -156,10 +209,11 @@ def gateway_environment(home, gateway_key, model_key):
         "API_SERVER_PORT": str(GATEWAY_PORT),
         "API_SERVER_KEY": gateway_key,
         "CHINTU_HERMES_MODEL_KEY": model_key,
+        LANE_ENV: lane,
     }
 
 
-async def serve(home, gateway_key, model_key):
+async def serve(home, gateway_key, model_key, lane):
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
@@ -187,15 +241,18 @@ async def serve(home, gateway_key, model_key):
             # is private, and both endpoints also require instance bearer keys.
             gateway_socket.chmod(0o666)
             ingress_server = await asyncio.start_unix_server(ingress_relay.accept, sock=ingress_socket)
+            if lane == "customer":
+                command = [str(Path(__file__).resolve()), "--customer-gateway"]
+                stdio = {"stdout": asyncio.subprocess.DEVNULL, "stderr": asyncio.subprocess.DEVNULL}
+            else:
+                command = ["-m", "hermes_cli.main", "gateway", "run", "--quiet"]
+                stdio = {}
             gateway = await asyncio.create_subprocess_exec(
                 sys.executable,
-                "-m",
-                "hermes_cli.main",
-                "gateway",
-                "run",
-                "--quiet",
+                *command,
                 cwd=home,
-                env=gateway_environment(home, gateway_key, model_key),
+                env=gateway_environment(home, gateway_key, model_key, lane),
+                **stdio,
             )
             shutdown = asyncio.create_task(stop.wait())
             finished = asyncio.create_task(gateway.wait())
@@ -239,13 +296,26 @@ def main():
         return 1
     os.umask(0o077)
     try:
+        lane = os.environ.get(LANE_ENV, "workspace")
+        if lane not in ("workspace", "customer"):
+            raise RuntimeError("Unknown Hermes runtime lane")
+        if sys.argv[1:] == ["--customer-gateway"] and lane == "customer":
+            disable_customer_core_dumps()
+            sys.argv[1:] = ["gateway", "run", "--quiet"]
+            runpy.run_module("hermes_cli.main", run_name="__main__", alter_sys=True)
+            return 0
+        if lane == "customer":
+            verify_customer_mounts()
+            verify_customer_swap()
+            disable_customer_core_dumps()
+        else:
+            marker = (STATE / ".chintu-volume-v1").lstat()
+            if not stat.S_ISREG(marker.st_mode) or (marker.st_uid, marker.st_gid) != (10000, 10000):
+                raise RuntimeError("Unexpected Hermes data volume")
         gateway_key = os.environ["CHINTU_HERMES_GATEWAY_KEY"]
         model_key = os.environ["CHINTU_HERMES_MODEL_KEY"]
         model = os.environ["CHINTU_HERMES_MODEL"]
         model_routes = parse_model_routes(os.environ["CHINTU_HERMES_MODEL_ROUTES"], model)
-        marker = (STATE / ".chintu-volume-v1").lstat()
-        if not stat.S_ISREG(marker.st_mode) or (marker.st_uid, marker.st_gid) != (10000, 10000):
-            raise RuntimeError("Unexpected Hermes data volume")
         home = STATE / "profile"
         lock_path = STATE / ".chintu-gateway.lock"
         lock = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -254,7 +324,8 @@ def main():
             # write the same profile or SQLite state while its predecessor is alive.
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             configure(home, model, model_routes)
-            return asyncio.run(serve(home, gateway_key, model_key))
+            (home / "xdg-runtime").mkdir(mode=0o700, exist_ok=True)
+            return asyncio.run(serve(home, gateway_key, model_key, lane))
         finally:
             os.close(lock)
     except (OSError, KeyError, ValueError, RuntimeError) as error:

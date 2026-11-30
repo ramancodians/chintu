@@ -68,13 +68,12 @@ export type SpeakReceptionText = (
   language?: ChintuLanguage,
 ) => Promise<Int16Array>;
 
-export type ReceptionDialogue = (
-  transcript: string,
-  language: ChintuLanguage | undefined,
-  signal: AbortSignal,
-) => Promise<
-  string | { text: string; language: ChintuLanguage; selectLanguage?: boolean; onPlayed?: () => void }
->;
+export interface ReceptionDialogue {
+  (transcript: string, language: ChintuLanguage | undefined, signal: AbortSignal): Promise<
+    string | { text: string; language: ChintuLanguage; selectLanguage?: boolean; onPlayed?: () => void }
+  >;
+  close?(): void;
+}
 
 type ConversationProvider =
   | { openRouter: ReturnType<typeof createOpenRouterClient>; apiKey?: never; model?: never }
@@ -389,11 +388,11 @@ export function createReceptionConversation(options: Options) {
       if (!pcm.length) throw new Error('Speech provider returned no conversation audio');
       const audio = phonePcmToMuLaw(pcm);
       if (transcript && !intakeSpeech) {
-        history.push({ role: 'user', content: transcript });
+        if (!options.respondToTranscript) history.push({ role: 'user', content: transcript });
         unansweredTranscript = '';
         unansweredLanguage = undefined;
       }
-      if (!intakeSpeech) history.push({ role: 'assistant', content: reply });
+      if (!intakeSpeech && !options.respondToTranscript) history.push({ role: 'assistant', content: reply });
       if (greeting) greeted = true;
       if (history.length > HISTORY_TURNS * 2) history.splice(0, 2);
       playingUntil = Math.max(playingUntil, Date.now()) + audio.length / 8;
@@ -440,6 +439,9 @@ export function createReceptionConversation(options: Options) {
     close() {
       closed = true;
       current?.abort();
+      history.length = 0;
+      pendingCheckpoint = undefined;
+      unansweredTranscript = '';
     },
   };
 }

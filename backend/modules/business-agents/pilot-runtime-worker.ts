@@ -19,12 +19,15 @@ export function startBusinessAgentPilotWorker(
   async function poll() {
     for (const profile of await directory.list()) {
       if (stopped) break;
+      const runtime = await directory.resolve(profile);
+      if (!runtime || runtime.socketPath || stopped) continue;
       const lease = await claimBusinessAgent(db, { profile });
       if (!lease) continue;
-      const runtime = await directory.resolve(profile);
-      const ready = runtime && (await hasNoEnabledHermesToolsets(runtime));
+      const resolved = await directory.resolve(profile);
+      const ready =
+        sameHermesRuntime(runtime, resolved) && !stopped && (await hasNoEnabledHermesToolsets(runtime));
       const currentRuntime = ready && !stopped ? await directory.resolve(profile) : null;
-      if (runtime && sameHermesRuntime(runtime, currentRuntime)) await completeBusinessAgent(db, lease);
+      if (!stopped && sameHermesRuntime(runtime, currentRuntime)) await completeBusinessAgent(db, lease);
       else await failBusinessAgent(db, lease);
     }
   }

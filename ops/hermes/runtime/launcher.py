@@ -1,4 +1,4 @@
-"""Run one generation-scoped Chintu Hermes gateway on the local Linux daemon."""
+"""Run a generation-scoped Chintu Hermes gateway on the local Linux daemon."""
 
 import argparse
 import json
@@ -13,9 +13,13 @@ from uuid import UUID
 PREFIX = "com.chintu.hermes."
 OWNER = {PREFIX + "managed": "1"}
 IMAGE_LABEL = PREFIX + "runtime"
+IMAGE_VERSION = "2"
 STATE_MOUNT = "/opt/data"
 IPC_MOUNT = "/run/chintu-ipc"
 RUNTIME_UID = "10000:10000"
+TEMP_TMPFS = "rw,nodev,nosuid,noexec,size=64m,mode=1777"
+CUSTOMER_TMPFS = "rw,nodev,nosuid,noexec,size=64m,mode=0700,uid=10000,gid=10000"
+LANE_ENV = "CHINTU_HERMES_LANE"
 KEYS = ("CHINTU_HERMES_GATEWAY_KEY", "CHINTU_HERMES_MODEL_KEY")
 MODEL_ROUTES_ENV = "CHINTU_HERMES_MODEL_ROUTES"
 PROFILE = re.compile(r"chintu-business-[a-f0-9]{32}")
@@ -52,11 +56,15 @@ def require_labels(actual, expected, subject):
 
 
 def container_identity(args):
-    return {**labels_for(args.profile, args.generation), PREFIX + "instance": args.instance}
+    labels = {**labels_for(args.profile, args.generation), PREFIX + "instance": args.instance}
+    if args.lane == "customer":
+        labels[PREFIX + "lane"] = args.lane
+    return labels
 
 
-def container_name(instance):
-    return "chintu-hermes-" + instance
+def container_name(args):
+    suffix = "-customer" if args.lane == "customer" else ""
+    return "chintu-hermes-" + args.instance + suffix
 
 
 def volume_name(profile, generation):
@@ -121,7 +129,7 @@ def ensure_volume(name, labels):
 
 
 def stop(args):
-    name = container_name(args.instance)
+    name = container_name(args)
     existing = inspect_container(name)
     if existing is None:
         return
@@ -134,6 +142,48 @@ def stop(args):
     docker("container", "rm", identifier, missing="No such container:")
 
 
+def verify_customer_storage(container, mounts):
+    host = container["HostConfig"]
+    if (
+        host.get("Tmpfs") != {"/tmp": TEMP_TMPFS, STATE_MOUNT: CUSTOMER_TMPFS}
+        or not host.get("ReadonlyRootfs")
+        or host.get("LogConfig", {}).get("Type") != "none"
+        or host.get("CgroupnsMode") != "private"
+        or host.get("Memory", 0) <= 0
+        or host.get("MemorySwap") != host["Memory"]
+        or {"Name": "core", "Hard": 0, "Soft": 0} not in (host.get("Ulimits") or [])
+        or any(
+            mount["Type"] != "tmpfs" or destination not in (STATE_MOUNT, "/tmp")
+            for destination, mount in mounts.items()
+            if destination != IPC_MOUNT
+        )
+    ):
+        raise LauncherError("Customer runtime requires private RAM-only storage and no retained logs")
+
+
+def verify_container(args, container, image_id):
+    config = container["Config"]
+    require_labels(config.get("Labels"), container_identity(args), "Container")
+    mounts = {item["Destination"]: item for item in container["Mounts"]}
+    ipc = mounts.get(IPC_MOUNT, {})
+    identifier = container["Id"]
+    if (
+        not re.fullmatch(r"[a-f0-9]{64}", identifier)
+        or container["Image"] != image_id
+        or config.get("User") != RUNTIME_UID
+        or f"{LANE_ENV}={args.lane}" not in (config.get("Env") or [])
+        or container["HostConfig"]["NetworkMode"] != "none"
+        or ipc.get("Type") != "bind"
+        or ipc.get("Source") != str(args.ipc)
+    ):
+        raise LauncherError("Existing instance does not match the requested container")
+    if args.lane == "customer":
+        verify_customer_storage(container, mounts)
+    elif mounts.get(STATE_MOUNT, {}).get("Name") != volume_name(args.profile, args.generation):
+        raise LauncherError("Workspace volume does not match the runtime identity")
+    return identifier
+
+
 def start(args):
     require_runtime_keys()
     if not os.environ.get(MODEL_ROUTES_ENV):
@@ -144,38 +194,43 @@ def start(args):
     [image] = json.loads(docker("image", "inspect", args.image))
     config = image["Config"]
     if (
-        (config.get("Labels") or {}).get(IMAGE_LABEL) != "1"
+        (config.get("Labels") or {}).get(IMAGE_LABEL) != IMAGE_VERSION
         or config.get("User") != RUNTIME_UID
         or set(config.get("Volumes") or {}) != {STATE_MOUNT}
     ):
         raise LauncherError("Image does not implement the Chintu runtime contract")
 
-    name = container_name(args.instance)
-    volume = volume_name(args.profile, args.generation)
+    name = container_name(args)
     labels = container_identity(args)
     existing = inspect_container(name)
     if existing is not None:
-        require_labels(existing["Config"].get("Labels"), labels, "Container")
-        mounts = {item["Destination"]: item for item in existing["Mounts"]}
-        if (
-            existing["Image"] != image["Id"]
-            or existing["Config"].get("User") != RUNTIME_UID
-            or existing["HostConfig"]["NetworkMode"] != "none"
-            or mounts.get(IPC_MOUNT, {}).get("Source") != str(args.ipc)
-            or mounts.get(STATE_MOUNT, {}).get("Name") != volume
-            or not existing["State"]["Running"]
-        ):
-            raise LauncherError("Existing instance does not match the requested running container")
+        verify_container(args, existing, image["Id"])
+        if not existing["State"]["Running"]:
+            raise LauncherError("Existing instance is stopped")
         return
 
     if os.path.lexists(args.ipc / "gateway.sock"):
         raise LauncherError("Expected an unused gateway socket path")
-    ensure_volume(volume, labels_for(args.profile, args.generation))
+    if args.lane == "customer":
+        storage_args = (
+            f"--tmpfs={STATE_MOUNT}:{CUSTOMER_TMPFS}",
+            "--log-driver=none",
+            "--cgroupns=private",
+            "--ulimit=core=0:0",
+        )
+    else:
+        volume = volume_name(args.profile, args.generation)
+        ensure_volume(volume, labels_for(args.profile, args.generation))
+        storage_args = (
+            f"--mount=type=volume,source={volume},target={STATE_MOUNT}",
+            "--log-driver=local",
+            "--log-opt=max-size=10m",
+            "--log-opt=max-file=2",
+        )
 
     docker(
         "container",
-        "run",
-        "--detach",
+        "create",
         "--pull=never",
         "--name=" + name,
         "--user=" + RUNTIME_UID,
@@ -189,17 +244,20 @@ def start(args):
         "--cpus=1",
         "--init",
         "--restart=no",
-        "--log-driver=local",
-        "--log-opt=max-size=10m",
-        "--log-opt=max-file=2",
-        "--tmpfs=/tmp:rw,nodev,nosuid,noexec,size=64m,mode=1777",
+        f"--tmpfs=/tmp:{TEMP_TMPFS}",
         f"--mount=type=bind,source={args.ipc},target={IPC_MOUNT},bind-propagation=rprivate",
-        f"--mount=type=volume,source={volume},target={STATE_MOUNT}",
+        *storage_args,
         *[f"--label={key}={value}" for key, value in labels.items()],
         *[f"--env={key}" for key in (*KEYS, MODEL_ROUTES_ENV)],
         f"--env=CHINTU_HERMES_MODEL={args.model}",
+        f"--env={LANE_ENV}={args.lane}",
         args.image,
     )
+    created = inspect_container(name)
+    if created is None:
+        raise LauncherError("Created runtime is unavailable")
+    identifier = verify_container(args, created, image["Id"])
+    docker("container", "start", identifier)
 
 
 def parse_args(argv):
@@ -210,6 +268,7 @@ def parse_args(argv):
         action.add_argument("--instance", required=True)
         action.add_argument("--profile", required=True)
         action.add_argument("--generation", required=True, type=int)
+        action.add_argument("--lane", choices=("workspace", "customer"), default="workspace")
         if command == "start":
             action.add_argument("--image", required=True)
             action.add_argument("--ipc", required=True, type=Path)

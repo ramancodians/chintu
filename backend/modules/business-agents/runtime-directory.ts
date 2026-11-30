@@ -5,6 +5,7 @@ import type { HermesRuntime } from './hermes-client';
 import type { BusinessReceptionRoute } from './reception-route';
 
 const maxManifestBytes = 64 * 1024;
+const maxRuntimeBindings = 128;
 const runtimeBinding = z
   .object({
     profileName: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
@@ -17,19 +18,26 @@ const runtimeBinding = z
   })
   .strict();
 const runtimeEntry = z.union([
-  runtimeBinding.extend({ url: z.string().min(1).max(2_048) }),
   runtimeBinding.extend({
+    lane: z.literal('workspace').default('workspace'),
+    url: z.string().min(1).max(2_048),
+  }),
+  runtimeBinding.extend({
+    lane: z.enum(['workspace', 'customer']),
     socketPath: z
       .string()
       .regex(/^\/(?:[a-zA-Z0-9_-]+\/)+gateway\.sock$/)
       .max(103),
   }),
 ]);
-const manifest = z.object({ runtimes: z.array(runtimeEntry).max(128) }).strict();
+const manifest = z.object({ runtimes: z.array(runtimeEntry).max(maxRuntimeBindings * 2) }).strict();
 const originUrl = /^https?:\/\/[^/?#\\@%\s]+\/?$/i;
 const loopbackHttpUrl = /^http:\/\/(?:127\.0\.0\.1|\[::1\])(?::\d{1,5})?\/?$/i;
 type RuntimeBinding = Pick<BusinessReceptionRoute, 'profileName' | 'generation'>;
-type RuntimeDirectoryEntry = RuntimeBinding & HermesRuntime;
+type RuntimeLane = 'workspace' | 'customer';
+type RuntimeDirectoryEntry = RuntimeBinding & HermesRuntime & { lane: RuntimeLane };
+
+const profileBinding = ({ profileName, generation }: RuntimeBinding) => `${profileName}:${generation}`;
 
 async function readManifest(filePath: string): Promise<unknown> {
   const file = await open(filePath, constants.O_RDONLY | constants.O_NONBLOCK);
@@ -52,7 +60,7 @@ async function readManifest(filePath: string): Promise<unknown> {
   }
 }
 
-/** Resolve current call bindings from an operator-owned pilot manifest. */
+/** Resolve owner and customer runtimes from the operator-owned manifest. */
 export function businessHermesRuntimeDirectory(filePath: string) {
   async function readEntries(): Promise<RuntimeDirectoryEntry[]> {
     try {
@@ -60,7 +68,9 @@ export function businessHermesRuntimeDirectory(filePath: string) {
       if (!parsed.success) return [];
 
       const bindings = new Set<string>();
-      const origins = new Set<string>();
+      const profiles = new Set<string>();
+      const managedWorkspaces = new Set<string>();
+      const locations = new Set<string>();
       const keys = new Set<string>();
       const entries: RuntimeDirectoryEntry[] = [];
       for (const entry of parsed.data.runtimes) {
@@ -74,19 +84,29 @@ export function businessHermesRuntimeDirectory(filePath: string) {
           transport = { endpoint };
         }
 
-        const binding = `${entry.profileName}:${entry.generation}`;
+        const profile = profileBinding(entry);
+        const binding = `${profile}:${entry.lane}`;
         const location = transport.socketPath ?? transport.endpoint.origin;
-        if (bindings.has(binding) || origins.has(location) || keys.has(entry.apiKey)) return [];
+        if (bindings.has(binding) || locations.has(location) || keys.has(entry.apiKey)) return [];
 
         bindings.add(binding);
-        origins.add(location);
+        profiles.add(profile);
+        locations.add(location);
         keys.add(entry.apiKey);
+        if (entry.lane === 'workspace' && transport.socketPath) managedWorkspaces.add(profile);
         entries.push({
           profileName: entry.profileName,
           generation: entry.generation,
+          lane: entry.lane,
           ...transport,
           apiKey: entry.apiKey,
         });
+      }
+      if (
+        profiles.size > maxRuntimeBindings ||
+        entries.some((entry) => entry.lane === 'customer' && !managedWorkspaces.has(profileBinding(entry)))
+      ) {
+        return [];
       }
       return entries;
     } catch {
@@ -94,19 +114,29 @@ export function businessHermesRuntimeDirectory(filePath: string) {
     }
   }
 
+  async function resolveLane(
+    { profileName, generation }: RuntimeBinding,
+    lane: RuntimeLane,
+  ): Promise<HermesRuntime | null> {
+    const entry = (await readEntries()).find(
+      (item) => item.profileName === profileName && item.generation === generation && item.lane === lane,
+    );
+    if (!entry) return null;
+    const { endpoint, apiKey, socketPath } = entry;
+    return { endpoint, apiKey, ...(socketPath ? { socketPath } : {}) };
+  }
+
   return {
-    async resolve({ profileName, generation }: RuntimeBinding): Promise<HermesRuntime | null> {
-      const entry = (await readEntries()).find(
-        (item) => item.profileName === profileName && item.generation === generation,
-      );
-      if (!entry) return null;
-      const { endpoint, apiKey, socketPath } = entry;
-      return { endpoint, apiKey, ...(socketPath ? { socketPath } : {}) };
+    resolve(profile: RuntimeBinding) {
+      return resolveLane(profile, 'workspace');
+    },
+    resolveCustomer(profile: RuntimeBinding) {
+      return resolveLane(profile, 'customer');
     },
     async list(): Promise<RuntimeBinding[]> {
       // The application only claims operator-supplied HTTP pilots. The host supervisor owns socket-backed leases.
       return (await readEntries())
-        .filter((entry) => !entry.socketPath)
+        .filter((entry) => entry.lane === 'workspace' && !entry.socketPath)
         .map(({ profileName, generation }) => ({ profileName, generation }));
     },
   };
