@@ -2,6 +2,13 @@
 
 ## 2026-11-30
 
+- **Chintu calls and messages on your behalf (branch `feat/chintu-calls-messages`, not deployed).** Organiser jobs
+  take `deliver: call | whatsapp`: "remind me in 1 hour to get groceries, call me" now phones (or WhatsApps) the
+  creator's verified `User.phone` from the business number when the job fires; the in-app message is always kept and
+  records a failed call/send. New `modules/on-behalf`: Assistant tools `call_contact` and `message_contact` reach a
+  person **only by contact-book id** (`modules/contacts`, business-scoped), require `confirmed: true` after the user
+  approves recipient + exact words, and go through CallingService / MessagesService so Guardrail recipient, rate-limit
+  and quiet-hour checks apply. Organiser runs can use them ("at 5pm call Ravi and tell him his order is ready").
 - **Phone reply latency quick fix.** Prod recordings showed a 7.9 s median (p90 14 s) gap between the caller
   finishing and Chintu speaking, because the whole reply (up to 600 chars) was synthesized in one blocking TTS
   request before any audio played. `reception-conversation.ts` now splits the reply into up to 4 sentence chunks

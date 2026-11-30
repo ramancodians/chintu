@@ -32,7 +32,8 @@ export class OrganiserError extends Error {
   }
 }
 
-export const DELIVER_CHANNELS = ['internal', 'local'] as const;
+/** internal = in-app message; call / whatsapp = also phone or WhatsApp the creator's verified number; local = run log only. */
+export const DELIVER_CHANNELS = ['internal', 'call', 'whatsapp', 'local'] as const;
 export type DeliverChannel = (typeof DELIVER_CHANNELS)[number];
 
 export interface JobInput {
@@ -58,6 +59,8 @@ export interface DeliverInput {
   businessId: string;
   userId: string;
   jobId: string;
+  runId: string;
+  channel: Exclude<DeliverChannel, 'local'>;
   jobName: string;
   text: string;
 }
@@ -347,9 +350,18 @@ async function executeRun(rt: Runtime, job: ScheduledJob, trigger: 'schedule' | 
     status = 'ERROR';
     error = e instanceof Error ? e.message : String(e);
   }
-  if (status === 'OK' && output && job.deliver === 'internal' && rt.deliver) {
+  const channel = (DELIVER_CHANNELS as readonly string[]).includes(job.deliver) ? (job.deliver as DeliverChannel) : 'internal';
+  if (status === 'OK' && output && channel !== 'local' && rt.deliver) {
     try {
-      await rt.deliver({ businessId: job.businessId, userId: job.createdByUserId, jobId: job.id, jobName: job.name, text: output });
+      await rt.deliver({
+        businessId: job.businessId,
+        userId: job.createdByUserId,
+        jobId: job.id,
+        runId: run.id,
+        channel,
+        jobName: job.name,
+        text: output,
+      });
       delivered = true;
     } catch (e) {
       error = `Delivery failed: ${e instanceof Error ? e.message : String(e)}`;

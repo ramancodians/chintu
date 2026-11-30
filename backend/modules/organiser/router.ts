@@ -3,6 +3,8 @@ import type { PrismaClient } from '../../generated/prisma/client';
 import { requireUserAuth, type UserAuthedRequest } from '../../middleware/user-auth';
 import {
   createJob,
+  DELIVER_CHANNELS,
+  type DeliverChannel,
   deleteJob,
   getJob,
   listJobs,
@@ -13,6 +15,9 @@ import {
   serializeRun,
   updateJob,
 } from './service';
+
+const deliverChannel = (v: unknown) =>
+  (DELIVER_CHANNELS as readonly unknown[]).includes(v) ? (v as DeliverChannel) : undefined;
 
 /**
  * Mounted at /api/organiser (signed-in users). The business is always the caller's own (User.businessId).
@@ -66,7 +71,7 @@ export function createOrganiserRouter(prisma: PrismaClient, jwtSecret: string): 
         schedule: str(b.schedule) ?? '',
         timezone: str(b.timezone),
         maxRuns: typeof b.max_runs === 'number' ? b.max_runs : null,
-        deliver: b.deliver === 'local' ? 'local' : 'internal',
+        deliver: deliverChannel(b.deliver) ?? 'internal',
       });
       return { job: serializeJob(job) };
     }),
@@ -88,7 +93,7 @@ export function createOrganiserRouter(prisma: PrismaClient, jwtSecret: string): 
         schedule: str(b.schedule),
         timezone: str(b.timezone),
         maxRuns: typeof b.max_runs === 'number' || b.max_runs === null ? (b.max_runs as number | null) : undefined,
-        deliver: b.deliver === 'local' || b.deliver === 'internal' ? b.deliver : undefined,
+        deliver: deliverChannel(b.deliver),
         status: b.status === 'PAUSED' || b.status === 'ACTIVE' ? b.status : undefined,
       });
       return { job: serializeJob(job) };

@@ -66,7 +66,9 @@ const schemas = {
       schedule: z.string().trim().min(1).max(100).describe(SCHEDULE_DESC),
       timezone: z.string().trim().min(1).max(64).optional().describe('IANA timezone; defaults to the business.'),
       max_runs: z.number().int().min(1).max(10_000).optional().describe('Stop after N runs (recurring only).'),
-      deliver: z.enum(DELIVER_CHANNELS).optional().describe('internal = message the creator (default); local = run log only.'),
+      deliver: z.enum(DELIVER_CHANNELS).optional().describe(
+        'internal = in-app message to the creator (default); call / whatsapp = also phone or WhatsApp the creator’s verified number; local = run log only.',
+      ),
       idempotency_key: idempotency,
     })
     .strict(),
