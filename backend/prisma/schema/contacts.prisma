@@ -1,0 +1,23 @@
+/// Contact book (modules/contacts): people a business talks to who are NOT customers or staff (suppliers,
+/// vendors, family, landlord, accountant). Customers and staff stay in their own tables; the contacts module
+/// unifies all three behind one lookup (`searchBusinessContacts`), so no customer row is ever duplicated here.
+/// The only recipients Chintu may call or message are this business's own contacts, customers and staff.
+model Contact {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  /// lower(trim(name)) for duplicate detection and search.
+  nameKey    String
+  /// E.164 (see lib/phone.ts).
+  phone      String?
+  email      String?
+  /// Free-text relationship, e.g. "supplier", "family", "accountant".
+  label      String?
+  notes      String?
+  createdBy  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([businessId, nameKey])
+  @@index([businessId, phone])
+}
