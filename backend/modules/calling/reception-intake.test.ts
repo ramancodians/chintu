@@ -32,7 +32,7 @@ async function answer(
   return play ? played(intake, prompt) : prompt;
 }
 
-test('confirms each detail, resumes after an incomplete call, and asks explicit WhatsApp permission', async () => {
+test('saves each detail without a read-back, resumes after an incomplete call, and asks explicit WhatsApp permission', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'chintu-reception-intake-'));
   const delivered: Parameters<QueueReceptionDetailsForm>[0][] = [];
   const queue: QueueReceptionDetailsForm = async (input) => {
@@ -48,12 +48,9 @@ test('confirms each detail, resumes after an incomplete call, and asks explicit 
       'What is your name?',
     );
     expect(await store.get(caller)).toBeUndefined();
-    expect((await answer(first, 'My name is Raman', 'provide', 'Raman', false))?.en).toContain(
-      'Is that your name?',
+    expect((await answer(first, 'My name is Raman', 'provide', 'Raman'))?.en).toBe(
+      'Okay, Raman. Which city or area are you calling from?',
     );
-    expect((await answer(first, 'Yes', 'yes'))?.en).toContain('Is that your name?');
-    expect(await store.get(caller)).toBeUndefined();
-    expect((await answer(first, 'Yes', 'yes'))?.en).toContain('Which city or area');
     expect(await store.get(caller)).toMatchObject({ name: 'Raman' });
     expect(await store.get(caller)).not.toHaveProperty('location');
     expect(delivered).toEqual([]);
@@ -71,13 +68,9 @@ test('confirms each detail, resumes after an incomplete call, and asks explicit 
     expect(second.greeting(true).en).toBe(
       'I’m Chintu, your AI assistant. Which city or area are you calling from?',
     );
-    expect((await answer(second, 'I am in Pune', 'provide', 'Pune'))?.en).toContain('I heard Pune');
-    expect((await answer(second, 'No', 'no'))?.en).toContain('Which city or area');
-    expect((await answer(second, 'Bengaluru', 'provide'))?.en).toContain('I heard Bengaluru');
-    expect((await answer(second, 'Correct', 'yes', 'Correct', false))?.en).toContain('May I send');
-    expect((await answer(second, 'Yes', 'yes'))?.en).toContain('May I send');
-    expect((await answer(second, "Yes, but don't send it", 'yes', 'Yes'))?.en).toContain('May I send');
-    expect((await answer(second, "Yes, but don't send it", 'yes'))?.en).toContain('May I send');
+    expect((await answer(second, 'Bengaluru', 'provide', 'Bengaluru', false))?.en).toContain('Shall I send');
+    expect((await answer(second, 'Yes', 'yes'))?.en).toContain('Shall I send');
+    expect((await answer(second, "Yes, but don't send it", 'yes', 'Yes'))?.en).toContain('Shall I send');
     expect(delivered).toEqual([]);
     expect((await answer(second, 'Yes, please send it', 'yes'))?.en).toContain('requested the WhatsApp form');
     expect(await answer(second, 'Yes, send it', 'yes')).toBeNull();
@@ -119,9 +112,7 @@ test('anonymous calls can continue after intake and never store a profile or sen
       },
     });
     await answer(intake, 'Raman', 'provide');
-    await answer(intake, 'Yes', 'yes');
-    await answer(intake, 'Bengaluru', 'provide');
-    expect((await answer(intake, 'Yes', 'yes'))?.en).toBe('How can I help?');
+    expect((await answer(intake, 'Bengaluru', 'provide'))?.en).toBe('Got it. How can I help?');
     expect(await answer(intake, 'Send me the form', 'yes')).toBeNull();
     expect(queued).toEqual([]);
     expect(await readdir(directory)).toEqual([]);
@@ -137,7 +128,6 @@ test('an unrelated question bypasses signup for the rest of this call', async ()
   try {
     const intake = await openReceptionIntake({ ...options, callId: randomUUID() });
     expect(intake.greeting().en).toContain('What is your name?');
-    expect((await answer(intake, 'Hello?', 'unclear'))?.en).toBe('What is your name?');
     expect((await answer(intake, 'One moment', 'help', 'What can you do?'))?.en).toBe('What is your name?');
 
     expect(await answer(intake, 'What can you do for my restaurant?', 'help')).toBeNull();
@@ -167,9 +157,13 @@ test('a help request during WhatsApp permission leaves consent and the profile u
     },
   };
   try {
-    const profile = await store.update(caller, (current) => ({ ...current, name: 'Raman', location: 'Pune' }));
+    const profile = await store.update(caller, (current) => ({
+      ...current,
+      name: 'Raman',
+      location: 'Pune',
+    }));
     const intake = await openReceptionIntake({ ...options, callId: randomUUID() });
-    expect(played(intake, intake.greeting())?.en).toContain('May I send');
+    expect(played(intake, intake.greeting())?.en).toContain('Shall I send');
     expect(await answer(intake, 'Yes, but can you take bookings?', 'help')).toBeNull();
     expect(intake.active()).toBe(false);
     expect(await answer(intake, 'Yes', 'yes')).toBeNull();
@@ -177,7 +171,7 @@ test('a help request during WhatsApp permission leaves consent and the profile u
     expect(queued).toEqual([]);
 
     const nextCall = await openReceptionIntake({ ...options, callId: randomUUID() });
-    expect(nextCall.greeting().en).toContain('May I send');
+    expect(nextCall.greeting().en).toContain('Shall I send');
   } finally {
     await rm(directory, { force: true, recursive: true });
   }
@@ -233,12 +227,12 @@ test('definitively unavailable delivery requires new permission and a refusal st
     played(first, first.greeting());
     expect((await answer(first, 'Yes', 'yes'))?.en).toContain('couldn’t send');
     const retry = await openReceptionIntake({ ...options, callId: randomUUID() });
-    expect(played(retry, retry.greeting())?.en).toContain('May I send');
+    expect(played(retry, retry.greeting())?.en).toContain('Shall I send');
     expect(sent).toEqual([profile.intakeId]);
     expect((await answer(retry, 'No, thank you', 'no'))?.en).toBe('How can I help?');
     expect(await store.get(caller)).toMatchObject({ handoff: { status: 'declined' } });
     const returning = await openReceptionIntake({ ...options, callId: randomUUID() });
-    expect(returning.greeting().en).not.toContain('May I send');
+    expect(returning.greeting().en).not.toContain('Shall I send');
     expect(sent).toEqual([profile.intakeId]);
   } finally {
     await rm(directory, { force: true, recursive: true });

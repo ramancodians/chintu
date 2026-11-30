@@ -3,8 +3,8 @@
  * Every timeout / retry / limit the keypad forms use lives here.
  */
 export const IVR_AGENT_CONFIG = {
-  /** Extra prompts after a wrong key or silence, before handing back `no_input`. */
-  retries: 2,
+  /** Extra prompts after a wrong key or silence, before handing back `no_input` (one re-prompt, then move on). */
+  retries: 1,
   /** Hard ceiling an agent may ask for. */
   maxRetries: 3,
   /** Seconds to wait for the first key after the prompt finished (single-key forms). */
@@ -34,8 +34,8 @@ export const IVR_AGENT_CONFIG = {
   maxCachedClips: 5_000,
   /** TTS timeout for one live (dynamic) prompt fragment. */
   ttsTimeoutMs: 13_000,
-  /** Play "dhanyavaad" after a valid answer. */
-  thankOnAnswer: true,
+  /** Play "dhanyavaad" after a valid answer. Off: the calling agent's own short acknowledgement is enough. */
+  thankOnAnswer: false,
   /** Speak "band karne ke liye 9" / "baat karne ke liye star" in every prompt (keys always work regardless). */
   announceOptOut: false,
   announceVoice: false,
@@ -62,7 +62,8 @@ export const FIXED_FRAGMENTS = {
   noInput: 'Koi button nahi dabaya gaya.',
   thanks: 'Dhanyavaad.',
   sequenceEnd: 'Ank dabakar aakhir mein hash dabayen.',
-  dateDigits: 'Tareekh aur mahina chaar ankon mein dabayen, jaise pachchees December ke liye 2 5 1 2, phir hash.',
+  dateDigits:
+    'Tareekh aur mahina chaar ankon mein dabayen, jaise pachchees December ke liye 2 5 1 2, phir hash.',
   ratingScale: '1 se 5 ke beech ek button dabayen. 1 sabse kam, 5 sabse achha.',
 } as const;
 

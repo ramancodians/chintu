@@ -11,12 +11,11 @@ interface ReceptionCopy {
 /** Draft for native-speaker and 8 kHz phone playback review before activation. */
 export const receptionCopy = {
   hi: {
-    retryPrompt: 'माफ़ कीजिए, जवाब देने में दिक्कत हुई। क्या आप फिर से कहेंगे?',
+    retryPrompt: 'माफ़ कीजिए, एक बार फिर बोलिए।',
     recordingNotice: 'यह कॉल रिकॉर्ड की जा सकती है। बिना रिकॉर्डिंग के बात जारी रखने के लिए दो दबाएँ।',
     namePrompt: 'आपका नाम क्या है?',
     cityPrompt: 'आप किस शहर या इलाके से फ़ोन कर रहे हैं?',
-    whatsappPermissionPrompt:
-      'क्या मैं इसी फ़ोन नंबर पर WhatsApp से जानकारी का एक छोटा फ़ॉर्म भेज सकता हूँ? कृपया हाँ या ना कहें।',
+    whatsappPermissionPrompt: 'इसी नंबर पर WhatsApp पर एक छोटा फ़ॉर्म भेज दूँ? हाँ या ना?',
   },
   kn: {
     retryPrompt: 'ಕ್ಷಮಿಸಿ, ಉತ್ತರಿಸಲು ತೊಂದರೆಯಾಯಿತು. ಮತ್ತೊಮ್ಮೆ ಹೇಳುತ್ತೀರಾ?',
@@ -107,11 +106,10 @@ export const receptionCopy = {
       'آپ جس نمبر سے فون کر رہے ہیں، کیا میں اسی نمبر پر WhatsApp کے ذریعے معلومات کے لیے ایک مختصر فارم بھیج دوں؟ براہِ کرم ہاں یا نہیں کہیں۔',
   },
   en: {
-    retryPrompt: 'Sorry, I had trouble answering. Could you say that again?',
+    retryPrompt: 'Sorry, say that again?',
     recordingNotice: 'This call may be recorded. To continue without recording, press two.',
     namePrompt: 'What is your name?',
     cityPrompt: 'Which city or area are you calling from?',
-    whatsappPermissionPrompt:
-      'May I send a short details form on WhatsApp to the number you are calling from? Please say yes or no.',
+    whatsappPermissionPrompt: 'Shall I send a short details form on WhatsApp to this number? Yes or no?',
   },
 } as const satisfies Record<ChintuLanguage, ReceptionCopy>;

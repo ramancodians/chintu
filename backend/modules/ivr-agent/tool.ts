@@ -1,5 +1,6 @@
 /**
- * `ask_keypad`: the tool any voice agent calls instead of trusting the caller's spoken answer.
+ * `ask_keypad`: the tool a voice agent calls when it still needs an answer that speech did not give clearly
+ * (never to re-confirm something the caller already said).
  * Form spec in → { status: answered | no_input | reserved, value, label, digits, attempts } out.
  */
 import type { JsonSchemaObject, ToolDefinition } from '../ai/types';

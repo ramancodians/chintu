@@ -9,16 +9,19 @@ export type QueueReceptionDetailsForm = (input: {
   language?: ChintuLanguage;
 }) => Promise<DetailsFormStatus>;
 
-type Stage = 'name' | 'confirmName' | 'location' | 'confirmLocation' | 'permission' | 'done';
-type ConfirmationStage = 'confirmName' | 'confirmLocation' | 'permission';
-
-function isConfirmation(stage: Stage): stage is ConfirmationStage {
-  return stage === 'confirmName' || stage === 'confirmLocation' || stage === 'permission';
-}
+// No read-back of name or city: the caller's answer is saved and the next question follows straight away.
+// The only confirmation left is the WhatsApp form consent (the send legally depends on an explicit yes).
+type Stage = 'name' | 'location' | 'permission' | 'done';
+type Field = 'name' | 'location';
+type ConfirmationStage = 'permission';
+/** Re-asks per question before Chintu moves on without the answer (no loops on unclear speech). */
+const MAX_REASKS = 1;
 
 export interface IntakeResponse {
   action: 'provide' | 'yes' | 'no' | 'skip' | 'help' | 'unclear';
   evidence?: string;
+  /** City or area the caller volunteered while answering another question (exact quote), if any. */
+  location?: string | null;
   language?: string;
 }
 
@@ -33,7 +36,6 @@ export interface IntakeSpeech {
   hi: string;
   language: string;
   confirmation?: ConfirmationStage;
-  confirmationValue?: string;
 }
 
 interface Options {
@@ -122,7 +124,8 @@ export async function openReceptionIntake(options: Options) {
   const callerNumber = options.callerNumber ? normalizePlivoCallerNumber(options.callerNumber) : null;
   let profile = callerNumber ? await store.get(callerNumber) : undefined;
   let stage: Stage;
-  let candidate: string | undefined;
+  const skipped = new Set<Stage>();
+  const reasks = new Map<Stage, number>();
   let playedConfirmation: ConfirmationStage | undefined;
   let permissionLanguage: ChintuLanguage | undefined;
   let language = options.language ?? 'hi';
@@ -132,11 +135,28 @@ export async function openReceptionIntake(options: Options) {
   }
 
   function nextStage(): Stage {
-    if (!profile?.name) return 'name';
-    if (!profile.location) return 'location';
-    return callerNumber && queueDetailsForm && (!profile.handoff || profile.handoff.status === 'unavailable')
+    if (!profile?.name && !skipped.has('name')) return 'name';
+    if (!profile?.location && !skipped.has('location')) return 'location';
+    return callerNumber &&
+      queueDetailsForm &&
+      profile?.name &&
+      profile.location &&
+      !skipped.has('permission') &&
+      (!profile.handoff || profile.handoff.status === 'unavailable')
       ? 'permission'
       : 'done';
+  }
+
+  /** Unclear answer: ask once more, then move on without it instead of looping. */
+  function reaskOrMoveOn() {
+    const count = reasks.get(stage) ?? 0;
+    if (count < MAX_REASKS) {
+      reasks.set(stage, count + 1);
+      return question();
+    }
+    skipped.add(stage);
+    stage = nextStage();
+    return question();
   }
 
   stage = nextStage();
@@ -146,29 +166,14 @@ export async function openReceptionIntake(options: Options) {
     switch (stage) {
       case 'name':
         return prompt('What is your name?', 'आपका नाम क्या है?');
-      case 'confirmName':
-        return {
-          ...prompt(`I heard ${candidate}. Is that your name?`, `मैंने ${candidate} सुना। क्या यही आपका नाम है?`),
-          confirmation: stage,
-          confirmationValue: candidate,
-        };
       case 'location':
         return prompt('Which city or area are you calling from?', 'आप किस शहर या इलाके से फ़ोन कर रहे हैं?');
-      case 'confirmLocation':
-        return {
-          ...prompt(
-            `I heard ${candidate}. Is that where you are calling from?`,
-            `मैंने ${candidate} सुना। क्या आप वहीं से फ़ोन कर रहे हैं?`,
-          ),
-          confirmation: stage,
-          confirmationValue: candidate,
-        };
       case 'permission':
         permissionLanguage = chintuLanguage(language);
         return {
           ...prompt(
-            'May I send a short details form on WhatsApp to the number you are calling from? Please say yes or no.',
-            'क्या मैं इसी फ़ोन नंबर पर WhatsApp से जानकारी का एक छोटा फ़ॉर्म भेज सकता हूँ? कृपया हाँ या ना कहें।',
+            'Shall I send a short details form on WhatsApp to this number? Yes or no?',
+            'इसी नंबर पर WhatsApp पर एक छोटा फ़ॉर्म भेज दूँ? हाँ या ना?',
           ),
           confirmation: stage,
         };
@@ -199,16 +204,22 @@ export async function openReceptionIntake(options: Options) {
     );
   }
 
-  async function saveDetail(field: 'name' | 'location', value: string, signal: AbortSignal) {
+  async function saveDetails(values: Partial<Record<Field, string>>, signal: AbortSignal) {
+    const fields = (Object.keys(values) as Field[]).filter((field) => values[field]);
+    if (!fields.length) return;
+    const merge = <T extends Partial<Record<Field, string>>>(current: T): T => {
+      const next = { ...current };
+      for (const field of fields) if (!next[field]) next[field] = values[field] as T[Field];
+      return next;
+    };
     if (callerNumber) {
       profile = await store.update(callerNumber, (current) => {
         signal.throwIfAborted();
-        return current[field] ? current : { ...current, [field]: value };
+        return merge(current);
       });
     } else {
-      profile = { intakeId: '', ...profile, [field]: value };
+      profile = merge({ intakeId: '', ...profile });
     }
-    candidate = undefined;
     stage = nextStage();
   }
 
@@ -260,7 +271,7 @@ export async function openReceptionIntake(options: Options) {
       signal: AbortSignal,
     ): Promise<IntakeSpeech | null> {
       if (stage === 'done') return null;
-      if (isConfirmation(stage) && playedConfirmation !== stage) return question();
+      if (stage === 'permission' && playedConfirmation !== stage) return question();
       const result = await read(stage, transcript, signal);
       signal.throwIfAborted();
       if (result.language && options.languages.includes(result.language)) language = result.language;
@@ -271,31 +282,25 @@ export async function openReceptionIntake(options: Options) {
         return null;
       }
       if (result.action === 'skip' && evidence && stage !== 'permission') {
-        stage = 'done';
+        // Declining one question skips only that question; the rest of signup continues.
+        skipped.add(stage);
+        stage = nextStage();
         return question();
       }
       if (stage === 'name' || stage === 'location') {
-        if (result.action === 'provide') {
-          candidate = detail(evidence, stage === 'name' ? 80 : 120);
-          if (candidate) stage = stage === 'name' ? 'confirmName' : 'confirmLocation';
-        }
-        return question();
-      }
-      if (stage === 'confirmName' || stage === 'confirmLocation') {
-        const field = stage === 'confirmName' ? 'name' : 'location';
-        if (result.action === 'yes' && evidence && candidate) {
-          await saveDetail(field, candidate, signal);
-          if (field === 'location' && callerNumber && nextStage() === 'done') {
-            return prompt(
-              'I’ve saved your signup details. How can I help?',
-              'मैंने आपकी साइन-अप जानकारी सहेज ली है। मैं आपकी कैसे मदद करूँ?',
-            );
-          }
-        } else if (result.action === 'no' && evidence) {
-          candidate = undefined;
-          stage = field;
-        }
-        return question();
+        const field: Field = stage;
+        const value = result.action === 'provide' ? detail(evidence, field === 'name' ? 80 : 120) : undefined;
+        if (!value) return reaskOrMoveOn();
+        // A city volunteered alongside the name is kept too, so it is never asked again.
+        const volunteered =
+          field === 'name' ? detail(quotedEvidence(result.location, transcript), 120) : undefined;
+        await saveDetails({ [field]: value, ...(volunteered && { location: volunteered }) }, signal);
+        const next = question();
+        if (callerNumber && nextStage() === 'done')
+          return prompt('Saved. How can I help?', 'ठीक है, नोट कर लिया। बताइए, क्या मदद करूँ?');
+        return field === 'name'
+          ? { ...next, en: `Okay, ${value}. ${next.en}`, hi: `ठीक है, ${value}। ${next.hi}` }
+          : { ...next, en: `Got it. ${next.en}`, hi: `ठीक है। ${next.hi}` };
       }
       const spoken = normalized(transcript);
       const agrees =
@@ -332,7 +337,8 @@ export async function openReceptionIntake(options: Options) {
             return question();
         }
       }
-      return question();
+      // Unclear consent: ask once more, then move on without sending (no consent is recorded).
+      return reaskOrMoveOn();
     },
   };
 }

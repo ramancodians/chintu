@@ -21,9 +21,14 @@ export const GATHERER_CONFIG = {
   minCallSpacingMinutes: 120,
   /** WhatsApp follow-up sent this long after a call attempt (still inside the window and under the cap). */
   whatsAppFollowUpDelayMinutes: 15,
-  /** A call asks for at most this many items, and the AI conversation has at most this many owner turns. */
-  itemsPerCall: 3,
-  maxTurnsPerCall: 8,
+  /**
+   * A call targets at most this many items, and the AI conversation has at most this many owner turns. Raised
+   * 2026-11-30 (3 -> 5 items, 8 -> 14 turns) so one answered call gathers more; the daily call cap is unchanged.
+   */
+  itemsPerCall: 5,
+  maxTurnsPerCall: 14,
+  /** A WhatsApp follow-up lists at most this many items. */
+  itemsPerWhatsApp: 3,
   maxSilencesPerCall: 2,
   /** Auto-enrol onboarded businesses created in the last N days whose owner has a verified phone. */
   autoEnrollWindowDays: 30,

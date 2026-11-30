@@ -49,7 +49,10 @@ const generic = (stage: FillerStage, ...texts: string[]): FillerLine[] =>
 const contextual = (category: FillerCategory, ...texts: string[]): FillerLine[] =>
   texts.map((text) => ({ category, stage: 'first', text }));
 
-/** Male first person (raha hoon / dekhta hoon), matching Chintu. */
+/**
+ * Male first person (raha hoon / dekhta hoon), matching Chintu. Short, natural asides only: no "please wait a
+ * minute" politeness. Removing a line is free; a new line needs its clip seeded (scripts/seed-silence-killer.ts).
+ */
 export const fillerLines: FillerLine[] = [
   ...generic(
     'first',
@@ -57,7 +60,6 @@ export const fillerLines: FillerLine[] = [
     'ठीक है, मैं देखता हूँ…',
     'हाँ हाँ, let me check…',
     'बस एक second…',
-    'एक minute रुकिए…',
     'अच्छा, मैं सोचता हूँ…',
     'हम्म, ठीक है…',
     'जी, मैं check कर रहा हूँ…',
@@ -66,17 +68,8 @@ export const fillerLines: FillerLine[] = [
     'अच्छा अच्छा, समझ गया…',
     'हम्म, let me see…',
     'बिल्कुल, एक second…',
-    'अच्छा, ज़रा देखने दीजिए…',
   ),
-  ...generic(
-    'hold',
-    'बस थोड़ा सा और…',
-    'जी, लगभग हो गया…',
-    'ठीक है जी, बस थोड़ा सा time…',
-    'एक second और दीजिए…',
-    'बस आ गया, एक moment…',
-    'हाँ, मैं अभी बताता हूँ…',
-  ),
+  ...generic('hold', 'बस थोड़ा सा और…', 'जी, लगभग हो गया…', 'बस आ गया, एक moment…', 'हाँ, मैं अभी बताता हूँ…'),
   ...contextual(
     'search',
     'Google पे search कर रहा हूँ…',

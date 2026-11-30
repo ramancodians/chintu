@@ -2,6 +2,19 @@
 
 ## 2026-11-30
 
+- **Direct call intake, no double verification (branch `feat/call-intake-direct`, PR open, not deployed).**
+  Reception intake (`calling/reception-intake.ts`) no longer reads the caller's name or city back with "I heard X.
+  Is that right?": the answer is saved at once and the next question follows with one short acknowledgement. A city
+  volunteered with the name is saved too (new `location` field in the intake classifier). Unclear answers get one
+  re-ask, then Chintu moves on; declining one question skips only that question. The WhatsApp details-form consent
+  stays (explicit spoken yes, same strict match), as one short yes/no with at most one re-ask. Call prompt
+  (`calling/agent.md`): direct, no praise or apology spirals, no read-backs except one for a spoken phone number,
+  keep volunteered details, never re-ask. IVR Agent: `ask_keypad` is no longer used to re-confirm what the caller
+  already said, keyed answers are never read back, default re-prompts 2 -> 1, the "Dhanyavaad" after each keypad
+  answer is off. Data Gatherer: one question at a time, no "sahi hai?", details volunteered for any open voice item
+  are saved, per call 3 -> 5 target items and 8 -> 14 turns (WhatsApp follow-ups stay at 3 items; calling window,
+  daily caps and opt-out unchanged). Silence Killer: dropped four long, over-polite filler lines. Shorter Hindi and
+  English consent and retry copy. Tests updated for the new flow (not run, MVP mode). No migration, no env vars.
 - **Daily conversation memory (branch `feat/daily-conversation-memory`, PR open, not deployed).** New
   `backend/modules/daily-memory`: a system BullMQ repeatable job (`daily-memory` queue, `0 3 * * *` Asia/Kolkata)
   summarises each active business's previous-day WhatsApp/SMS/web conversations and calls (plus Calling Service
