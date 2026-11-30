@@ -3,111 +3,254 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Your everyday voice assistant for small and medium businesses." />
     <title>Chintu</title>
+    <link rel="stylesheet" href="./landing.css" />
     <script type="module" src="./landing-locales.ts"></script>
-    <style>
-      body {
-        margin: 0;
-        background: #f7f8fa;
-        font-family: system-ui, sans-serif;
-      }
-
-      main {
-        display: grid;
-        min-height: 100vh;
-        min-height: 100dvh;
-        place-items: center;
-        box-sizing: border-box;
-        padding: 1rem;
-      }
-
-      .contact-actions {
-        display: grid;
-        gap: 0.625rem;
-        width: max-content;
-        max-width: min(100%, 24rem);
-      }
-
-      .call-link,
-      .contact-link {
-        display: grid;
-        gap: 0.25rem;
-        padding: 0.875rem 1.5rem;
-        border-radius: 0.75rem;
-        font-weight: 650;
-        text-align: center;
-        text-decoration: none;
-      }
-
-      .call-link {
-        background: #183c32;
-        color: #fff;
-      }
-
-      .call-link:hover {
-        background: #225447;
-      }
-
-      .contact-link {
-        border: 1px solid #183c32;
-        color: #183c32;
-      }
-
-      .contact-link:hover {
-        background: #e7efec;
-      }
-
-      .call-link:focus-visible,
-      .contact-link:focus-visible,
-      .locale-picker select:focus-visible {
-        outline: 2px solid #183c32;
-        outline-offset: 4px;
-      }
-
-      .call-link bdi {
-        font-size: 0.875rem;
-        font-weight: 400;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .locale-picker:not([hidden]) {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        padding: 0.25rem;
-        color: #2a453c;
-        font-size: 0.875rem;
-      }
-
-      .locale-picker select {
-        max-width: 100%;
-        min-height: 2.5rem;
-        padding-inline: 0.5rem;
-        border: 1px solid #b9c9c1;
-        border-radius: 0.45rem;
-        background: #fff;
-        color: #183c32;
-        font: inherit;
-      }
-    </style>
   </head>
   <body>
-    <main>
-      <div class="contact-actions">
-        <a class="call-link" href="tel:+912269874569">
-          <span id="call-label">Call Chintu</span>
-          <bdi dir="ltr">+91 22 6987 4569</bdi>
-        </a>
-        <a class="contact-link" id="contact-label" href="/chintu-ai.vcf" download="chintu-ai.vcf"
-          >Contact Chintu</a
+    <div class="newspaper">
+      <header class="edition page-width">
+        <a class="wordmark" href="./"
+          ><span data-copy="name">Chintu</span><span aria-hidden="true">.</span></a
         >
         <label class="locale-picker" id="locale-picker" hidden>
-          <span id="language-label">Language</span>
+          <span class="visually-hidden" data-copy="language">Language</span>
           <select id="landing-language"></select>
         </label>
-      </div>
-    </main>
+      </header>
+      <main>
+        <section class="intro page-width" aria-labelledby="intro-title">
+          <div class="intro-copy">
+            <p class="classified-label" data-copy="classified">Business classifieds · Work wanted</p>
+            <h1 id="intro-title">
+              <span data-copy="greeting">Hello, I’m Chintu.</span>
+              <strong data-copy="looking">I’m looking for work.</strong>
+            </h1>
+            <p class="intro-note" data-copy="intro">
+              Your everyday voice assistant for small and medium businesses.
+            </p>
+            <div class="contact-actions">
+              <a class="call-link" href="tel:+912269874569">
+                <span id="call-label" data-copy="call">Call Chintu</span>
+                <bdi dir="ltr">+91 22 6987 4569</bdi>
+              </a>
+              <a
+                class="contact-link"
+                id="contact-label"
+                href="/chintu-ai.vcf"
+                download="chintu-ai.vcf"
+                data-copy="contact"
+                >Download my contact</a
+              >
+            </div>
+          </div>
+          <figure class="portrait">
+            <img
+              src="./public/chintu-classifieds/hero.webp"
+              width="1200"
+              height="800"
+              alt="Chintu in a yellow kurta, holding a phone in front of neighborhood businesses."
+              data-copy-alt="heroImage"
+              fetchpriority="high"
+            />
+            <figcaption class="speech" data-copy="speech">Give me a call. I’m here for you.</figcaption>
+          </figure>
+        </section>
+
+        <section class="classifieds" id="capabilities" aria-labelledby="jobs-title">
+          <div class="section-title page-width">
+            <h2 id="jobs-title" data-copy="jobs">Put me to work</h2>
+          </div>
+          <ul class="capabilities page-width" role="list">
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/making-calls.webp"
+                width="800"
+                height="600"
+                alt="Chintu makes a call at a restaurant."
+                data-copy-alt="outboundImage"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="outbound">Making calls</h3>
+                <p data-copy="outboundExample">
+                  “Chintu, call our guests and confirm tonight’s table for six.”
+                </p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/call-management.webp"
+                width="800"
+                height="600"
+                alt="Chintu handles a phone call at a small factory."
+                data-copy-alt="inboundImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="inbound">Managing calls</h3>
+                <p data-copy="inboundExample">“Take our calls while we’re on the factory floor.”</p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/whatsapp.webp"
+                width="800"
+                height="600"
+                alt="Chintu checks a message in a sari shop."
+                data-copy-alt="whatsappImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3>WhatsApp</h3>
+                <p data-copy="whatsappExample">
+                  “Reply to customers asking whether the blue sari is in stock.”
+                </p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/finances.webp"
+                width="800"
+                height="600"
+                alt="Chintu looks over the accounts at a grocery shop."
+                data-copy-alt="financesImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="finances">Finances</h3>
+                <p data-copy="financesExample">
+                  “Help me sort my grocery shop’s expenses and see what’s due.”
+                </p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/content.webp"
+                width="800"
+                height="600"
+                alt="Chintu works on a promotion for a bakery."
+                data-copy-alt="contentImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="content">Creating content</h3>
+                <p data-copy="contentExample">“Draft a weekend offer for our bakery.”</p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/appointments.webp"
+                width="1200"
+                height="900"
+                alt="Chintu checks the appointment diary beside a salon owner."
+                data-copy-alt="appointmentsImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="appointments">Book appointments</h3>
+                <p data-copy="appointmentsExample">“Find an open slot for a haircut on Friday.”</p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/enquiries.webp"
+                width="1200"
+                height="900"
+                alt="Chintu writes down a customer’s table measurements in a furniture workshop."
+                data-copy-alt="enquiriesImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="enquiries">Capture enquiries</h3>
+                <p data-copy="enquiriesExample">“Take the details for a custom table enquiry.”</p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/reminders.webp"
+                width="1200"
+                height="900"
+                alt="Chintu marks a reminder on the calendar in a bike repair shop."
+                data-copy-alt="remindersImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="reminders">Set reminders</h3>
+                <p data-copy="remindersExample">“Remind me tomorrow to call about the spare part.”</p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/call-summaries.webp"
+                width="1200"
+                height="900"
+                alt="Chintu hands a call summary to the owner of a print shop."
+                data-copy-alt="callSummariesImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="callSummaries">Summarize calls</h3>
+                <p data-copy="callSummariesExample">“Summarize the call and tell me what I promised.”</p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/daily-brief.webp"
+                width="1200"
+                height="900"
+                alt="Chintu shares the morning briefing at a dispatch yard."
+                data-copy-alt="dailyBriefImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="dailyBrief">Get a daily briefing</h3>
+                <p data-copy="dailyBriefExample">“What needs my attention today?”</p>
+              </div>
+            </li>
+            <li class="capability">
+              <img
+                class="capability-art"
+                src="./public/chintu-newspaper/knowledge.webp"
+                width="1200"
+                height="900"
+                alt="Chintu checks a reference binder at a building-supplies shop."
+                data-copy-alt="knowledgeImage"
+                loading="lazy"
+                decoding="async"
+              />
+              <div class="capability-copy">
+                <h3 data-copy="knowledge">Find business answers</h3>
+                <p data-copy="knowledgeExample">“Look up our delivery policy before I answer.”</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </main>
+    </div>
+    <footer class="contact-footer page-width">
+      <p data-copy="availability">Tell me about your business and ask which jobs are available.</p>
+      <a href="tel:+912269874569"><bdi dir="ltr">+91 22 6987 4569</bdi></a>
+    </footer>
   </body>
 </html>
