@@ -536,7 +536,11 @@ export function createReceptionLive(
           onToolCall: (name) => silence.onToolCallStart(name),
           checkpoint: (name) => send({ event: 'checkpoint', streamId, name }),
           clearAudio,
-          fail: () => finish('conversation_turn_failed'),
+          fail: (failure) => {
+            silence.cancelGap();
+            log('conversation_turn_failed', { ...failure, inputFrames, outputFrames });
+          },
+          onReply: (kind, latencyMs) => log('conversation_reply_audio', { kind, latencyMs }),
           // Silence Killer owns hi/en/ur; these clips cover the other languages it stays quiet for.
           filler: (language, kind) =>
             !language || silenceKillerLimits.languages.includes(language) || isKeypadActive(ticket.callId)
@@ -819,9 +823,8 @@ export function receptionReplyXml({
   greetedByIvr?: boolean;
 }): string {
   const url = live?.issueStreamUrl(callId, callerNumber, greetedByIvr);
-  const stream = url
-    ? `<Stream bidirectional="true" keepCallAlive="true" audioTrack="inbound" contentType="${MIME};rate=${RATE}" streamTimeout="${CALL_SECONDS}">${xmlEscape(url)}</Stream>`
-    : '';
+  if (url)
+    return `<Stream bidirectional="true" keepCallAlive="true" audioTrack="inbound" contentType="${MIME};rate=${RATE}" streamTimeout="${CALL_SECONDS}">${xmlEscape(url)}</Stream><Hangup/>`;
   const greeting = `${publicBaseUrl}/api/audio/chintu-reception/hello-hi-v1.wav`;
-  return `${stream}<Play>${xmlEscape(greeting)}</Play><Hangup/>`;
+  return `<Play>${xmlEscape(greeting)}</Play><Hangup/>`;
 }

@@ -130,6 +130,59 @@ test('anonymous calls can continue after intake and never store a profile or sen
   }
 });
 
+test('an unrelated question bypasses signup for the rest of this call', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'chintu-reception-help-'));
+  const store = createReceptionProfileStore(directory);
+  const options = { callerNumber: caller, languages: ['hi', 'en'], language: 'en', store };
+  try {
+    const intake = await openReceptionIntake({ ...options, callId: randomUUID() });
+    expect(intake.greeting().en).toContain('What is your name?');
+    expect((await answer(intake, 'Hello?', 'unclear'))?.en).toBe('What is your name?');
+    expect((await answer(intake, 'One moment', 'help', 'What can you do?'))?.en).toBe('What is your name?');
+
+    expect(await answer(intake, 'What can you do for my restaurant?', 'help')).toBeNull();
+    expect(intake.active()).toBe(false);
+    expect(await answer(intake, 'My name is Raman', 'provide', 'Raman')).toBeNull();
+    expect(await store.get(caller)).toBeUndefined();
+
+    const nextCall = await openReceptionIntake({ ...options, callId: randomUUID() });
+    expect(nextCall.greeting().en).toContain('What is your name?');
+  } finally {
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
+test('a help request during WhatsApp permission leaves consent and the profile untouched', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'chintu-reception-help-permission-'));
+  const store = createReceptionProfileStore(directory);
+  const queued: unknown[] = [];
+  const options = {
+    callerNumber: caller,
+    languages: ['hi', 'en'],
+    language: 'en',
+    store,
+    queueDetailsForm: async (request: Parameters<QueueReceptionDetailsForm>[0]) => {
+      queued.push(request);
+      return 'sent' as const;
+    },
+  };
+  try {
+    const profile = await store.update(caller, (current) => ({ ...current, name: 'Raman', location: 'Pune' }));
+    const intake = await openReceptionIntake({ ...options, callId: randomUUID() });
+    expect(played(intake, intake.greeting())?.en).toContain('May I send');
+    expect(await answer(intake, 'Yes, but can you take bookings?', 'help')).toBeNull();
+    expect(intake.active()).toBe(false);
+    expect(await answer(intake, 'Yes', 'yes')).toBeNull();
+    expect(await store.get(caller)).toEqual(profile);
+    expect(queued).toEqual([]);
+
+    const nextCall = await openReceptionIntake({ ...options, callId: randomUUID() });
+    expect(nextCall.greeting().en).toContain('May I send');
+  } finally {
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
 test('uses the played permission prompt language after a code-switched yes', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'chintu-reception-language-'));
   const store = createReceptionProfileStore(directory);
