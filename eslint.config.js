@@ -26,6 +26,29 @@ export default defineConfig([
     },
   },
   {
+    // Claude Opus 5.5 is used ONLY by the Self-Improving Agent (Raman 2026-11-30); every other agent stays on DeepSeek.
+    files: ['backend/**/*.{ts,tsx}'],
+    ignores: ['backend/modules/self-improve/**', 'backend/config/ai-models.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/config/ai-models'],
+              importNames: ['selfImproveAgentModel'],
+              message: 'Claude Opus 5.5 is reserved for modules/self-improve. Use openRouterModels.text instead.',
+            },
+            {
+              group: ['**/self-improve/model'],
+              message: 'The Self-Improving Agent model is private to modules/self-improve.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // @chintu/core must stay platform-agnostic: no DOM, no browser storage.
     files: ['packages/core/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals['shared-node-browser'] } },
