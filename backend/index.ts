@@ -102,9 +102,9 @@ import * as knowledgeBaseMcp from './modules/knowledge-base/mcp-tools';
 import * as audioMakerMcp from './modules/audio-maker/mcp-tools';
 import * as imageMakerMcp from './modules/image-maker/mcp-tools';
 import * as organiserMcp from './modules/organiser/mcp-tools';
+import * as contactsMcp from './modules/contacts/mcp-tools';
 import * as ivrAgentMcp from './modules/ivr-agent/mcp-tools';
 import { configureOnBehalf, onBehalfAssistantTools, ON_BEHALF_LIMITS } from './modules/on-behalf';
-import { getBusinessContact } from './modules/contacts';
 import {
   askKeypadTool,
   createClipAudio,
@@ -113,6 +113,7 @@ import {
   startIvrFormLog,
 } from './modules/ivr-agent';
 import { createOrganiserRouter, organiserAssistantTools, startOrganiser } from './modules/organiser';
+import { createContactsAssistantTools, createContactsRouter, getBusinessContact } from './modules/contacts';
 import { configureGuardrail, guardrail } from './modules/guardrail';
 import * as guardrailMcp from './modules/guardrail/mcp-tools';
 import * as dataGathererMcp from './modules/data-gatherer/mcp-tools';
@@ -281,6 +282,8 @@ async function main() {
   // Feature modules: one shared instance each so modules can call one another in-process.
   // Organiser (reminders / scheduled agent tasks) tools for the in-app Assistant; must precede createAiEngine.
   registerDefaultTools(...organiserAssistantTools);
+  // Contact book (contacts + customers + staff): the only source of call/message recipients.
+  registerDefaultTools(...createContactsAssistantTools(prisma));
   // IVR Agent: `ask_keypad` is offered only to runs on a live call (AiRunInput.callId); results land in IvrFormLog.
   registerDefaultTools(askKeypadTool);
   startIvrFormLog(prisma);
@@ -471,6 +474,7 @@ async function main() {
   // Per-business Obsidian-compatible vault (Markdown + Bases). Read-only API; notes are generated server-side.
   app.use('/api/knowledge-base', generalLimiter, createKnowledgeBaseRouter(jwtSecret, knowledgeBase));
   app.use('/api/organiser', generalLimiter, createOrganiserRouter(prisma, jwtSecret));
+  app.use('/api/contacts', generalLimiter, createContactsRouter(prisma, jwtSecret));
   app.use('/api/data-gatherer', generalLimiter, createDataGathererRouter(prisma, jwtSecret));
   // audio-maker (Gemini TTS call prompts + IVR) and image-maker (Nano Banana, on-brand). Public file routes serve
   // prompts to the telephony provider and images to pages; ids are unguessable.
@@ -500,6 +504,7 @@ async function main() {
     'mcp-presence': presenceMcp,
     'mcp-owner': ownerMcp,
     organiser: organiserMcp,
+    contacts: contactsMcp,
     'ivr-agent': ivrAgentMcp,
     guardrail: guardrailMcp,
     'data-gatherer': dataGathererMcp,

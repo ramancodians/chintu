@@ -9,6 +9,15 @@
   person **only by contact-book id** (`modules/contacts`, business-scoped), require `confirmed: true` after the user
   approves recipient + exact words, and go through CallingService / MessagesService so Guardrail recipient, rate-limit
   and quiet-hour checks apply. Organiser runs can use them ("at 5pm call Ravi and tell him his order is ready").
+- **Contact book (branch `feat/contact-book`, PR open, not deployed).** New `backend/modules/contacts`: one
+  business-scoped lookup over a new `Contact` table (suppliers, vendors, family) plus existing customers and staff,
+  without copying customer rows. Ids are `contact:` / `customer:` / `staff:` + row id; phones come back as E.164.
+  `searchBusinessContacts` / `getBusinessContact` are the interface the call/message tools use, so recipients come
+  only from the business's own book (businessId from trusted context only). REST `/api/contacts`; MCP
+  `search_contacts`, `get_contact`, `prepare_contact_create|update|deletion` (scopes `biz:customers:*`); Assistant
+  `contacts_search`, `contacts_add`, `contacts_update`. Guardrail `checkRecipient` now counts the business's own
+  contacts as known recipients (`kind: 'contact'`, not team, so rate limits and quiet hours still apply).
+  Migration `20261130120000_contact_book` (additive: new table + 2 indexes).
 - **Phone reply latency quick fix.** Prod recordings showed a 7.9 s median (p90 14 s) gap between the caller
   finishing and Chintu speaking, because the whole reply (up to 600 chars) was synthesized in one blocking TTS
   request before any audio played. `reception-conversation.ts` now splits the reply into up to 4 sentence chunks

@@ -188,6 +188,7 @@ export type RecipientKind =
   | 'business'
   | 'staff'
   | 'customer'
+  | 'contact'
   | 'lead'
   | 'inbound_contact'
   | 'unknown';
@@ -215,7 +216,9 @@ export function phoneVariants(e164: string): string[] {
 
 /**
  * Is this number a real business contact of THIS business? Owner, verified member phones, the business line,
- * staff, customers, leads, or anyone who contacted the business first (inbound message or call).
+ * staff, customers, the business's own contact book (modules/contacts: suppliers, vendors, family), leads, or anyone
+ * who contacted the business first (inbound message or call). Contact-book entries are not team: rate limits and
+ * quiet hours still apply to them.
  * The owner's phone is always allowed so the Data Gatherer agent can reach the owner.
  */
 export async function checkRecipient(
@@ -227,7 +230,7 @@ export async function checkRecipient(
   if (!parsed) return { phone: rawPhone, known: false, kind: 'unknown', team: false };
   const phone = parsed.e164;
   const variants = phoneVariants(phone);
-  const [business, member, staff, customer, inboundConversation, inboundCall] = await Promise.all([
+  const [business, member, staff, customer, contact, inboundConversation, inboundCall] = await Promise.all([
     prisma.business.findUnique({
       where: { id: businessId },
       select: { phone: true, user: { select: { phone: true } } },
@@ -238,6 +241,7 @@ export async function checkRecipient(
     }),
     prisma.staff.findFirst({ where: { businessId, phone: { in: variants } }, select: { id: true } }),
     prisma.customer.findFirst({ where: { businessId, phone: { in: variants } }, select: { id: true } }),
+    prisma.contact.findFirst({ where: { businessId, phone: { in: variants } }, select: { id: true } }),
     prisma.conversation.findFirst({
       where: { businessId, contactPhone: { in: variants }, messages: { some: { direction: 'INBOUND' } } },
       select: { id: true },
@@ -255,6 +259,7 @@ export async function checkRecipient(
   if (line === phone) return hit('business', true);
   if (staff) return hit('staff', true);
   if (customer) return hit('customer', false);
+  if (contact) return hit('contact', false);
   if (inboundConversation || inboundCall) return hit('inbound_contact', false);
   // Leads hang off a conversation/customer; an outbound-only conversation that became a lead counts too.
   const conversations = await prisma.conversation.findMany({
