@@ -1,7 +1,7 @@
 import { chintuLanguage, chintuLanguages, chintuLocales, type ChintuLanguage } from '../../../shared/locales';
 import { openRouterModels } from '../../config/ai-models';
 import type { createOpenRouterClient } from '../ai/openrouter-client';
-import { synthesizePhonePcm } from '../audio-maker/tts';
+import { synthesizeReceptionPhonePcm } from '../audio-maker/tts';
 import { encodeWav } from '../audio-maker/wav';
 import { callerAudioToPcm } from './reception-live-audio';
 
@@ -57,7 +57,7 @@ export function createOpenRouterReceptionVoice(client: Client) {
 
     async speak(text: string, signal: AbortSignal, language?: ChintuLanguage): Promise<Int16Array> {
       const pronunciation = language ?? speechLanguage(undefined, text);
-      const { samples } = await synthesizePhonePcm(
+      const { samples } = await synthesizeReceptionPhonePcm(
         {
           text,
           voice: openRouterModels.speech.voice,
