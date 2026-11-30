@@ -11,9 +11,9 @@ Every capability below was checked against the code on 2026-11-30:
 Business tools (bookings, hours, services, organiser_*, contacts_*, messages) exist only in the owner's Assistant
 and MCP, not on calls, so they are listed under CANNOT. Business numbers play a pre-recorded IVR menu, not this agent.
 
-PR #6 (feat/chintu-calls-messages, not merged): call_contact / message_contact and Organiser deliver: call|whatsapp.
-Those are owner-side tools, not caller-side. When PR #6 lands AND they are wired into calls, move these lines
-into CAN:
+PR #6 (feat/chintu-calls-messages, merged to main 2026-11-30): call_contact / message_contact (modules/on-behalf)
+and Organiser deliver: call|whatsapp. They are owner-side Assistant tools, NOT available to the reception call
+agent. Move these lines into CAN only when they are wired into calls (keep or drop):
 - [PR #6] Call or WhatsApp someone on the owner's behalf (from the business contact book).
 - [PR #6] Set a reminder that arrives as a phone call or WhatsApp (Organiser).
 -->
