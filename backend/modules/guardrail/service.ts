@@ -251,7 +251,12 @@ export function createGuardrail(prisma: PrismaClient) {
     const unknown = checks.filter((c) => !c.known);
     if (unknown.length) {
       if (sideEffect)
-        raise(draft, 'block', ['unknown_recipient'], 'Recipient is not a customer, staff, lead, owner or inbound contact.');
+        raise(
+          draft,
+          'block',
+          ['unknown_recipient'],
+          'Recipient is not in the contact book (customer, staff, contact), a lead, the owner or an inbound contact.',
+        );
       else if (f.outboundIntent || draft.verdict === 'block')
         raise(draft, draft.verdict === 'block' ? 'block' : 'warn', ['unknown_recipient'], 'Named number is not a known business contact.');
     }
