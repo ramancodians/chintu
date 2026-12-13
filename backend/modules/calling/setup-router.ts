@@ -1,3 +1,4 @@
+import { selectedWorkspace } from '../../middleware/selected-workspace';
 /**
  * /api/calls/setup — Calling setup after the feature checkout (user JWT, owner only).
  *
@@ -77,6 +78,7 @@ export function createCallingSetupRouter(prisma: PrismaClient, jwtSecret: string
       res.status(403).json({ error: 'Only the business owner can set up calling.' });
       return null;
     }
+    if (!selectedWorkspace(req, res, user.businessId)) return null;
     return { userId, businessId: user.businessId };
   }
 

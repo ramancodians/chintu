@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { selectedWorkspace } from '../../middleware/selected-workspace';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { requireUserAuth, type UserAuthedRequest } from '../../middleware/user-auth';
 import { webSessionPrincipal } from '../mcp/auth';
@@ -46,6 +47,7 @@ export function createAiCreditRouter(
           .json({ error: { code: 'FORBIDDEN', message: 'Set up or join a business to check AI credits.' } });
         return;
       }
+      if (!selectedWorkspace(req, res, principal.businessId)) return;
       try {
         res.json(await handler(prisma, principal, args(req)));
       } catch (error) {

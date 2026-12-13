@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">کاروباری پروفائل</string>
+    <string name="account_team">ٹیم اور دعوتیں</string>
+    <string name="account_plan">سہولیات کا پلان</string>
+    <string name="account_credits">اے آئی کریڈٹس</string>
+    <string name="account_whatsapp">واٹس ایپ بزنس</string>
+    <string name="account_call_setup">کالنگ سیٹ اپ</string>
+    <string name="account_website">کاروباری ویب سائٹ</string>
+    <string name="account_workspace">ورک اسپیس</string>
+    <string name="account_primary_hint">اکاؤنٹ کی ترتیبات کے لیے مرکزی ورک اسپیس منتخب کریں۔</string>
+    <string name="account_help">مدد</string>
+    <string name="account_help_body">چیٹ کھولیں اور کام بتائیں۔ اگلے سوالوں کے جواب وہیں دیں۔ منظوری سے پہلے تفصیل چیک کریں۔ مکمل جواب نتائج میں ملیں گے۔ بھیجنے کے لیے شیئر کریں منتخب کریں۔</string>
+    <string name="account_provider_return">سیٹ اپ کے بعد یہاں واپس آ کر کنکشن کی حالت تازہ کریں۔</string>
+    <string name="account_no_browser">جاری رکھنے کے لیے براؤزر درکار ہے۔</string>
+    <string name="account_address">پتا</string>
+    <string name="account_timezone">ٹائم زون</string>
+    <string name="account_member">ٹیم کا رکن</string>
+    <string name="account_invitation">دعوت</string>
+    <string name="account_active">فعال</string>
+    <string name="account_inactive">غیر فعال</string>
+    <string name="account_available">دستیاب کریڈٹس</string>
+    <string name="account_held">محفوظ کریڈٹس</string>
+    <string name="account_spent">خرچ شدہ کریڈٹس</string>
+    <string name="account_connected">منسلک</string>
+    <string name="account_disconnected">منسلک نہیں</string>
+    <string name="account_connect">Meta کے ذریعے منسلک کریں</string>
+    <string name="account_approved">منظور شدہ</string>
+    <string name="account_published">شائع شدہ</string>
+    <string name="account_unpublished">غیر مطبوعہ</string>
+    <string name="account_instagram">انسٹاگرام</string>
+    <string name="account_google">Google کاروباری پروفائل</string>
+    <string name="activity_pending">زیر التوا</string>
+    <string name="activity_expired">مدت ختم</string>
+    <string name="activity_executed">مکمل</string>
+    <string name="activity_scheduled">وقت مقرر</string>
+    <string name="refresh_activity">سرگرمی تازہ کریں</string>
+    <string name="activity_partial">ورک اسپیس کی کچھ سرگرمیاں لوڈ نہیں ہو سکیں۔</string>
+    <string name="outgoing_note">شیئر کرنے کے لیے متن لکھیں</string>
+    <string name="account_edit_draft">ویب سائٹ کے مسودے میں ترمیم کریں</string>
+    <string name="account_headline">سرخی</string>
+    <string name="account_tagline">ٹیگ لائن</string>
+    <string name="account_save_draft">مسودہ محفوظ کریں</string>
+    <string name="account_current">موجودہ متن</string>
+    <string name="account_revised">نیا متن</string>
+    <string name="account_draft_saved">ویب سائٹ کا مسودہ محفوظ ہو گیا۔</string>
+</resources>

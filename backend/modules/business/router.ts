@@ -4,6 +4,7 @@
  * (User.businessId). Setup writes (hours, staff, schedules) are owner-only, as in D10.
  */
 import { Router } from 'express';
+import { selectedWorkspace } from '../../middleware/selected-workspace';
 import type { NextFunction, Request, Response } from 'express';
 import { z, ZodError } from 'zod';
 import type { PrismaClient } from '../../lib/prisma';
@@ -125,6 +126,7 @@ const serviceBody = z
   .strict();
 const onboardingBody = z
   .object({
+    createOnly: z.literal(true).optional(),
     name: z.string().trim().min(1).max(200),
     industry: z.enum(INDUSTRIES.map((t) => t.id) as [string, ...string[]]),
     phone: text(60),
@@ -220,7 +222,8 @@ export function createBusinessRouter(
   router.get(
     '/profile',
     handle(async (req, res) => {
-      res.json(await getBusinessProfile(prisma, (req as UserAuthedRequest).userId));
+      const profile = await getBusinessProfile(prisma, (req as UserAuthedRequest).userId);
+      if (selectedWorkspace(req, res, profile.business?.id)) res.json(profile);
     }),
   );
 

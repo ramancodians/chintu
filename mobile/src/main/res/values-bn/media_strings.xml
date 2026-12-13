@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">ছবি</string>
+    <string name="draft_audio">কলের অডিও</string>
+    <string name="draft_preview">প্রিভিউ</string>
+    <string name="draft_credit_cap">সর্বোচ্চ %1$s ক্রেডিট</string>
+    <string name="draft_brand_required">ছবি তৈরির আগে ব্যবসার ব্র্যান্ড কিট সেট আপ করুন।</string>
+</resources>

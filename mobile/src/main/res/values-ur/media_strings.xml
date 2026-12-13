@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">تصویر</string>
+    <string name="draft_audio">کال کی آڈیو</string>
+    <string name="draft_preview">پیش منظر</string>
+    <string name="draft_credit_cap">زیادہ سے زیادہ %1$s کریڈٹس</string>
+    <string name="draft_brand_required">تصاویر بنانے سے پہلے کاروبار کی برانڈ کٹ ترتیب دیں۔</string>
+</resources>

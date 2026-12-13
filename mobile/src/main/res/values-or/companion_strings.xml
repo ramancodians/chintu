@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">ବ୍ୟବସାୟ ପ୍ରୋଫାଇଲ୍</string>
+    <string name="account_team">ଦଳ ଓ ନିମନ୍ତ୍ରଣ</string>
+    <string name="account_plan">ସୁବିଧା ଯୋଜନା</string>
+    <string name="account_credits">ଏଆଇ କ୍ରେଡିଟ୍</string>
+    <string name="account_whatsapp">ହ୍ୱାଟସଆପ୍ ବିଜନେସ୍</string>
+    <string name="account_call_setup">କଲ୍ ସେଟ୍‌ଅପ୍</string>
+    <string name="account_website">ବ୍ୟବସାୟ ୱେବ୍‌ସାଇଟ୍</string>
+    <string name="account_workspace">କାର୍ଯ୍ୟକ୍ଷେତ୍ର</string>
+    <string name="account_primary_hint">ଖାତା ସେଟିଂସ୍ ପାଇଁ ମୁଖ୍ୟ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ବାଛନ୍ତୁ।</string>
+    <string name="account_help">ସହାୟତା</string>
+    <string name="account_help_body">ଚାଟ୍ ଖୋଲି କାମ ବିଷୟରେ କୁହନ୍ତୁ। ପରବର୍ତ୍ତୀ ପ୍ରଶ୍ନର ଉତ୍ତର ସେଠାରେ ଦିଅନ୍ତୁ। ଅନୁମୋଦନ ପୂର୍ବରୁ ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ। ସମ୍ପୂର୍ଣ୍ଣ ଉତ୍ତର ଫଳାଫଳରେ ମିଳିବ। ପଠାଇବାକୁ ସେୟାର କରନ୍ତୁ ବାଛନ୍ତୁ।</string>
+    <string name="account_provider_return">ସେଟ୍‌ଅପ୍ ପରେ ଏଠାକୁ ଫେରି ସଂଯୋଗ ଯାଞ୍ଚ ପାଇଁ ପୁନଃଲୋଡ୍ କରନ୍ତୁ।</string>
+    <string name="account_no_browser">ଆଗକୁ ବଢ଼ିବା ପାଇଁ ବ୍ରାଉଜର୍ ଦରକାର।</string>
+    <string name="account_address">ଠିକଣା</string>
+    <string name="account_timezone">ସମୟ ମଣ୍ଡଳ</string>
+    <string name="account_member">ଦଳର ସଦସ୍ୟ</string>
+    <string name="account_invitation">ନିମନ୍ତ୍ରଣ</string>
+    <string name="account_active">ସକ୍ରିୟ</string>
+    <string name="account_inactive">ନିଷ୍କ୍ରିୟ</string>
+    <string name="account_available">ଉପଲବ୍ଧ କ୍ରେଡିଟ୍</string>
+    <string name="account_held">ସଂରକ୍ଷିତ କ୍ରେଡିଟ୍</string>
+    <string name="account_spent">ଖର୍ଚ୍ଚ ହୋଇଥିବା କ୍ରେଡିଟ୍</string>
+    <string name="account_connected">ସଂଯୁକ୍ତ</string>
+    <string name="account_disconnected">ସଂଯୁକ୍ତ ନୁହେଁ</string>
+    <string name="account_connect">Meta ସହ ଯୋଡ଼ନ୍ତୁ</string>
+    <string name="account_approved">ଅନୁମୋଦିତ</string>
+    <string name="account_published">ପ୍ରକାଶିତ</string>
+    <string name="account_unpublished">ଅପ୍ରକାଶିତ</string>
+    <string name="account_instagram">ଇନ୍‌ଷ୍ଟାଗ୍ରାମ୍</string>
+    <string name="account_google">Google ବ୍ୟବସାୟ ପ୍ରୋଫାଇଲ୍</string>
+    <string name="activity_pending">ବିଚାରାଧୀନ</string>
+    <string name="activity_expired">ମିଆଦ ଶେଷ</string>
+    <string name="activity_executed">ସମ୍ପୂର୍ଣ୍ଣ</string>
+    <string name="activity_scheduled">ସମୟ ନିର୍ଦ୍ଧାରିତ</string>
+    <string name="refresh_activity">କାର୍ଯ୍ୟକଳାପ ପୁନଃଲୋଡ୍ କରନ୍ତୁ</string>
+    <string name="activity_partial">କାର୍ଯ୍ୟକ୍ଷେତ୍ରର କିଛି କାର୍ଯ୍ୟକଳାପ ଲୋଡ୍ ହେଲା ନାହିଁ।</string>
+    <string name="outgoing_note">ସେୟାର କରିବାକୁ ଲେଖା ଲେଖନ୍ତୁ</string>
+    <string name="account_edit_draft">ୱେବ୍‌ସାଇଟ୍ ଚିଠା ସମ୍ପାଦନ କରନ୍ତୁ</string>
+    <string name="account_headline">ଶୀର୍ଷକ</string>
+    <string name="account_tagline">ଉପଶୀର୍ଷକ</string>
+    <string name="account_save_draft">ଚିଠା ସଞ୍ଚୟ କରନ୍ତୁ</string>
+    <string name="account_current">ବର୍ତ୍ତମାନର ଲେଖା</string>
+    <string name="account_revised">ନୂଆ ଲେଖା</string>
+    <string name="account_draft_saved">ୱେବ୍‌ସାଇଟ୍ ଚିଠା ସଞ୍ଚୟ ହେଲା।</string>
+</resources>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">ബിസിനസ് പ്രൊഫൈൽ</string>
+    <string name="account_team">ടീമും ക്ഷണങ്ങളും</string>
+    <string name="account_plan">സൗകര്യങ്ങളുടെ പ്ലാൻ</string>
+    <string name="account_credits">എഐ ക്രെഡിറ്റുകൾ</string>
+    <string name="account_whatsapp">വാട്ട്സാപ്പ് ബിസിനസ്</string>
+    <string name="account_call_setup">കോൾ സജ്ജീകരണം</string>
+    <string name="account_website">ബിസിനസ് വെബ്സൈറ്റ്</string>
+    <string name="account_workspace">വർക്ക്‌സ്‌പേസ്</string>
+    <string name="account_primary_hint">അക്കൗണ്ട് ക്രമീകരണങ്ങൾക്കായി മുഖ്യ വർക്ക്‌സ്‌പേസ് തിരഞ്ഞെടുക്കുക.</string>
+    <string name="account_help">സഹായം</string>
+    <string name="account_help_body">ചാറ്റ് തുറന്ന് ജോലി വിവരിക്കുക. തുടർന്നുള്ള ചോദ്യങ്ങൾക്ക് അവിടെ മറുപടി നൽകുക. അംഗീകരിക്കും മുമ്പ് വിവരങ്ങൾ പരിശോധിക്കുക. പൂർത്തിയായ മറുപടികൾ ഫലങ്ങളിൽ കാണാം. അയയ്ക്കാൻ പങ്കിടുക തിരഞ്ഞെടുക്കുക.</string>
+    <string name="account_provider_return">സജ്ജീകരിച്ച ശേഷം ഇവിടെ മടങ്ങി കണക്ഷൻ പരിശോധിക്കാൻ പുതുക്കുക.</string>
+    <string name="account_no_browser">തുടരാൻ ബ്രൗസർ വേണം.</string>
+    <string name="account_address">വിലാസം</string>
+    <string name="account_timezone">സമയ മേഖല</string>
+    <string name="account_member">ടീം അംഗം</string>
+    <string name="account_invitation">ക്ഷണം</string>
+    <string name="account_active">സജീവം</string>
+    <string name="account_inactive">നിഷ്ക്രിയം</string>
+    <string name="account_available">ലഭ്യമായ ക്രെഡിറ്റുകൾ</string>
+    <string name="account_held">മാറ്റിവച്ച ക്രെഡിറ്റുകൾ</string>
+    <string name="account_spent">ചെലവിട്ട ക്രെഡിറ്റുകൾ</string>
+    <string name="account_connected">ബന്ധിപ്പിച്ചു</string>
+    <string name="account_disconnected">ബന്ധിപ്പിച്ചിട്ടില്ല</string>
+    <string name="account_connect">Meta വഴി ബന്ധിപ്പിക്കുക</string>
+    <string name="account_approved">അംഗീകരിച്ചു</string>
+    <string name="account_published">പ്രസിദ്ധീകരിച്ചു</string>
+    <string name="account_unpublished">പ്രസിദ്ധീകരിച്ചിട്ടില്ല</string>
+    <string name="account_instagram">ഇൻസ്റ്റഗ്രാം</string>
+    <string name="account_google">Google ബിസിനസ് പ്രൊഫൈൽ</string>
+    <string name="activity_pending">തീർപ്പായിട്ടില്ല</string>
+    <string name="activity_expired">കാലാവധി കഴിഞ്ഞു</string>
+    <string name="activity_executed">പൂർത്തിയായി</string>
+    <string name="activity_scheduled">സമയം നിശ്ചയിച്ചു</string>
+    <string name="refresh_activity">പ്രവർത്തനങ്ങൾ പുതുക്കുക</string>
+    <string name="activity_partial">ചില വർക്ക്‌സ്‌പേസ് പ്രവർത്തനങ്ങൾ ലോഡ് ചെയ്യാനായില്ല.</string>
+    <string name="outgoing_note">പങ്കിടാനുള്ള വാചകം എഴുതുക</string>
+    <string name="account_edit_draft">വെബ്സൈറ്റ് കരട് തിരുത്തുക</string>
+    <string name="account_headline">തലക്കെട്ട്</string>
+    <string name="account_tagline">ഉപശീർഷകം</string>
+    <string name="account_save_draft">കരട് സംരക്ഷിക്കുക</string>
+    <string name="account_current">നിലവിലെ വാചകം</string>
+    <string name="account_revised">പുതിയ വാചകം</string>
+    <string name="account_draft_saved">വെബ്സൈറ്റ് കരട് സംരക്ഷിച്ചു.</string>
+</resources>

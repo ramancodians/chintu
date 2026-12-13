@@ -48,6 +48,42 @@ export function createOwnerAgentRouter(
     return (req as UserAuthedRequest).userId;
   }
 
+  router.get('/:businessId/capabilities', async (req, res) => {
+    const id = businessId.safeParse(req.params.businessId);
+    if (!id.success) {
+      res.status(400).json({ code: 'INVALID_REQUEST' });
+      return;
+    }
+    const actor = await resolveBusinessAgentActor(db, signedInUserId(req), id.data, undefined, {
+      requireReady: false,
+    });
+    if (!actor) {
+      res.status(403).json({ code: 'BUSINESS_AGENT_UNAVAILABLE' });
+      return;
+    }
+    res.json({ capabilities: tools.visibleTools(actor.principal).map((tool) => tool.name) });
+  });
+
+  router.get(['/:businessId/activity', '/:businessId/activity/:operationId'], async (req, res) => {
+    const id = businessId.safeParse(req.params.businessId);
+    const operation = z.uuid().optional().safeParse(req.params.operationId);
+    if (!id.success || !operation.success) {
+      res.status(400).json({ code: 'INVALID_REQUEST' });
+      return;
+    }
+    const actor = await resolveBusinessAgentActor(db, signedInUserId(req), id.data, undefined, { requireReady: false });
+    if (!actor) {
+      res.status(403).json({ code: 'BUSINESS_AGENT_UNAVAILABLE' });
+      return;
+    }
+    const items = await tools.activity(actor.principal, operation.data);
+    if (operation.data && !items.length) {
+      res.status(404).json({ code: 'NOT_FOUND' });
+      return;
+    }
+    res.json({ items });
+  });
+
   router.post('/:businessId/turn', async (req, res) => {
     const id = businessId.safeParse(req.params.businessId);
     const input = turnBody.safeParse(req.body);
@@ -111,7 +147,11 @@ export function createOwnerAgentRouter(
           console.warn('[business-agents] Could not release an owner use lease');
         }),
       );
-      if (!cancelled.signal.aborted) res.json(result);
+      if (!cancelled.signal.aborted) {
+        if (result.status === 'clarification' && req.get('X-Chintu-Reply-Format') !== '2') {
+          res.json({ status: 'reply', reply: [result.reply, ...result.choices].join('\n'), tool_receipts: result.tool_receipts });
+        } else res.json(result);
+      }
     } catch (error) {
       if (cancelled.signal.aborted) return;
       routeError(res, error, signal.aborted);

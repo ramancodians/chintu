@@ -17,6 +17,7 @@ import { cloudflareSafeStatus } from './middleware/cloudflare-safe-status';
 import { createHealthRouter } from './routes/health';
 import { createLocalAdminRouter, localAdminToken } from './routes/local-admin';
 import { createAuthRouter } from './routes/auth';
+import { androidAppLinks } from './routes/android-app-links';
 import { createDevAgentsRouter } from './routes/dev-agents';
 import { createAiEngine, createAiRouter, registerDefaultTools } from './modules/ai';
 import { createLocalAdminBusinessMutations } from './modules/admin/business-deletion';
@@ -310,6 +311,7 @@ async function main() {
     if (businessId) await knowledgeBase.syncBusinessProfile(businessId);
   });
 
+  app.get('/.well-known/assetlinks.json', androidAppLinks(process.env.CHINTU_ANDROID_CERT_SHA256));
   app.use('/api/health', createHealthRouter(prisma));
   // Caddy on-demand TLS approval; blocked publicly by the Caddyfile, reached over the docker network.
   app.use('/api/internal/tls-ask', createTlsAskRouter(prisma));
@@ -344,7 +346,7 @@ async function main() {
         speak: synthesizeReceptionSpeech,
         queueDetailsForm: chintuWhatsApp?.queueDetailsForm,
         businessReception: businessHermesRuntime
-          ? createBusinessReceptionDialogue(prisma, businessHermesRuntime.resolve, businessFormWhatsApp.handoff)
+          ? createBusinessReceptionDialogue(prisma, businessHermesRuntime.resolveCustomer, businessFormWhatsApp.handoff)
           : undefined,
         businessUse: businessHermesRuntime
           ? {
@@ -389,8 +391,8 @@ async function main() {
               kind: 'CALL',
             });
             if (admission.status !== 'reserved') return undefined;
-            const runtime = await businessHermesRuntime.resolve(route);
-            if (!runtime || !(await hasNoEnabledHermesToolsets(runtime))) return undefined;
+            const runtime = await businessHermesRuntime.resolveCustomer(route);
+            if (!runtime?.socketPath || !(await hasNoEnabledHermesToolsets(runtime))) return undefined;
             return receptionLive.businessStreamXml(route, callId, admission.use, callerNumber);
           }
         : undefined,

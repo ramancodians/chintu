@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">వర్క్‌స్పేస్ సృష్టించండి</string>
+    <string name="business_name">వ్యాపారం పేరు</string>
+    <string name="business_type">వ్యాపార రకం</string>
+    <string name="industry_general">సాధారణ వ్యాపారం</string>
+    <string name="industry_clinic">క్లినిక్</string>
+    <string name="industry_salon">సెలూన్</string>
+    <string name="industry_fitness">ఫిట్‌నెస్</string>
+    <string name="industry_consulting">సలహా సేవలు</string>
+    <string name="industry_repair">మరమ్మతు</string>
+    <string name="industry_education">విద్య</string>
+    <string name="owner_drafts">కంటెంట్ ముసాయిదా</string>
+    <string name="draft_prompt">మీరు ఏమి రాయాలనుకుంటున్నారు?</string>
+    <string name="draft_generate">చింటూతో ముసాయిదా రాయండి</string>
+    <string name="draft_save">ఫలితాల్లో సేవ్ చేయండి</string>
+    <string name="owner_finance">చెల్లింపులు</string>
+    <string name="owner_forms">సమర్పించిన ఫారాలు</string>
+    <string name="owner_empty">ఇక్కడ ఇంకా ఏమీ లేదు</string>
+    <string name="payment_link">చెల్లింపు లింక్ సృష్టించండి</string>
+    <string name="payment_amount">మొత్తం (INR)</string>
+    <string name="payment_payer">కస్టమర్ పేరు</string>
+    <string name="owner_next">మరిన్ని</string>
+    <string name="owner_review">సమీక్షించండి</string>
+    <string name="form_answers">సమాధానాలు</string>
+    <string name="owner_refresh">రిఫ్రెష్ చేయండి</string>
+    <string name="owner_invalid">గుర్తించిన ఫీల్డ్‌ను తనిఖీ చేయండి.</string>
+    <string name="owner_saved">ఫలితాల్లో సేవ్ అయింది</string>
+    <string name="payment_pending">పెండింగ్</string>
+    <string name="payment_paid">చెల్లించారు</string>
+    <string name="payment_failed">విఫలమైంది</string>
+    <string name="payment_refunded">తిరిగి చెల్లించారు</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">చిత్రం</string>
+    <string name="draft_audio">కాల్ ఆడియో</string>
+    <string name="draft_preview">ప్రివ్యూ</string>
+    <string name="draft_credit_cap">గరిష్ఠంగా %1$s క్రెడిట్‌లు</string>
+    <string name="draft_brand_required">చిత్రాలు రూపొందించడానికి ముందు వ్యాపార బ్రాండ్ కిట్‌ను సెటప్ చేయండి.</string>
+</resources>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">വർക്ക്‌സ്‌പേസ് സൃഷ്ടിക്കുക</string>
+    <string name="business_name">ബിസിനസിന്റെ പേര്</string>
+    <string name="business_type">ബിസിനസ് തരം</string>
+    <string name="industry_general">പൊതു ബിസിനസ്</string>
+    <string name="industry_clinic">ക്ലിനിക്</string>
+    <string name="industry_salon">സലൂൺ</string>
+    <string name="industry_fitness">ഫിറ്റ്നസ്</string>
+    <string name="industry_consulting">കൺസൾട്ടിങ്</string>
+    <string name="industry_repair">അറ്റകുറ്റപ്പണി</string>
+    <string name="industry_education">വിദ്യാഭ്യാസം</string>
+    <string name="owner_drafts">ഉള്ളടക്കത്തിന്റെ കരട്</string>
+    <string name="draft_prompt">എന്താണ് എഴുതാൻ ആഗ്രഹിക്കുന്നത്?</string>
+    <string name="draft_generate">ചിന്റുവിനൊപ്പം കരട് തയ്യാറാക്കുക</string>
+    <string name="draft_save">ഫലങ്ങളിൽ സംരക്ഷിക്കുക</string>
+    <string name="owner_finance">പണമിടപാടുകൾ</string>
+    <string name="owner_forms">സമർപ്പിച്ച ഫോമുകൾ</string>
+    <string name="owner_empty">ഇവിടെ ഇതുവരെ ഒന്നുമില്ല</string>
+    <string name="payment_link">പേയ്മെന്റ് ലിങ്ക് സൃഷ്ടിക്കുക</string>
+    <string name="payment_amount">തുക (INR)</string>
+    <string name="payment_payer">ഉപഭോക്താവിന്റെ പേര്</string>
+    <string name="owner_next">കൂടുതൽ</string>
+    <string name="owner_review">പരിശോധിക്കുക</string>
+    <string name="form_answers">മറുപടികൾ</string>
+    <string name="owner_refresh">പുതുക്കുക</string>
+    <string name="owner_invalid">അടയാളപ്പെടുത്തിയ ഇടം പരിശോധിക്കുക.</string>
+    <string name="owner_saved">ഫലങ്ങളിൽ സംരക്ഷിച്ചു</string>
+    <string name="payment_pending">തീർപ്പായിട്ടില്ല</string>
+    <string name="payment_paid">പണം നൽകി</string>
+    <string name="payment_failed">പരാജയപ്പെട്ടു</string>
+    <string name="payment_refunded">പണം തിരികെ നൽകി</string>
+</resources>

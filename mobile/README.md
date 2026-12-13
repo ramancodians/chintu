@@ -1,8 +1,12 @@
 # Chintu for Android
 
-Native Java app for Android 12 and later. The app uses the Android SDK, the system browser and the system file picker.
+Chintu for Android 12 and later opens on Chat. Owners can ask their workspace agent for help, answer follow-up questions, review the exact operation before confirming it, and share replies through the Android Sharesheet. Results are scoped to the signed-in account and selected business. The local archive retains the most recent 100 answers per workspace across app restarts and clears on explicit sign-out.
 
 ## Build and install
+
+The 0.3 Android dev build has three destinations. Chat hosts conversations and guided booking. Activity shows operation status for the selected workspace. Results supports search, filters, detail and sharing. Results uses Jetpack Compose Material 3 and the other workflows use native Android views. The diagram and screen inventory are in the [product plan](review/product-plan.html).
+
+Guided booking reads customers, services and available times from the selected workspace. The owner reviews the exact customer, service and time before creating an appointment. Accounts can also open business records, prepare payment links, review form submissions, save drafts and review a maximum credit quote for supported media generation. Availability depends on the signed-in role and tools exposed by the connected server. New workspace-specific tools require the corresponding backend release. Local Results migrates older entries in place.
 
 Set `JAVA_HOME` to JDK 17 or newer and `ANDROID_HOME` to an Android SDK with Platform 36, Build Tools 36.0.0 and Platform Tools installed. From this directory, run:
 
@@ -11,13 +15,27 @@ Set `JAVA_HOME` to JDK 17 or newer and `ANDROID_HOME` to an Android SDK with Pla
 & "$env:ANDROID_HOME/platform-tools/adb.exe" install -r build/chintu-debug.apk
 ```
 
-The script writes the APK and a local debug signing key under `build/`. Keep the key between builds to update the installed app and retain its certificate fingerprint. The default account origin is `https://34-47-254-169.sslip.io`. To build for a different authorized Chintu host, pass `-AuthHost` with the hostname.
+The script writes the APK and a local debug signing key under `build/`. Keep the key between builds to update the installed app and retain its certificate fingerprint. The default account origin is `https://chintu.co`. To build for a different authorized Chintu host, pass `-AuthHost` with the hostname.
+
+The script uses the pinned Gradle wrapper and the standard debug variant. Run `.\gradlew.bat testStandardDebugUnitTest` from this directory for Android unit and Compose interaction tests.
 
 ## Existing Chintu accounts
 
-Continue with Google uses Chintu's existing PKCE start and handoff exchange endpoints. Android opens the Google sign-in page in the system browser and routes the HTTPS `/auth/callback` App Link back to Chintu. The app calls `/api/auth/me` to confirm the account. It keeps the account email in memory until sign-out or process exit. The bearer token is used for that confirmation and discarded.
+Continue with Google uses Chintu's PKCE exchange in the system browser. Android routes the HTTPS `/auth/callback` link back to Chintu. The app reads `/api/auth/me` for the account and its workspaces. Account access and pending approval tokens stay in process memory. The signed-in owner agent supplies the workspace’s permitted capabilities, responses, operation previews and receipts. The server must have its business-agent runtime configured for live chat.
 
-The configured host needs a Digital Asset Links document at `https://<host>/.well-known/assetlinks.json` that grants `delegate_permission/common.handle_all_urls` to `com.dentnode.chintu` for the signing certificate. The build prints its SHA-256 fingerprint. The app checks the Android verification result before initiating sign-in. The current staging host serves the web app at that path, so browser sign-in remains pending the association. [Android App Links verification](https://developer.android.com/training/app-links/verify-applinks)
+On a development phone, if the debug APK prompts for link setup, tap **Open link settings**, enable **Open supported links**, and select the configured Chintu host. Return to Chintu and tap **Continue with Google**. The debug build accepts this Android user selection for the exact host. Release builds require a verified domain association.
+
+The backend serves `/.well-known/assetlinks.json` from `CHINTU_ANDROID_CERT_SHA256`, a comma-separated list of colon-delimited SHA-256 signing certificate fingerprints. An unset variable yields an empty association list. Use the app signing certificate of the APK distributed for that host. For a Google Play release this is the Play app signing certificate. Use the build’s debug certificate on a development host. Android checks the association before starting sign-in. [Android App Links verification](https://developer.android.com/training/app-links/verify-applinks)
+
+## Local review
+
+From this directory, run `python -m http.server 52265 --bind 127.0.0.1 --directory review`. Open the [sample chat](http://127.0.0.1:52265/) for a briefing or a shop-offer draft. The browser exercises scripted sample jobs. The APK uses the authenticated workspace backend.
+
+The [animation gallery](http://127.0.0.1:52265/animations.html) and the APK share the same GLB and offline renderer. The character has 12 animation clips, including walking, thinking, calling, checking books, painting and coding. WebGL 2 renders the live skeleton on white. Devices without WebGL show the matching rendered pose. Reduced-motion playback holds a pose.
+
+Edit the character in `art/chintu.blend`, or regenerate the model and stills with Blender 4.2 using `blender -b --factory-startup -P art/build_chintu.py -- --stills`. Run `python art/check_chintu.py` to validate the exported skeleton, clips and fallback images. To rebuild the bundled offline player, run `bun install --frozen-lockfile` and `bun run build` in `art/`.
+
+The native UI supports all 13 Chintu locales. Run `python test-locales.py` to validate resource coverage. To run the separate UI instrumentation APK on a connected test device, build the app first and run `./tests/run.ps1 -Serial <adb-device-id>`.
 
 ## File preview
 

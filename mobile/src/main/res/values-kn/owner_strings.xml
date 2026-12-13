@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">ಕಾರ್ಯಸ್ಥಳ ರಚಿಸಿ</string>
+    <string name="business_name">ವ್ಯವಹಾರದ ಹೆಸರು</string>
+    <string name="business_type">ವ್ಯವಹಾರದ ವಿಧ</string>
+    <string name="industry_general">ಸಾಮಾನ್ಯ ವ್ಯವಹಾರ</string>
+    <string name="industry_clinic">ಕ್ಲಿನಿಕ್</string>
+    <string name="industry_salon">ಸಲೂನ್</string>
+    <string name="industry_fitness">ಫಿಟ್‌ನೆಸ್</string>
+    <string name="industry_consulting">ಸಲಹಾ ಸೇವೆ</string>
+    <string name="industry_repair">ದುರಸ್ತಿ</string>
+    <string name="industry_education">ಶಿಕ್ಷಣ</string>
+    <string name="owner_drafts">ಬರಹದ ಕರಡು</string>
+    <string name="draft_prompt">ಏನು ಬರೆಯಲು ಬಯಸುತ್ತೀರಿ?</string>
+    <string name="draft_generate">ಚಿಂಟುವಿನೊಂದಿಗೆ ಕರಡು ರಚಿಸಿ</string>
+    <string name="draft_save">ಫಲಿತಾಂಶಗಳಲ್ಲಿ ಉಳಿಸಿ</string>
+    <string name="owner_finance">ಪಾವತಿಗಳು</string>
+    <string name="owner_forms">ಸಲ್ಲಿಸಿದ ಫಾರ್ಮ್‌ಗಳು</string>
+    <string name="owner_empty">ಇನ್ನೂ ಏನೂ ಇಲ್ಲ</string>
+    <string name="payment_link">ಪಾವತಿ ಲಿಂಕ್ ರಚಿಸಿ</string>
+    <string name="payment_amount">ಮೊತ್ತ (INR)</string>
+    <string name="payment_payer">ಗ್ರಾಹಕರ ಹೆಸರು</string>
+    <string name="owner_next">ಇನ್ನಷ್ಟು</string>
+    <string name="owner_review">ಪರಿಶೀಲಿಸಿ</string>
+    <string name="form_answers">ಉತ್ತರಗಳು</string>
+    <string name="owner_refresh">ರಿಫ್ರೆಶ್ ಮಾಡಿ</string>
+    <string name="owner_invalid">ಗುರುತಿಸಿದ ಕ್ಷೇತ್ರ ಪರಿಶೀಲಿಸಿ.</string>
+    <string name="owner_saved">ಫಲಿತಾಂಶಗಳಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ</string>
+    <string name="payment_pending">ಬಾಕಿ</string>
+    <string name="payment_paid">ಪಾವತಿಸಲಾಗಿದೆ</string>
+    <string name="payment_failed">ವಿಫಲವಾಗಿದೆ</string>
+    <string name="payment_refunded">ಹಣ ಹಿಂದಿರುಗಿಸಲಾಗಿದೆ</string>
+</resources>

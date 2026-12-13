@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">Activity</string>
+    <string name="search_results">Search results</string>
+    <string name="all_results">All</string>
+    <string name="answers">Answers</string>
+    <string name="receipts">Receipts</string>
+    <string name="earlier_results">Earlier results</string>
+    <string name="no_matches">No matching results</string>
+    <string name="dictate">Dictate</string>
+    <string name="dictation_unavailable">Voice input is unavailable. You can type your request.</string>
+    <string name="empty_activity">No recent activity.</string>
+    <string name="needs_approval">Needs approval</string>
+    <string name="recent_activity">Recent activity</string>
+    <string name="edit_request">Edit request</string>
+    <string name="activity_detail">Job details</string>
+    <string name="open_chat">Open chat</string>
+    <string name="confirm_signout">Sign out and clear saved results on this device?</string>
+    <string name="field_details">Details</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="listening">Listening…</string>
+    <string name="stop_dictation">Stop dictation</string>
+    <string name="permission_voice">Enable microphone access or type your request.</string>
+    <string name="insert_text">Insert text in draft</string>
+    <string name="operation_from">From</string>
+    <string name="operation_to">To</string>
+    <string name="operation_channel">Channel</string>
+    <string name="operation_timezone">Time zone</string>
+    <string name="operation_schedule">Schedule</string>
+</resources>

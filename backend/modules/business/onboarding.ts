@@ -185,6 +185,7 @@ export async function getBusinessProfile(db: BusinessDb, userId: string) {
 // ---- onboarding ----------------------------------------------------------------------------------------
 
 export interface OnboardingInput {
+  createOnly?: true;
   name: string;
   industry: string;
   phone?: string | null;
@@ -217,9 +218,9 @@ export async function onboardBusiness(prisma: PrismaClient, userId: string, inpu
   await prisma.$transaction(async (tx) => {
     // Serialize repeat onboarding for the same owner before resolving the primary business.
     const [user] = await tx.$queryRaw<
-      Array<{ email: string; firstName: string | null; lastName: string | null; isVerified: boolean }>
+      Array<{ email: string; firstName: string | null; lastName: string | null; isVerified: boolean; businessId: string | null }>
     >`
-      SELECT "email", "firstName", "lastName", "isVerified"
+      SELECT "email", "firstName", "lastName", "isVerified", "businessId"
       FROM "User"
       WHERE "id" = ${userId}
       FOR UPDATE
@@ -229,6 +230,8 @@ export async function onboardBusiness(prisma: PrismaClient, userId: string, inpu
 
     // 1. Business
     const existingId = await ownedBusinessId(tx, userId);
+    if (input.createOnly && (existingId || user.businessId))
+      throw new BusinessError('CONFLICT', 'A workspace is already available. Refresh the workspace list.');
     const contact = {
       ...(input.phone !== undefined ? { phone: input.phone?.trim() || null } : {}),
       ...(input.address !== undefined ? { address: input.address?.trim() || null } : {}),

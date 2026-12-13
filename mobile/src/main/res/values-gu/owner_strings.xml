@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">કાર્યક્ષેત્ર બનાવો</string>
+    <string name="business_name">વ્યવસાયનું નામ</string>
+    <string name="business_type">વ્યવસાયનો પ્રકાર</string>
+    <string name="industry_general">સામાન્ય વ્યવસાય</string>
+    <string name="industry_clinic">ક્લિનિક</string>
+    <string name="industry_salon">સલૂન</string>
+    <string name="industry_fitness">ફિટનેસ</string>
+    <string name="industry_consulting">સલાહ સેવા</string>
+    <string name="industry_repair">સમારકામ</string>
+    <string name="industry_education">શિક્ષણ</string>
+    <string name="owner_drafts">લખાણનો મુસદ્દો</string>
+    <string name="draft_prompt">તમે શું લખવા માગો છો?</string>
+    <string name="draft_generate">ચિન્ટુ સાથે મુસદ્દો તૈયાર કરો</string>
+    <string name="draft_save">પરિણામોમાં સાચવો</string>
+    <string name="owner_finance">ચુકવણીઓ</string>
+    <string name="owner_forms">સબમિટ કરેલાં ફૉર્મ</string>
+    <string name="owner_empty">અહીં હજુ કંઈ નથી</string>
+    <string name="payment_link">ચુકવણી લિંક બનાવો</string>
+    <string name="payment_amount">રકમ (INR)</string>
+    <string name="payment_payer">ગ્રાહકનું નામ</string>
+    <string name="owner_next">વધુ</string>
+    <string name="owner_review">સમીક્ષા કરો</string>
+    <string name="form_answers">જવાબો</string>
+    <string name="owner_refresh">રિફ્રેશ કરો</string>
+    <string name="owner_invalid">ચિહ્નિત ફીલ્ડ તપાસો.</string>
+    <string name="owner_saved">પરિણામોમાં સાચવ્યું</string>
+    <string name="payment_pending">બાકી</string>
+    <string name="payment_paid">ચૂકવ્યું</string>
+    <string name="payment_failed">નિષ્ફળ</string>
+    <string name="payment_refunded">રકમ પરત કરી</string>
+</resources>

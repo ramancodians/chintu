@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">வணிக விவரம்</string>
+    <string name="account_team">குழுவும் அழைப்புகளும்</string>
+    <string name="account_plan">வசதித் திட்டம்</string>
+    <string name="account_credits">AI கிரெடிட்கள்</string>
+    <string name="account_whatsapp">வாட்ஸ்அப் வணிகம்</string>
+    <string name="account_call_setup">அழைப்பு அமைப்பு</string>
+    <string name="account_website">வணிக இணையதளம்</string>
+    <string name="account_workspace">பணியிடம்</string>
+    <string name="account_primary_hint">கணக்கு அமைப்புகளை நிர்வகிக்க முதன்மைப் பணியிடத்தைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="account_help">உதவி</string>
+    <string name="account_help_body">அரட்டையைத் திறந்து பணியை விவரிக்கவும். அடுத்த கேள்விகளுக்கு அங்கேயே பதிலளிக்கவும். ஒப்புதல் அளிக்கும் முன் விவரங்களைச் சரிபார்க்கவும். முடிவுகளில் பதில்களைக் காணலாம். அனுப்ப பகிர் என்பதைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="account_provider_return">அமைத்த பின் இங்கே திரும்பி இணைப்பைச் சரிபார்க்கப் புதுப்பிக்கவும்.</string>
+    <string name="account_no_browser">தொடர ஓர் உலாவி தேவை.</string>
+    <string name="account_address">முகவரி</string>
+    <string name="account_timezone">நேர மண்டலம்</string>
+    <string name="account_member">குழு உறுப்பினர்</string>
+    <string name="account_invitation">அழைப்பிதழ்</string>
+    <string name="account_active">செயலில்</string>
+    <string name="account_inactive">செயலில் இல்லை</string>
+    <string name="account_available">கிடைக்கும் கிரெடிட்கள்</string>
+    <string name="account_held">ஒதுக்கப்பட்ட கிரெடிட்கள்</string>
+    <string name="account_spent">செலவிட்ட கிரெடிட்கள்</string>
+    <string name="account_connected">இணைக்கப்பட்டுள்ளது</string>
+    <string name="account_disconnected">இணைக்கப்படவில்லை</string>
+    <string name="account_connect">Meta உடன் இணைக்கவும்</string>
+    <string name="account_approved">ஒப்புதல் அளிக்கப்பட்டது</string>
+    <string name="account_published">வெளியிடப்பட்டது</string>
+    <string name="account_unpublished">வெளியிடப்படவில்லை</string>
+    <string name="account_instagram">இன்ஸ்டாகிராம்</string>
+    <string name="account_google">Google வணிகப் பதிவு</string>
+    <string name="activity_pending">நிலுவை</string>
+    <string name="activity_expired">காலாவதியானது</string>
+    <string name="activity_executed">முடிந்தது</string>
+    <string name="activity_scheduled">திட்டமிடப்பட்டது</string>
+    <string name="refresh_activity">செயல்பாட்டைப் புதுப்பி</string>
+    <string name="activity_partial">சில பணியிடச் செயல்பாடுகளை ஏற்ற முடியவில்லை.</string>
+    <string name="outgoing_note">பகிர வேண்டிய உரையை எழுதவும்</string>
+    <string name="account_edit_draft">இணையதள வரைவைத் திருத்து</string>
+    <string name="account_headline">தலைப்பு</string>
+    <string name="account_tagline">துணை வாசகம்</string>
+    <string name="account_save_draft">வரைவைச் சேமி</string>
+    <string name="account_current">தற்போதைய உரை</string>
+    <string name="account_revised">புதிய உரை</string>
+    <string name="account_draft_saved">இணையதள வரைவு சேமிக்கப்பட்டது.</string>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">କାର୍ଯ୍ୟକଳାପ</string>
+    <string name="search_results">ଫଳାଫଳ ଖୋଜନ୍ତୁ</string>
+    <string name="all_results">ସବୁ</string>
+    <string name="answers">ଉତ୍ତର</string>
+    <string name="receipts">ରସିଦ</string>
+    <string name="earlier_results">ପୂର୍ବ ଫଳାଫଳ</string>
+    <string name="no_matches">ମେଳ ଖାଉଥିବା ଫଳାଫଳ ନାହିଁ</string>
+    <string name="dictate">କହି ଲେଖନ୍ତୁ</string>
+    <string name="dictation_unavailable">କଣ୍ଠସ୍ୱରରେ ଲେଖିବା ଉପଲବ୍ଧ ନାହିଁ। ଅନୁରୋଧ ଟାଇପ୍ କରନ୍ତୁ।</string>
+    <string name="empty_activity">ସାମ୍ପ୍ରତିକ କାର୍ଯ୍ୟକଳାପ ନାହିଁ।</string>
+    <string name="needs_approval">ଅନୁମୋଦନ ଆବଶ୍ୟକ</string>
+    <string name="recent_activity">ସାମ୍ପ୍ରତିକ କାର୍ଯ୍ୟକଳାପ</string>
+    <string name="edit_request">ଅନୁରୋଧ ସମ୍ପାଦନ କରନ୍ତୁ</string>
+    <string name="activity_detail">କାମର ବିବରଣୀ</string>
+    <string name="open_chat">ଚାଟ୍ ଖୋଲନ୍ତୁ</string>
+    <string name="confirm_signout">ସାଇନ୍ ଆଉଟ୍ କରି ଏହି ଡିଭାଇସ୍‌ରେ ସଞ୍ଚିତ ଫଳାଫଳ ହଟାଇବେ?</string>
+    <string name="field_details">ବିବରଣୀ</string>
+    <string name="today">ଆଜି</string>
+    <string name="yesterday">ଗତକାଲି</string>
+    <string name="listening">ଶୁଣୁଛି…</string>
+    <string name="stop_dictation">କହି ଲେଖିବା ବନ୍ଦ କରନ୍ତୁ</string>
+    <string name="permission_voice">ମାଇକ୍ରୋଫୋନ୍ ଅନୁମତି ଦିଅନ୍ତୁ କିମ୍ବା ଅନୁରୋଧ ଟାଇପ୍ କରନ୍ତୁ।</string>
+    <string name="insert_text">ଚିଠାରେ ଲେଖା ଯୋଡ଼ନ୍ତୁ</string>
+    <string name="operation_from">ପ୍ରେରକ</string>
+    <string name="operation_to">ପ୍ରାପକ</string>
+    <string name="operation_channel">ଚ୍ୟାନେଲ୍</string>
+    <string name="operation_timezone">ସମୟ ମଣ୍ଡଳ</string>
+    <string name="operation_schedule">ସମୟସୂଚୀ</string>
+</resources>

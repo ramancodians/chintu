@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">କାର୍ଯ୍ୟକ୍ଷେତ୍ର ତିଆରି କରନ୍ତୁ</string>
+    <string name="business_name">ବ୍ୟବସାୟର ନାମ</string>
+    <string name="business_type">ବ୍ୟବସାୟର ପ୍ରକାର</string>
+    <string name="industry_general">ସାଧାରଣ ବ୍ୟବସାୟ</string>
+    <string name="industry_clinic">କ୍ଲିନିକ୍</string>
+    <string name="industry_salon">ସେଲୁନ୍</string>
+    <string name="industry_fitness">ଫିଟ୍‌ନେସ୍</string>
+    <string name="industry_consulting">ପରାମର୍ଶ</string>
+    <string name="industry_repair">ମରାମତି</string>
+    <string name="industry_education">ଶିକ୍ଷା</string>
+    <string name="owner_drafts">ଲେଖାର ଚିଠା</string>
+    <string name="draft_prompt">ଆପଣ କ’ଣ ଲେଖିବାକୁ ଚାହୁଁଛନ୍ତି?</string>
+    <string name="draft_generate">ଚିଣ୍ଟୁ ସହ ଚିଠା ତିଆରି କରନ୍ତୁ</string>
+    <string name="draft_save">ଫଳାଫଳରେ ସଞ୍ଚୟ କରନ୍ତୁ</string>
+    <string name="owner_finance">ଦେୟ</string>
+    <string name="owner_forms">ଦାଖଲ ହୋଇଥିବା ଫର୍ମ</string>
+    <string name="owner_empty">ଏଠାରେ ଏଯାଏଁ କିଛି ନାହିଁ</string>
+    <string name="payment_link">ଦେୟ ଲିଙ୍କ୍ ତିଆରି କରନ୍ତୁ</string>
+    <string name="payment_amount">ରାଶି (INR)</string>
+    <string name="payment_payer">ଗ୍ରାହକଙ୍କ ନାମ</string>
+    <string name="owner_next">ଅଧିକ</string>
+    <string name="owner_review">ଯାଞ୍ଚ କରନ୍ତୁ</string>
+    <string name="form_answers">ଉତ୍ତର</string>
+    <string name="owner_refresh">ପୁନଃଲୋଡ୍ କରନ୍ତୁ</string>
+    <string name="owner_invalid">ଚିହ୍ନିତ ଘରଟି ଯାଞ୍ଚ କରନ୍ତୁ।</string>
+    <string name="owner_saved">ଫଳାଫଳରେ ସଞ୍ଚିତ ହେଲା</string>
+    <string name="payment_pending">ବିଚାରାଧୀନ</string>
+    <string name="payment_paid">ଦେୟ ଦିଆଗଲା</string>
+    <string name="payment_failed">ବିଫଳ</string>
+    <string name="payment_refunded">ଟଙ୍କା ଫେରସ୍ତ ହେଲା</string>
+</resources>

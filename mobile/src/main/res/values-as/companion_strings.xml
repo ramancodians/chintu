@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">ব্যৱসায়ৰ প্ৰফাইল</string>
+    <string name="account_team">দল আৰু নিমন্ত্ৰণ</string>
+    <string name="account_plan">সুবিধাৰ প্লেন</string>
+    <string name="account_credits">এআই ক্ৰেডিট</string>
+    <string name="account_whatsapp">হোৱাটছএপ বিজনেছ</string>
+    <string name="account_call_setup">কলৰ ছেটআপ</string>
+    <string name="account_website">ব্যৱসায়ৰ ৱেবছাইট</string>
+    <string name="account_workspace">কৰ্মক্ষেত্ৰ</string>
+    <string name="account_primary_hint">একাউণ্ট ছেটিংছৰ বাবে মূল কৰ্মক্ষেত্ৰ বাছক।</string>
+    <string name="account_help">সহায়</string>
+    <string name="account_help_body">চাট খুলি কামটো বৰ্ণনা কৰক। আগলৈ সোধা প্ৰশ্নৰ উত্তৰ তাতেই দিয়ক। অনুমোদনৰ আগতে বিৱৰণ পৰীক্ষা কৰক। সম্পূৰ্ণ উত্তৰ ফলাফলত পাব। পঠিয়াবলৈ শ্বেয়াৰ কৰক বাছক।</string>
+    <string name="account_provider_return">ছেটআপৰ পিছত ইয়ালৈ উভতি আহি সংযোগ চাবলৈ ৰিফ্ৰেছ কৰক।</string>
+    <string name="account_no_browser">আগবাঢ়িবলৈ ব্ৰাউজাৰ লাগে।</string>
+    <string name="account_address">ঠিকনা</string>
+    <string name="account_timezone">সময় অঞ্চল</string>
+    <string name="account_member">দলৰ সদস্য</string>
+    <string name="account_invitation">নিমন্ত্ৰণ</string>
+    <string name="account_active">সক্ৰিয়</string>
+    <string name="account_inactive">নিষ্ক্ৰিয়</string>
+    <string name="account_available">উপলব্ধ ক্ৰেডিট</string>
+    <string name="account_held">সংৰক্ষিত ক্ৰেডিট</string>
+    <string name="account_spent">ব্যয় কৰা ক্ৰেডিট</string>
+    <string name="account_connected">সংযোগ কৰা হৈছে</string>
+    <string name="account_disconnected">সংযোগ কৰা হোৱা নাই</string>
+    <string name="account_connect">Metaৰ সৈতে সংযোগ কৰক</string>
+    <string name="account_approved">অনুমোদিত</string>
+    <string name="account_published">প্ৰকাশিত</string>
+    <string name="account_unpublished">অপ্ৰকাশিত</string>
+    <string name="account_instagram">ইনষ্টাগ্ৰাম</string>
+    <string name="account_google">Google ব্যৱসায়ৰ প্ৰফাইল</string>
+    <string name="activity_pending">বাকী</string>
+    <string name="activity_expired">ম্যাদ শেষ</string>
+    <string name="activity_executed">সম্পূৰ্ণ</string>
+    <string name="activity_scheduled">নিৰ্ধাৰিত</string>
+    <string name="refresh_activity">কাৰ্যকলাপ ৰিফ্ৰেছ কৰক</string>
+    <string name="activity_partial">কৰ্মক্ষেত্ৰৰ কিছুমান কাৰ্যকলাপ লোড কৰিব পৰা নগ’ল।</string>
+    <string name="outgoing_note">শ্বেয়াৰ কৰিবলগীয়া লিখা লিখক</string>
+    <string name="account_edit_draft">ৱেবছাইটৰ খচৰা সম্পাদনা কৰক</string>
+    <string name="account_headline">শিৰোনাম</string>
+    <string name="account_tagline">উপশিৰোনাম</string>
+    <string name="account_save_draft">খচৰা সংৰক্ষণ কৰক</string>
+    <string name="account_current">বৰ্তমানৰ লিখা</string>
+    <string name="account_revised">নতুন লিখা</string>
+    <string name="account_draft_saved">ৱেবছাইটৰ খচৰা সংৰক্ষণ কৰা হ’ল।</string>
+</resources>

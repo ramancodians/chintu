@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">ਤਸਵੀਰ</string>
+    <string name="draft_audio">ਕਾਲ ਆਡੀਓ</string>
+    <string name="draft_preview">ਝਲਕ</string>
+    <string name="draft_credit_cap">ਵੱਧ ਤੋਂ ਵੱਧ %1$s ਕ੍ਰੈਡਿਟ</string>
+    <string name="draft_brand_required">ਤਸਵੀਰਾਂ ਬਣਾਉਣ ਤੋਂ ਪਹਿਲਾਂ ਕਾਰੋਬਾਰ ਦੀ ਬ੍ਰਾਂਡ ਕਿੱਟ ਸੈਟ ਅਪ ਕਰੋ।</string>
+</resources>

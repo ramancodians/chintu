@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">ছবি</string>
+    <string name="draft_audio">কলৰ অডিঅ’</string>
+    <string name="draft_preview">পূৰ্বদৰ্শন</string>
+    <string name="draft_credit_cap">সৰ্বাধিক %1$s ক্ৰেডিট</string>
+    <string name="draft_brand_required">ছবি সৃষ্টি কৰাৰ আগতে ব্যৱসায়ৰ ব্ৰেণ্ড কিট সাজু কৰক।</string>
+</resources>

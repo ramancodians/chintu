@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">ਸਰਗਰਮੀ</string>
+    <string name="search_results">ਨਤੀਜੇ ਲੱਭੋ</string>
+    <string name="all_results">ਸਾਰੇ</string>
+    <string name="answers">ਜਵਾਬ</string>
+    <string name="receipts">ਰਸੀਦਾਂ</string>
+    <string name="earlier_results">ਪੁਰਾਣੇ ਨਤੀਜੇ</string>
+    <string name="no_matches">ਕੋਈ ਮੇਲ ਖਾਂਦਾ ਨਤੀਜਾ ਨਹੀਂ</string>
+    <string name="dictate">ਬੋਲ ਕੇ ਲਿਖੋ</string>
+    <string name="dictation_unavailable">ਆਵਾਜ਼ ਰਾਹੀਂ ਲਿਖਣਾ ਉਪਲਬਧ ਨਹੀਂ ਹੈ। ਬੇਨਤੀ ਟਾਈਪ ਕਰੋ।</string>
+    <string name="empty_activity">ਕੋਈ ਹਾਲੀਆ ਸਰਗਰਮੀ ਨਹੀਂ।</string>
+    <string name="needs_approval">ਮਨਜ਼ੂਰੀ ਚਾਹੀਦੀ ਹੈ</string>
+    <string name="recent_activity">ਹਾਲੀਆ ਸਰਗਰਮੀ</string>
+    <string name="edit_request">ਬੇਨਤੀ ਸੋਧੋ</string>
+    <string name="activity_detail">ਕੰਮ ਦਾ ਵੇਰਵਾ</string>
+    <string name="open_chat">ਚੈਟ ਖੋਲ੍ਹੋ</string>
+    <string name="confirm_signout">ਸਾਈਨ ਆਊਟ ਕਰਕੇ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਸੰਭਾਲੇ ਨਤੀਜੇ ਮਿਟਾਉਣੇ ਹਨ?</string>
+    <string name="field_details">ਵੇਰਵਾ</string>
+    <string name="today">ਅੱਜ</string>
+    <string name="yesterday">ਕੱਲ੍ਹ</string>
+    <string name="listening">ਸੁਣ ਰਿਹਾ ਹਾਂ…</string>
+    <string name="stop_dictation">ਬੋਲ ਕੇ ਲਿਖਣਾ ਰੋਕੋ</string>
+    <string name="permission_voice">ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਆਗਿਆ ਦਿਓ ਜਾਂ ਬੇਨਤੀ ਟਾਈਪ ਕਰੋ।</string>
+    <string name="insert_text">ਖਰੜੇ ਵਿੱਚ ਲਿਖਤ ਜੋੜੋ</string>
+    <string name="operation_from">ਵੱਲੋਂ</string>
+    <string name="operation_to">ਨੂੰ</string>
+    <string name="operation_channel">ਚੈਨਲ</string>
+    <string name="operation_timezone">ਸਮਾਂ ਖੇਤਰ</string>
+    <string name="operation_schedule">ਸਮਾਂ-ਸਾਰਣੀ</string>
+</resources>

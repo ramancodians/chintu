@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">ورک اسپیس بنائیں</string>
+    <string name="business_name">کاروبار کا نام</string>
+    <string name="business_type">کاروبار کی قسم</string>
+    <string name="industry_general">عام کاروبار</string>
+    <string name="industry_clinic">کلینک</string>
+    <string name="industry_salon">سیلون</string>
+    <string name="industry_fitness">فٹنس</string>
+    <string name="industry_consulting">مشاورت</string>
+    <string name="industry_repair">مرمت</string>
+    <string name="industry_education">تعلیم</string>
+    <string name="owner_drafts">تحریر کا مسودہ</string>
+    <string name="draft_prompt">آپ کیا لکھنا چاہتے ہیں؟</string>
+    <string name="draft_generate">چنٹو کے ساتھ مسودہ بنائیں</string>
+    <string name="draft_save">نتائج میں محفوظ کریں</string>
+    <string name="owner_finance">ادائیگیاں</string>
+    <string name="owner_forms">جمع شدہ فارم</string>
+    <string name="owner_empty">ابھی یہاں کچھ نہیں ہے</string>
+    <string name="payment_link">ادائیگی کا لنک بنائیں</string>
+    <string name="payment_amount">رقم (INR)</string>
+    <string name="payment_payer">گاہک کا نام</string>
+    <string name="owner_next">مزید</string>
+    <string name="owner_review">جائزہ لیں</string>
+    <string name="form_answers">جوابات</string>
+    <string name="owner_refresh">تازہ کریں</string>
+    <string name="owner_invalid">نمایاں خانے کو چیک کریں۔</string>
+    <string name="owner_saved">نتائج میں محفوظ ہو گیا</string>
+    <string name="payment_pending">زیر التوا</string>
+    <string name="payment_paid">ادا ہو گئی</string>
+    <string name="payment_failed">ناکام</string>
+    <string name="payment_refunded">رقم واپس ہو گئی</string>
+</resources>

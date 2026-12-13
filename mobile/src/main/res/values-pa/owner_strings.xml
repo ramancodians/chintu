@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">ਕਾਰਜ-ਖੇਤਰ ਬਣਾਓ</string>
+    <string name="business_name">ਕਾਰੋਬਾਰ ਦਾ ਨਾਮ</string>
+    <string name="business_type">ਕਾਰੋਬਾਰ ਦੀ ਕਿਸਮ</string>
+    <string name="industry_general">ਆਮ ਕਾਰੋਬਾਰ</string>
+    <string name="industry_clinic">ਕਲੀਨਿਕ</string>
+    <string name="industry_salon">ਸੈਲੂਨ</string>
+    <string name="industry_fitness">ਫਿਟਨੈੱਸ</string>
+    <string name="industry_consulting">ਸਲਾਹ ਸੇਵਾ</string>
+    <string name="industry_repair">ਮੁਰੰਮਤ</string>
+    <string name="industry_education">ਸਿੱਖਿਆ</string>
+    <string name="owner_drafts">ਲਿਖਤ ਦਾ ਖਰੜਾ</string>
+    <string name="draft_prompt">ਤੁਸੀਂ ਕੀ ਲਿਖਣਾ ਚਾਹੁੰਦੇ ਹੋ?</string>
+    <string name="draft_generate">ਚਿੰਟੂ ਨਾਲ ਖਰੜਾ ਬਣਾਓ</string>
+    <string name="draft_save">ਨਤੀਜਿਆਂ ਵਿੱਚ ਸੰਭਾਲੋ</string>
+    <string name="owner_finance">ਭੁਗਤਾਨ</string>
+    <string name="owner_forms">ਜਮ੍ਹਾਂ ਕੀਤੇ ਫਾਰਮ</string>
+    <string name="owner_empty">ਇੱਥੇ ਹਾਲੇ ਕੁਝ ਨਹੀਂ</string>
+    <string name="payment_link">ਭੁਗਤਾਨ ਲਿੰਕ ਬਣਾਓ</string>
+    <string name="payment_amount">ਰਕਮ (INR)</string>
+    <string name="payment_payer">ਗਾਹਕ ਦਾ ਨਾਮ</string>
+    <string name="owner_next">ਹੋਰ</string>
+    <string name="owner_review">ਸਮੀਖਿਆ ਕਰੋ</string>
+    <string name="form_answers">ਜਵਾਬ</string>
+    <string name="owner_refresh">ਤਾਜ਼ਾ ਕਰੋ</string>
+    <string name="owner_invalid">ਨਿਸ਼ਾਨ ਲਾਇਆ ਖੇਤਰ ਜਾਂਚੋ।</string>
+    <string name="owner_saved">ਨਤੀਜਿਆਂ ਵਿੱਚ ਸੰਭਾਲਿਆ ਗਿਆ</string>
+    <string name="payment_pending">ਬਕਾਇਆ</string>
+    <string name="payment_paid">ਭੁਗਤਾਨ ਕੀਤਾ</string>
+    <string name="payment_failed">ਅਸਫਲ</string>
+    <string name="payment_refunded">ਰਕਮ ਵਾਪਸ ਕੀਤੀ</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">છબી</string>
+    <string name="draft_audio">કૉલ ઑડિયો</string>
+    <string name="draft_preview">પૂર્વાવલોકન</string>
+    <string name="draft_credit_cap">વધુમાં વધુ %1$s ક્રેડિટ</string>
+    <string name="draft_brand_required">છબીઓ બનાવતાં પહેલાં વ્યવસાયની બ્રાન્ડ કિટ સેટ કરો.</string>
+</resources>

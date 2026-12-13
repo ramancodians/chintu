@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">વ્યવસાય પ્રોફાઇલ</string>
+    <string name="account_team">ટીમ અને આમંત્રણો</string>
+    <string name="account_plan">સુવિધાઓનો પ્લાન</string>
+    <string name="account_credits">એઆઈ ક્રેડિટ</string>
+    <string name="account_whatsapp">વોટ્સએપ બિઝનેસ</string>
+    <string name="account_call_setup">કૉલ સેટઅપ</string>
+    <string name="account_website">વ્યવસાયની વેબસાઇટ</string>
+    <string name="account_workspace">કાર્યક્ષેત્ર</string>
+    <string name="account_primary_hint">ખાતા સેટિંગ માટે મુખ્ય કાર્યક્ષેત્ર પસંદ કરો.</string>
+    <string name="account_help">મદદ</string>
+    <string name="account_help_body">ચૅટ ખોલીને કામ જણાવો. આગળના સવાલોના જવાબ ત્યાં જ આપો. મંજૂરી પહેલાં વિગતો તપાસો. પૂરા થયેલા જવાબો પરિણામોમાં મળશે. મોકલવા શેર કરો પસંદ કરો.</string>
+    <string name="account_provider_return">સેટઅપ પછી અહીં પાછા આવી કનેક્શન તપાસવા રિફ્રેશ કરો.</string>
+    <string name="account_no_browser">આગળ વધવા બ્રાઉઝર જરૂરી છે.</string>
+    <string name="account_address">સરનામું</string>
+    <string name="account_timezone">સમય ક્ષેત્ર</string>
+    <string name="account_member">ટીમ સભ્ય</string>
+    <string name="account_invitation">આમંત્રણ</string>
+    <string name="account_active">સક્રિય</string>
+    <string name="account_inactive">નિષ્ક્રિય</string>
+    <string name="account_available">ઉપલબ્ધ ક્રેડિટ</string>
+    <string name="account_held">અનામત ક્રેડિટ</string>
+    <string name="account_spent">વપરાયેલી ક્રેડિટ</string>
+    <string name="account_connected">જોડાયેલું</string>
+    <string name="account_disconnected">જોડાયેલું નથી</string>
+    <string name="account_connect">Meta સાથે જોડો</string>
+    <string name="account_approved">મંજૂર</string>
+    <string name="account_published">પ્રકાશિત</string>
+    <string name="account_unpublished">અપ્રકાશિત</string>
+    <string name="account_instagram">ઇન્સ્ટાગ્રામ</string>
+    <string name="account_google">Google વ્યવસાય પ્રોફાઇલ</string>
+    <string name="activity_pending">બાકી</string>
+    <string name="activity_expired">મુદત પૂરી</string>
+    <string name="activity_executed">પૂર્ણ</string>
+    <string name="activity_scheduled">સમય નક્કી</string>
+    <string name="refresh_activity">પ્રવૃત્તિ રિફ્રેશ કરો</string>
+    <string name="activity_partial">કાર્યક્ષેત્રની કેટલીક પ્રવૃત્તિ લોડ થઈ શકી નહીં.</string>
+    <string name="outgoing_note">શેર કરવા માટે લખાણ લખો</string>
+    <string name="account_edit_draft">વેબસાઇટનો મુસદ્દો સંપાદિત કરો</string>
+    <string name="account_headline">શીર્ષક</string>
+    <string name="account_tagline">ટૅગલાઇન</string>
+    <string name="account_save_draft">મુસદ્દો સાચવો</string>
+    <string name="account_current">હાલનું લખાણ</string>
+    <string name="account_revised">નવું લખાણ</string>
+    <string name="account_draft_saved">વેબસાઇટનો મુસદ્દો સાચવ્યો.</string>
+</resources>

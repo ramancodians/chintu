@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">ଛବି</string>
+    <string name="draft_audio">କଲ୍ ଅଡିଓ</string>
+    <string name="draft_preview">ପୂର୍ବଦୃଶ୍ୟ</string>
+    <string name="draft_credit_cap">ସର୍ବାଧିକ %1$s କ୍ରେଡିଟ୍</string>
+    <string name="draft_brand_required">ଛବି ତିଆରି ପୂର୍ବରୁ ବ୍ୟବସାୟର ବ୍ରାଣ୍ଡ କିଟ୍ ସଜାନ୍ତୁ।</string>
+</resources>

@@ -1,6 +1,7 @@
 package com.dentnode.chintu;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.verify.domain.DomainVerificationManager;
 import android.content.pm.verify.domain.DomainVerificationUserState;
@@ -23,7 +24,7 @@ final class AuthClient {
     static final String CALLBACK_PATH = "/auth/callback";
     private static final String HOST_KEY = "com.dentnode.chintu.authHost";
     private static final SecureRandom RANDOM = new SecureRandom();
-    private final String host;
+    final String host;
     private final String origin;
 
     AuthClient(Context context) {
@@ -37,14 +38,19 @@ final class AuthClient {
         origin = "https://" + host;
     }
 
-    boolean isVerified(Context context) {
+    static boolean isDebugBuild(Context context) {
+        return (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
+    boolean canReceiveCallback(Context context) {
         DomainVerificationManager manager = context.getSystemService(DomainVerificationManager.class);
         if (manager == null) return false;
         try {
             DomainVerificationUserState state = manager.getDomainVerificationUserState(context.getPackageName());
-            return state != null && state.isLinkHandlingAllowed()
-                && Integer.valueOf(DomainVerificationUserState.DOMAIN_STATE_VERIFIED)
-                    .equals(state.getHostToStateMap().get(host));
+            if (state == null || !state.isLinkHandlingAllowed()) return false;
+            Integer domain = state.getHostToStateMap().get(host);
+            return domain != null && (domain == DomainVerificationUserState.DOMAIN_STATE_VERIFIED
+                || (domain == DomainVerificationUserState.DOMAIN_STATE_SELECTED && isDebugBuild(context)));
         } catch (PackageManager.NameNotFoundException exception) {
             return false;
         }
@@ -80,19 +86,27 @@ final class AuthClient {
             && CALLBACK_PATH.equals(uri.getEncodedPath()) && uri.getFragment() == null;
     }
 
-    String complete(String code, String verifier) throws Exception {
+    WorkspaceClient complete(String code, String verifier) throws Exception {
         String bearer = request("/api/auth/google", new JSONObject()
             .put("code", code).put("codeVerifier", verifier), null).getString("token");
-        return request("/api/auth/me", null, bearer).getJSONObject("user").getString("email");
+        JSONObject user = request("/api/auth/me", null, bearer).getJSONObject("user");
+        return new WorkspaceClient(this, bearer, user);
     }
 
-    private JSONObject request(String path, JSONObject body, String bearer) throws Exception {
+    JSONObject request(String path, JSONObject body, String bearer) throws Exception {
+        return request(path, body, bearer, null);
+    }
+
+    JSONObject request(String path, JSONObject body, String bearer, String workspace) throws Exception {
         HttpsURLConnection connection = (HttpsURLConnection) new URL(origin + path).openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(10_000);
-            connection.setReadTimeout(10_000);
+            connection.setReadTimeout(30_000);
+            connection.setUseCaches(false);
             connection.setRequestProperty("Accept", "application/json");
+            if (workspace != null) connection.setRequestProperty("X-Chintu-Workspace", workspace);
+            connection.setRequestProperty("X-Chintu-Reply-Format", "2");
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer " + bearer);
             if (body != null) {
                 byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
@@ -104,11 +118,26 @@ final class AuthClient {
                     stream.write(bytes);
                 }
             }
-            if (connection.getResponseCode() != 200) throw new IOException("Chintu sign-in request failed.");
+            int status = connection.getResponseCode();
+            if (status != 200) {
+                String error = "";
+                try (InputStream stream = status == 202 ? connection.getInputStream() : connection.getErrorStream()) {
+                    if (stream != null) {
+                        byte[] bytes = BoundedInput.read(stream, 4096);
+                        error = new JSONObject(new String(bytes, StandardCharsets.UTF_8)).optString("code");
+                    }
+                } catch (org.json.JSONException ignored) {
+                    // Proxies and older versions can return a non-JSON error body.
+                }
+                throw new WorkspaceClient.Failure(status, error);
+            }
+            if (workspace != null && !workspace.equals(connection.getHeaderField("X-Chintu-Workspace"))) {
+                throw new WorkspaceClient.Failure(403, "WORKSPACE_UNVERIFIED");
+            }
             try (InputStream stream = connection.getInputStream()) {
                 int max = 256 * 1024;
                 byte[] bytes = BoundedInput.read(stream, max + 1);
-                if (bytes.length > max) throw new IOException("Chintu sign-in response is too large.");
+                if (bytes.length > max) throw new IOException("Chintu response is too large.");
                 return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
             }
         } finally {

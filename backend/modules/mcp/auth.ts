@@ -232,9 +232,12 @@ export async function webSessionPrincipal(
   db: McpDb,
   user: { id: string; businessId: string | null },
   resolveTimezone: ResolveTimezone = defaultResolveTimezone,
+  requestedBusinessId?: string,
 ): Promise<McpPrincipal | null> {
   const businesses = await mcpUserBusinesses(db, user.id);
-  const business = businesses.find((row) => row.id === user.businessId) ?? businesses[0];
+  const business = requestedBusinessId === undefined
+    ? businesses.find((row) => row.id === user.businessId) ?? businesses[0]
+    : businesses.find((row) => row.id === requestedBusinessId);
   if (!business) return null;
   const rights = await mcpBusinessRights(db, user.id, business.id).catch(() => null);
   if (!rights) return null;

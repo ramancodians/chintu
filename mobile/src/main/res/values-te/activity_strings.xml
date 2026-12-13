@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">కార్యకలాపం</string>
+    <string name="search_results">ఫలితాలు వెతకండి</string>
+    <string name="all_results">అన్నీ</string>
+    <string name="answers">సమాధానాలు</string>
+    <string name="receipts">రసీదులు</string>
+    <string name="earlier_results">మునుపటి ఫలితాలు</string>
+    <string name="no_matches">సరిపోలే ఫలితాలు లేవు</string>
+    <string name="dictate">మాట్లాడి రాయండి</string>
+    <string name="dictation_unavailable">వాయిస్ ఇన్‌పుట్ అందుబాటులో లేదు. మీ అభ్యర్థనను టైప్ చేయవచ్చు.</string>
+    <string name="empty_activity">ఇటీవలి కార్యకలాపాలు లేవు.</string>
+    <string name="needs_approval">ఆమోదం కావాలి</string>
+    <string name="recent_activity">ఇటీవలి కార్యకలాపం</string>
+    <string name="edit_request">అభ్యర్థనను సవరించండి</string>
+    <string name="activity_detail">పని వివరాలు</string>
+    <string name="open_chat">చాట్ తెరవండి</string>
+    <string name="confirm_signout">సైన్ అవుట్ చేసి ఈ పరికరంలో సేవ్ చేసిన ఫలితాలను తొలగించాలా?</string>
+    <string name="field_details">వివరాలు</string>
+    <string name="today">ఈ రోజు</string>
+    <string name="yesterday">నిన్న</string>
+    <string name="listening">వింటున్నాను…</string>
+    <string name="stop_dictation">వాయిస్ ఇన్‌పుట్ ఆపండి</string>
+    <string name="permission_voice">మైక్రోఫోన్ అనుమతి ఇవ్వండి లేదా మీ అభ్యర్థనను టైప్ చేయండి.</string>
+    <string name="insert_text">ముసాయిదాలో వచనం చేర్చండి</string>
+    <string name="operation_from">నుంచి</string>
+    <string name="operation_to">వీరికి</string>
+    <string name="operation_channel">ఛానల్</string>
+    <string name="operation_timezone">సమయ మండలం</string>
+    <string name="operation_schedule">షెడ్యూల్</string>
+</resources>

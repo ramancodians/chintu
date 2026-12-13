@@ -1,0 +1,79 @@
+plugins {
+    id 'com.android.application' version '8.11.0'
+    id 'org.jetbrains.kotlin.android' version '2.1.20'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.20'
+}
+
+// Keep the established update key and review artifacts outside Gradle's clean directory.
+layout.buildDirectory = layout.projectDirectory.dir('build/gradle')
+def authHost = providers.gradleProperty('chintuAuthHost').getOrElse('chintu.co')
+if (!(authHost ==~ /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?/)) {
+    throw new GradleException('chintuAuthHost must be a lowercase HTTPS hostname.')
+}
+def localeRegistry = file('../shared/locales.ts')
+def generatedLocales = layout.buildDirectory.dir('generated/chintuLocales')
+tasks.register('generateChintuLocales') {
+    inputs.file(localeRegistry)
+    outputs.dir(generatedLocales)
+    doLast {
+        def matches = localeRegistry.getText('UTF-8') =~ /(?m)^\s*[a-z]{2}:\s*\{\s*locale: '([a-z]{2}-IN)', label: '([^'"\\]+)', direction: '(?:ltr|rtl)'\s*\}/
+        def entries = matches.collect { [it[1], it[2]] }
+        if (!entries) throw new GradleException('No Chintu languages found.')
+        def output = generatedLocales.get().file('com/dentnode/chintu/LocaleRegistry.java').asFile
+        output.parentFile.mkdirs()
+        output.setText("""package com.dentnode.chintu;
+final class LocaleRegistry {
+    static final String[] TAGS = { ${entries.collect { '"' + it[0] + '"' }.join(', ')} };
+    static final String[] LABELS = { ${entries.collect { '"' + it[1] + '"' }.join(', ')} };
+}""", 'UTF-8')
+    }
+}
+android {
+    namespace 'com.dentnode.chintu'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.dentnode.chintu'
+        minSdk 31
+        targetSdk 35
+        versionCode 3
+        versionName '0.3.0'
+        manifestPlaceholders = [chintuAuthHost: authHost]
+    }
+    signingConfigs {
+        debug {
+            storeFile file('build/debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    flavorDimensions += 'connection'
+    productFlavors {
+        standard { dimension 'connection'; buildConfigField 'boolean', 'TEST_INFLOW', 'false' }
+        inflow { dimension 'connection'; buildConfigField 'boolean', 'TEST_INFLOW', 'true' }
+    }
+    sourceSets {
+        main {
+            java.srcDir(generatedLocales)
+            assets.srcDirs = ['review/character']
+        }
+    }
+    buildFeatures { compose true; buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    testOptions { unitTests.includeAndroidResources = true; unitTests.all {
+        systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+        maxHeapSize = '1500m'
+    } }
+}
+tasks.named('preBuild') { dependsOn tasks.named('generateChintuLocales') }
+dependencies {
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation platform('androidx.compose:compose-bom:2025.04.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.ui:ui'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation platform('androidx.compose:compose-bom:2025.04.01')
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+}

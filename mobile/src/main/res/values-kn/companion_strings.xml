@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">ವ್ಯವಹಾರದ ಪ್ರೊಫೈಲ್</string>
+    <string name="account_team">ತಂಡ ಮತ್ತು ಆಹ್ವಾನಗಳು</string>
+    <string name="account_plan">ಸೌಲಭ್ಯಗಳ ಯೋಜನೆ</string>
+    <string name="account_credits">ಎಐ ಕ್ರೆಡಿಟ್‌ಗಳು</string>
+    <string name="account_whatsapp">ವಾಟ್ಸಾಪ್ ಬಿಸಿನೆಸ್</string>
+    <string name="account_call_setup">ಕರೆ ವ್ಯವಸ್ಥೆ</string>
+    <string name="account_website">ವ್ಯವಹಾರದ ವೆಬ್‌ಸೈಟ್</string>
+    <string name="account_workspace">ಕಾರ್ಯಸ್ಥಳ</string>
+    <string name="account_primary_hint">ಖಾತೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳಿಗೆ ಮುಖ್ಯ ಕಾರ್ಯಸ್ಥಳವನ್ನು ಆಯ್ಕೆಮಾಡಿ.</string>
+    <string name="account_help">ಸಹಾಯ</string>
+    <string name="account_help_body">ಚಾಟ್ ತೆರೆದು ಕೆಲಸವನ್ನು ವಿವರಿಸಿ. ಮುಂದಿನ ಪ್ರಶ್ನೆಗಳಿಗೆ ಅಲ್ಲಿಯೇ ಉತ್ತರಿಸಿ. ಅನುಮೋದಿಸುವ ಮೊದಲು ವಿವರ ಪರಿಶೀಲಿಸಿ. ಪೂರ್ಣಗೊಂಡ ಉತ್ತರಗಳು ಫಲಿತಾಂಶಗಳಲ್ಲಿ ಸಿಗುತ್ತವೆ. ಕಳುಹಿಸಲು ಹಂಚಿಕೊಳ್ಳಿ ಆಯ್ಕೆಮಾಡಿ.</string>
+    <string name="account_provider_return">ಸೆಟಪ್ ನಂತರ ಇಲ್ಲಿಗೆ ಮರಳಿ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಲು ರಿಫ್ರೆಶ್ ಮಾಡಿ.</string>
+    <string name="account_no_browser">ಮುಂದುವರಿಯಲು ಬ್ರೌಸರ್ ಬೇಕು.</string>
+    <string name="account_address">ವಿಳಾಸ</string>
+    <string name="account_timezone">ಸಮಯ ವಲಯ</string>
+    <string name="account_member">ತಂಡದ ಸದಸ್ಯ</string>
+    <string name="account_invitation">ಆಹ್ವಾನ</string>
+    <string name="account_active">ಸಕ್ರಿಯ</string>
+    <string name="account_inactive">ನಿಷ್ಕ್ರಿಯ</string>
+    <string name="account_available">ಲಭ್ಯ ಕ್ರೆಡಿಟ್‌ಗಳು</string>
+    <string name="account_held">ಕಾಯ್ದಿರಿಸಿದ ಕ್ರೆಡಿಟ್‌ಗಳು</string>
+    <string name="account_spent">ಬಳಸಿದ ಕ್ರೆಡಿಟ್‌ಗಳು</string>
+    <string name="account_connected">ಸಂಪರ್ಕಿಸಲಾಗಿದೆ</string>
+    <string name="account_disconnected">ಸಂಪರ್ಕಿಸಿಲ್ಲ</string>
+    <string name="account_connect">Meta ಜೊತೆ ಸಂಪರ್ಕಿಸಿ</string>
+    <string name="account_approved">ಅನುಮೋದಿತ</string>
+    <string name="account_published">ಪ್ರಕಟಿತ</string>
+    <string name="account_unpublished">ಪ್ರಕಟಿಸಿಲ್ಲ</string>
+    <string name="account_instagram">ಇನ್‌ಸ್ಟಾಗ್ರಾಮ್</string>
+    <string name="account_google">Google ವ್ಯವಹಾರ ಪ್ರೊಫೈಲ್</string>
+    <string name="activity_pending">ಬಾಕಿ</string>
+    <string name="activity_expired">ಅವಧಿ ಮುಗಿದಿದೆ</string>
+    <string name="activity_executed">ಪೂರ್ಣಗೊಂಡಿದೆ</string>
+    <string name="activity_scheduled">ನಿಗದಿಯಾಗಿದೆ</string>
+    <string name="refresh_activity">ಚಟುವಟಿಕೆ ರಿಫ್ರೆಶ್ ಮಾಡಿ</string>
+    <string name="activity_partial">ಕಾರ್ಯಸ್ಥಳದ ಕೆಲವು ಚಟುವಟಿಕೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗಲಿಲ್ಲ.</string>
+    <string name="outgoing_note">ಹಂಚಿಕೊಳ್ಳಲು ಪಠ್ಯ ಬರೆಯಿರಿ</string>
+    <string name="account_edit_draft">ವೆಬ್‌ಸೈಟ್ ಕರಡು ಸಂಪಾದಿಸಿ</string>
+    <string name="account_headline">ಶೀರ್ಷಿಕೆ</string>
+    <string name="account_tagline">ಉಪಶೀರ್ಷಿಕೆ</string>
+    <string name="account_save_draft">ಕರಡು ಉಳಿಸಿ</string>
+    <string name="account_current">ಈಗಿನ ಪಠ್ಯ</string>
+    <string name="account_revised">ಹೊಸ ಪಠ್ಯ</string>
+    <string name="account_draft_saved">ವೆಬ್‌ಸೈಟ್ ಕರಡು ಉಳಿಸಲಾಗಿದೆ.</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">ചിത്രം</string>
+    <string name="draft_audio">കോൾ ഓഡിയോ</string>
+    <string name="draft_preview">പ്രിവ്യൂ</string>
+    <string name="draft_credit_cap">പരമാവധി %1$s ക്രെഡിറ്റുകൾ</string>
+    <string name="draft_brand_required">ചിത്രങ്ങൾ സൃഷ്ടിക്കുന്നതിനു മുമ്പ് ബിസിനസിന്റെ ബ്രാൻഡ് കിറ്റ് സജ്ജമാക്കുക.</string>
+</resources>

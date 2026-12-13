@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">వ్యాపార ప్రొఫైల్</string>
+    <string name="account_team">బృందం మరియు ఆహ్వానాలు</string>
+    <string name="account_plan">సదుపాయాల ప్లాన్</string>
+    <string name="account_credits">ఏఐ క్రెడిట్‌లు</string>
+    <string name="account_whatsapp">వాట్సాప్ బిజినెస్</string>
+    <string name="account_call_setup">కాలింగ్ సెటప్</string>
+    <string name="account_website">వ్యాపార వెబ్‌సైట్</string>
+    <string name="account_workspace">వర్క్‌స్పేస్</string>
+    <string name="account_primary_hint">ఖాతా సెట్టింగ్‌ల కోసం ప్రధాన వర్క్‌స్పేస్ ఎంచుకోండి.</string>
+    <string name="account_help">సహాయం</string>
+    <string name="account_help_body">చాట్ తెరిచి పని వివరించండి. తదుపరి ప్రశ్నలకు అక్కడే జవాబు ఇవ్వండి. ఆమోదించే ముందు వివరాలు తనిఖీ చేయండి. పూర్తయిన సమాధానాలు ఫలితాల్లో కనిపిస్తాయి. పంపడానికి పంచుకోండి ఎంచుకోండి.</string>
+    <string name="account_provider_return">సెటప్ తరువాత ఇక్కడికి తిరిగి వచ్చి కనెక్షన్ తనిఖీ చేయడానికి రిఫ్రెష్ చేయండి.</string>
+    <string name="account_no_browser">కొనసాగడానికి బ్రౌజర్ అవసరం.</string>
+    <string name="account_address">చిరునామా</string>
+    <string name="account_timezone">సమయ మండలం</string>
+    <string name="account_member">బృంద సభ్యుడు</string>
+    <string name="account_invitation">ఆహ్వానం</string>
+    <string name="account_active">సక్రియం</string>
+    <string name="account_inactive">నిష్క్రియం</string>
+    <string name="account_available">అందుబాటులోని క్రెడిట్‌లు</string>
+    <string name="account_held">రిజర్వ్ చేసిన క్రెడిట్‌లు</string>
+    <string name="account_spent">ఖర్చయిన క్రెడిట్‌లు</string>
+    <string name="account_connected">కనెక్ట్ అయింది</string>
+    <string name="account_disconnected">కనెక్ట్ కాలేదు</string>
+    <string name="account_connect">Metaతో కనెక్ట్ చేయండి</string>
+    <string name="account_approved">ఆమోదించారు</string>
+    <string name="account_published">ప్రచురించారు</string>
+    <string name="account_unpublished">ప్రచురించలేదు</string>
+    <string name="account_instagram">ఇన్‌స్టాగ్రామ్</string>
+    <string name="account_google">Google వ్యాపార ప్రొఫైల్</string>
+    <string name="activity_pending">పెండింగ్</string>
+    <string name="activity_expired">గడువు ముగిసింది</string>
+    <string name="activity_executed">పూర్తయింది</string>
+    <string name="activity_scheduled">షెడ్యూల్ అయింది</string>
+    <string name="refresh_activity">కార్యకలాపాన్ని రిఫ్రెష్ చేయండి</string>
+    <string name="activity_partial">కొన్ని వర్క్‌స్పేస్ కార్యకలాపాలను లోడ్ చేయలేకపోయాం.</string>
+    <string name="outgoing_note">పంచుకోవడానికి వచనం రాయండి</string>
+    <string name="account_edit_draft">వెబ్‌సైట్ ముసాయిదా సవరించండి</string>
+    <string name="account_headline">శీర్షిక</string>
+    <string name="account_tagline">ఉపశీర్షిక</string>
+    <string name="account_save_draft">ముసాయిదా సేవ్ చేయండి</string>
+    <string name="account_current">ప్రస్తుత వచనం</string>
+    <string name="account_revised">కొత్త వచనం</string>
+    <string name="account_draft_saved">వెబ్‌సైట్ ముసాయిదా సేవ్ అయింది.</string>
+</resources>

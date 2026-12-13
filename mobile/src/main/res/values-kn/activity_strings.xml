@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">ಚಟುವಟಿಕೆ</string>
+    <string name="search_results">ಫಲಿತಾಂಶಗಳನ್ನು ಹುಡುಕಿ</string>
+    <string name="all_results">ಎಲ್ಲ</string>
+    <string name="answers">ಉತ್ತರಗಳು</string>
+    <string name="receipts">ರಸೀದಿಗಳು</string>
+    <string name="earlier_results">ಹಿಂದಿನ ಫಲಿತಾಂಶಗಳು</string>
+    <string name="no_matches">ಹೊಂದುವ ಫಲಿತಾಂಶಗಳಿಲ್ಲ</string>
+    <string name="dictate">ಮಾತನಾಡಿ ಬರೆಯಿರಿ</string>
+    <string name="dictation_unavailable">ಧ್ವನಿ ಇನ್‌ಪುಟ್ ಲಭ್ಯವಿಲ್ಲ. ನಿಮ್ಮ ವಿನಂತಿಯನ್ನು ಟೈಪ್ ಮಾಡಿ.</string>
+    <string name="empty_activity">ಇತ್ತೀಚಿನ ಚಟುವಟಿಕೆ ಇಲ್ಲ.</string>
+    <string name="needs_approval">ಅನುಮೋದನೆ ಬೇಕು</string>
+    <string name="recent_activity">ಇತ್ತೀಚಿನ ಚಟುವಟಿಕೆ</string>
+    <string name="edit_request">ವಿನಂತಿ ಸಂಪಾದಿಸಿ</string>
+    <string name="activity_detail">ಕೆಲಸದ ವಿವರಗಳು</string>
+    <string name="open_chat">ಚಾಟ್ ತೆರೆಯಿರಿ</string>
+    <string name="confirm_signout">ಸೈನ್ ಔಟ್ ಮಾಡಿ ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಿದ ಫಲಿತಾಂಶಗಳನ್ನು ಅಳಿಸಬೇಕೇ?</string>
+    <string name="field_details">ವಿವರಗಳು</string>
+    <string name="today">ಇಂದು</string>
+    <string name="yesterday">ನಿನ್ನೆ</string>
+    <string name="listening">ಕೇಳುತ್ತಿದ್ದೇನೆ…</string>
+    <string name="stop_dictation">ಧ್ವನಿ ಬರವಣಿಗೆ ನಿಲ್ಲಿಸಿ</string>
+    <string name="permission_voice">ಮೈಕ್ರೊಫೋನ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ ಅಥವಾ ವಿನಂತಿಯನ್ನು ಟೈಪ್ ಮಾಡಿ.</string>
+    <string name="insert_text">ಕರಡಿಗೆ ಪಠ್ಯ ಸೇರಿಸಿ</string>
+    <string name="operation_from">ಇಂದ</string>
+    <string name="operation_to">ಗೆ</string>
+    <string name="operation_channel">ಚಾನೆಲ್</string>
+    <string name="operation_timezone">ಸಮಯ ವಲಯ</string>
+    <string name="operation_schedule">ವೇಳಾಪಟ್ಟಿ</string>
+</resources>

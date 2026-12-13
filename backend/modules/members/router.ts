@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { selectedWorkspace } from '../../middleware/selected-workspace';
 import type { PrismaClient } from '../../lib/prisma';
 import { requireUserAuth, type UserAuthedRequest } from '../../middleware/user-auth';
 import { INVITATION_TOKEN_PATTERN, invitationInput, MembersService, MembershipError } from './service';
@@ -35,7 +36,8 @@ export function createMembersRouter(
     return async (req: Request, res: Response) => {
       res.set('Cache-Control', 'no-store');
       try {
-        res.json(await run(req, (req as UserAuthedRequest).userId));
+        const result = await run(req, (req as UserAuthedRequest).userId);
+        if (!res.headersSent) res.json(result);
       } catch (error) {
         if (error instanceof MembershipError) res.status(error.status).json({ error: error.message });
         else if (error instanceof z.ZodError) res.status(400).json({ error: 'Invalid invitation request.' });
@@ -57,7 +59,10 @@ export function createMembersRouter(
   );
   router.get(
     '/',
-    handle(async (_req, userId) => service.list(userId, await primaryBusiness(userId))),
+    handle(async (req, userId) => {
+      const businessId = await primaryBusiness(userId);
+      if (selectedWorkspace(req, req.res!, businessId)) return service.list(userId, businessId);
+    }),
   );
   router.post(
     '/invitations',

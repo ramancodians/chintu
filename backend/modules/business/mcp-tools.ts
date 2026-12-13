@@ -171,7 +171,7 @@ const schemas = {
   prepare_staff_creation: staffInput.extend({ idempotency_key: id }),
   prepare_staff_schedule: scheduleInput.extend({ idempotency_key: id }),
   list_staff: z.object(page).strict(),
-  search_customers: z.object({ query: z.string().trim().min(1).max(200), ...page }).strict(),
+  search_customers: z.object({ query: z.string().trim().min(1).max(200).optional(), ...page }).strict(),
   get_customer: z.object({ customer_id: id }).strict(),
   prepare_customer_creation: customerInput.extend({ idempotency_key: id }),
   find_booking_slots: z

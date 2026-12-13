@@ -1,0 +1,9 @@
+{
+  "name": "chintu-character-renderer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build stage.js --target browser --format iife --minify --outfile ../review/character/stage.min.js"
+  },
+  "devDependencies": { "three": "0.184.0" }
+}

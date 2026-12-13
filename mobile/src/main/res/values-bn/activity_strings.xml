@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">কার্যকলাপ</string>
+    <string name="search_results">ফলাফল খুঁজুন</string>
+    <string name="all_results">সব</string>
+    <string name="answers">উত্তর</string>
+    <string name="receipts">রসিদ</string>
+    <string name="earlier_results">আগের ফলাফল</string>
+    <string name="no_matches">মিলে যাওয়া ফলাফল নেই</string>
+    <string name="dictate">বলে লিখুন</string>
+    <string name="dictation_unavailable">কণ্ঠস্বর দিয়ে লেখা যাচ্ছে না। অনুরোধটি টাইপ করতে পারেন।</string>
+    <string name="empty_activity">সাম্প্রতিক কোনও কার্যকলাপ নেই।</string>
+    <string name="needs_approval">অনুমোদন প্রয়োজন</string>
+    <string name="recent_activity">সাম্প্রতিক কার্যকলাপ</string>
+    <string name="edit_request">অনুরোধ বদলান</string>
+    <string name="activity_detail">কাজের বিবরণ</string>
+    <string name="open_chat">চ্যাট খুলুন</string>
+    <string name="confirm_signout">সাইন আউট করে এই ডিভাইসে সংরক্ষিত ফলাফল মুছবেন?</string>
+    <string name="field_details">বিবরণ</string>
+    <string name="today">আজ</string>
+    <string name="yesterday">গতকাল</string>
+    <string name="listening">শুনছি…</string>
+    <string name="stop_dictation">বলে লেখা বন্ধ করুন</string>
+    <string name="permission_voice">মাইক্রোফোনের অনুমতি দিন অথবা অনুরোধটি টাইপ করুন।</string>
+    <string name="insert_text">খসড়ায় লেখা যোগ করুন</string>
+    <string name="operation_from">প্রেরক</string>
+    <string name="operation_to">প্রাপক</string>
+    <string name="operation_channel">চ্যানেল</string>
+    <string name="operation_timezone">সময় অঞ্চল</string>
+    <string name="operation_schedule">সময়সূচি</string>
+</resources>
