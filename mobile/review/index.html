@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-IN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+  <title>Chintu • Mobile preview</title>
+  <link rel="stylesheet" href="review.css" />
+  <main>
+    <header>
+      <strong>Chintu<span>.</span></strong>
+      <nav>
+        <button id="chatTab" aria-current="page">Chat</button><button id="resultsTab">Results</button
+        ><a href="animations.html">Animations</a>
+      </nav>
+    </header>
+    <section id="chat">
+      <iframe id="stage" src="character/stage.html" title="Chintu at work"></iframe>
+      <div id="welcome">
+        <h1>What can I do<br />for you?</h1>
+        <p>Try a sample conversation with Chintu.</p>
+        <button class="prompt" data-kind="brief">Give me my daily briefing <b>↗</b></button
+        ><button class="prompt" data-kind="offer">Draft an offer for my shop <b>↗</b></button>
+      </div>
+      <div id="history" aria-live="polite"></div>
+    </section>
+    <section id="results" hidden>
+      <h1>Results</h1>
+      <p id="empty">Your finished drafts and briefings appear here.</p>
+      <div id="saved"></div>
+    </section>
+    <footer>
+      <form>
+        <input
+          id="message"
+          maxlength="3000"
+          placeholder="Ask Chintu…"
+          aria-label="Message Chintu"
+          autocomplete="off"
+          required
+        /><button aria-label="Send message">↑</button>
+      </form>
+      <small>Local preview · Sample workspace</small>
+    </footer>
+  </main>
+  <script src="review.js"></script>
+</html>

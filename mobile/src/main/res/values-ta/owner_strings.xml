@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">பணியிடத்தை உருவாக்கு</string>
+    <string name="business_name">வணிகப் பெயர்</string>
+    <string name="business_type">வணிக வகை</string>
+    <string name="industry_general">பொது வணிகம்</string>
+    <string name="industry_clinic">மருத்துவமனை</string>
+    <string name="industry_salon">அழகு நிலையம்</string>
+    <string name="industry_fitness">உடற்பயிற்சி</string>
+    <string name="industry_consulting">ஆலோசனை</string>
+    <string name="industry_repair">பழுதுபார்ப்பு</string>
+    <string name="industry_education">கல்வி</string>
+    <string name="owner_drafts">உள்ளடக்க வரைவு</string>
+    <string name="draft_prompt">எதை எழுத விரும்புகிறீர்கள்?</string>
+    <string name="draft_generate">சிண்டுவுடன் வரைவு எழுது</string>
+    <string name="draft_save">முடிவுகளில் சேமி</string>
+    <string name="owner_finance">பணம் செலுத்தல்கள்</string>
+    <string name="owner_forms">சமர்ப்பித்த படிவங்கள்</string>
+    <string name="owner_empty">இன்னும் எதுவும் இல்லை</string>
+    <string name="payment_link">கட்டண இணைப்பை உருவாக்கு</string>
+    <string name="payment_amount">தொகை (INR)</string>
+    <string name="payment_payer">வாடிக்கையாளர் பெயர்</string>
+    <string name="owner_next">மேலும்</string>
+    <string name="owner_review">சரிபார்</string>
+    <string name="form_answers">பதில்கள்</string>
+    <string name="owner_refresh">புதுப்பி</string>
+    <string name="owner_invalid">குறிக்கப்பட்ட புலத்தைச் சரிபார்க்கவும்.</string>
+    <string name="owner_saved">முடிவுகளில் சேமிக்கப்பட்டது</string>
+    <string name="payment_pending">நிலுவை</string>
+    <string name="payment_paid">செலுத்தப்பட்டது</string>
+    <string name="payment_failed">தோல்வி</string>
+    <string name="payment_refunded">திருப்பிச் செலுத்தப்பட்டது</string>
+</resources>

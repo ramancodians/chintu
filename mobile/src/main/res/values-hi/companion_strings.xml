@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">व्यवसाय प्रोफ़ाइल</string>
+    <string name="account_team">टीम और निमंत्रण</string>
+    <string name="account_plan">सुविधाओं का प्लान</string>
+    <string name="account_credits">एआई क्रेडिट</string>
+    <string name="account_whatsapp">WhatsApp बिज़नेस</string>
+    <string name="account_call_setup">कॉल सेटअप</string>
+    <string name="account_website">व्यवसाय की वेबसाइट</string>
+    <string name="account_workspace">कार्यक्षेत्र</string>
+    <string name="account_primary_hint">खाता सेटिंग बदलने के लिए अपना मुख्य कार्यक्षेत्र चुनें।</string>
+    <string name="account_help">सहायता</string>
+    <string name="account_help_body">चैट खोलें और काम बताएँ। आगे के सवालों के जवाब वहीं दें। कार्रवाई मंज़ूर करने से पहले विवरण जाँचें। पूरे हुए जवाब नतीजों में मिलेंगे। भेजने के लिए साझा करें चुनें।</string>
+    <string name="account_provider_return">सेटअप के बाद यहाँ लौटें और कनेक्शन जाँचने के लिए रीफ़्रेश करें।</string>
+    <string name="account_no_browser">आगे बढ़ने के लिए ब्राउज़र चाहिए।</string>
+    <string name="account_address">पता</string>
+    <string name="account_timezone">समय क्षेत्र</string>
+    <string name="account_member">टीम सदस्य</string>
+    <string name="account_invitation">निमंत्रण</string>
+    <string name="account_active">सक्रिय</string>
+    <string name="account_inactive">निष्क्रिय</string>
+    <string name="account_available">उपलब्ध क्रेडिट</string>
+    <string name="account_held">आरक्षित क्रेडिट</string>
+    <string name="account_spent">खर्च किए क्रेडिट</string>
+    <string name="account_connected">जुड़ा है</string>
+    <string name="account_disconnected">जुड़ा नहीं है</string>
+    <string name="account_connect">Meta से जोड़ें</string>
+    <string name="account_approved">मंज़ूर</string>
+    <string name="account_published">प्रकाशित</string>
+    <string name="account_unpublished">अप्रकाशित</string>
+    <string name="account_instagram">इंस्टाग्राम</string>
+    <string name="account_google">Google व्यवसाय प्रोफ़ाइल</string>
+    <string name="activity_pending">लंबित</string>
+    <string name="activity_expired">अवधि समाप्त</string>
+    <string name="activity_executed">पूरा हुआ</string>
+    <string name="activity_scheduled">तय समय पर</string>
+    <string name="refresh_activity">गतिविधि रीफ़्रेश करें</string>
+    <string name="activity_partial">कार्यक्षेत्र की कुछ गतिविधि लोड नहीं हो सकी।</string>
+    <string name="outgoing_note">साझा करने के लिए टेक्स्ट लिखें</string>
+    <string name="account_edit_draft">वेबसाइट का मसौदा बदलें</string>
+    <string name="account_headline">शीर्षक</string>
+    <string name="account_tagline">टैगलाइन</string>
+    <string name="account_save_draft">मसौदा सहेजें</string>
+    <string name="account_current">मौजूदा टेक्स्ट</string>
+    <string name="account_revised">नया टेक्स्ट</string>
+    <string name="account_draft_saved">वेबसाइट का मसौदा सहेजा गया।</string>
+</resources>

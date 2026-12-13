@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">ব্যবসার প্রোফাইল</string>
+    <string name="account_team">দল ও আমন্ত্রণ</string>
+    <string name="account_plan">সুবিধার প্ল্যান</string>
+    <string name="account_credits">এআই ক্রেডিট</string>
+    <string name="account_whatsapp">হোয়াটসঅ্যাপ বিজনেস</string>
+    <string name="account_call_setup">কল সেটআপ</string>
+    <string name="account_website">ব্যবসার ওয়েবসাইট</string>
+    <string name="account_workspace">কর্মক্ষেত্র</string>
+    <string name="account_primary_hint">অ্যাকাউন্ট সেটিংসের জন্য মূল কর্মক্ষেত্র বেছে নিন।</string>
+    <string name="account_help">সহায়তা</string>
+    <string name="account_help_body">চ্যাট খুলে কাজটি বলুন। পরের প্রশ্নের উত্তর সেখানেই দিন। অনুমোদনের আগে বিবরণ দেখে নিন। সম্পূর্ণ উত্তর ফলাফলে পাবেন। পাঠাতে শেয়ার করুন বেছে নিন।</string>
+    <string name="account_provider_return">সেটআপের পর এখানে ফিরে সংযোগ দেখতে রিফ্রেশ করুন।</string>
+    <string name="account_no_browser">এগোতে একটি ব্রাউজার প্রয়োজন।</string>
+    <string name="account_address">ঠিকানা</string>
+    <string name="account_timezone">সময় অঞ্চল</string>
+    <string name="account_member">দলের সদস্য</string>
+    <string name="account_invitation">আমন্ত্রণ</string>
+    <string name="account_active">সক্রিয়</string>
+    <string name="account_inactive">নিষ্ক্রিয়</string>
+    <string name="account_available">উপলভ্য ক্রেডিট</string>
+    <string name="account_held">সংরক্ষিত ক্রেডিট</string>
+    <string name="account_spent">খরচ করা ক্রেডিট</string>
+    <string name="account_connected">সংযুক্ত</string>
+    <string name="account_disconnected">সংযুক্ত নয়</string>
+    <string name="account_connect">Meta-র সঙ্গে যুক্ত করুন</string>
+    <string name="account_approved">অনুমোদিত</string>
+    <string name="account_published">প্রকাশিত</string>
+    <string name="account_unpublished">অপ্রকাশিত</string>
+    <string name="account_instagram">ইনস্টাগ্রাম</string>
+    <string name="account_google">Google ব্যবসার প্রোফাইল</string>
+    <string name="activity_pending">অপেক্ষমাণ</string>
+    <string name="activity_expired">মেয়াদ শেষ</string>
+    <string name="activity_executed">সম্পূর্ণ</string>
+    <string name="activity_scheduled">নির্ধারিত</string>
+    <string name="refresh_activity">কার্যকলাপ রিফ্রেশ করুন</string>
+    <string name="activity_partial">কর্মক্ষেত্রের কিছু কার্যকলাপ লোড করা যায়নি।</string>
+    <string name="outgoing_note">শেয়ার করার লেখা লিখুন</string>
+    <string name="account_edit_draft">ওয়েবসাইটের খসড়া সম্পাদনা করুন</string>
+    <string name="account_headline">শিরোনাম</string>
+    <string name="account_tagline">ট্যাগলাইন</string>
+    <string name="account_save_draft">খসড়া সংরক্ষণ করুন</string>
+    <string name="account_current">বর্তমান লেখা</string>
+    <string name="account_revised">নতুন লেখা</string>
+    <string name="account_draft_saved">ওয়েবসাইটের খসড়া সংরক্ষিত হয়েছে।</string>
+</resources>

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en-IN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chintu Android · Product &amp; UX plan</title>
+<style>
+:root{color-scheme:light;--paper:#fbf8f1;--ink:#241e19;--muted:#655e53;--line:#d6cec0;--rust:#943c27;--soft:#f0e8db;--white:#fff;--serif:Georgia,'Noto Serif',serif;--sans:system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans)}main{max-width:1120px;margin:auto;padding:0 28px 70px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:19px 0}header strong{font:700 30px var(--serif)}header a,a{color:var(--rust);text-underline-offset:3px}header span,small{color:var(--muted)}h1,h2{font-family:var(--serif);line-height:1.1;text-wrap:balance}h1{font-size:clamp(36px,6vw,68px);margin:32px 0 8px}h2{font-size:clamp(26px,4vw,38px);margin:44px 0 12px}p{max-width:78ch;margin:8px 0 14px}h3{font-size:17px;margin:0 0 6px}.intro{font-size:19px;color:var(--muted)}.walk{display:grid;grid-template-columns:1fr minmax(260px,385px);gap:5%;padding:22px 0 14px;align-items:center}.step{display:block;width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;font:inherit;color:var(--ink);padding:12px 12px 12px 0;cursor:pointer}.step b{display:block;font-size:18px}.step span{display:block;color:var(--muted)}.step[aria-pressed=true]{padding-left:14px;border-left:4px solid var(--rust);background:var(--soft)}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--rust);outline-offset:3px}.screen{padding:16px;border:1px solid var(--line);border-radius:20px;background:var(--white);min-height:378px;display:flex;flex-direction:column;box-shadow:0 8px 28px #3923140c}.screenbar,.screenfoot,.line,.actionrow{display:flex;align-items:center;justify-content:space-between;gap:8px}.screenbar{border-bottom:1px solid var(--line);padding:0 4px 10px}.screenbar strong{font:700 24px var(--serif)}.screenbody{flex:1;display:flex;flex-direction:column;justify-content:center;padding:12px 4px}.screenbody img{height:112px;align-self:center}.screenbody h3{font:700 23px var(--serif);line-height:1.2}.bubble,.card,.field{padding:10px 12px;border-radius:12px;margin:4px 0}.bubble{background:var(--soft);margin-left:24px}.card,.field{border:1px solid var(--line)}.chip{display:inline-block;border-radius:18px;background:var(--soft);padding:4px 10px;margin:2px}.cta{display:inline-block;background:var(--rust);color:white;padding:7px 15px;border-radius:20px}.line{border-bottom:1px solid var(--line);padding:8px 0}.line span{color:var(--muted)}.screenfoot{border-top:1px solid var(--line);padding-top:10px;font-size:13px}.screenfoot .sel{color:var(--rust);font-weight:bold}.schematic{display:block;margin:8px 0 0;text-align:center;font-size:13px}.sectionnav{display:flex;flex-wrap:wrap;gap:8px 20px;margin:22px 0}.notice{background:var(--soft);padding:12px 16px;border-radius:10px}.group{border-bottom:1px solid var(--line);padding:2px 0}summary{cursor:pointer;font-weight:700;padding:13px 0}.spec{display:grid;grid-template-columns:minmax(130px,1fr) 2.15fr 1.6fr;gap:15px;padding:11px 0;border-top:1px solid var(--line);font-size:15px}.spec b{font-size:15px}.spec em{color:var(--muted);font-style:normal}.spec .next{display:block;color:var(--rust);font-size:13px;font-weight:650}.matrix{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--muted)}ul{padding-left:1.25em}li{margin:7px 0}.notes{display:grid;grid-template-columns:1fr 1fr;gap:20px}.notes article{border-top:2px solid var(--line);padding:12px 0}.notes p{margin:0}footer{margin-top:32px;color:var(--muted);font-size:14px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:720px){main{padding:0 16px 36px}.walk{grid-template-columns:1fr;gap:18px}.screen{max-width:385px;width:100%;margin:auto}.spec{grid-template-columns:1fr;gap:3px}.notes{grid-template-columns:1fr;gap:8px}.matrix{font-size:14px}th,td{padding:8px 3px}header{font-size:13px}.sectionnav{gap:8px 12px}}@media print{main{max-width:none}.sectionnav,.step:not([aria-pressed=true]){display:none}details::details-content{display:contents}.spec{break-inside:avoid}}
+</style>
+<main>
+<header><strong>Chintu.</strong><span>Android product plan · 4 December 2026</span></header>
+<h1>Ask. Approve. Share.</h1>
+<p class="intro">A small-business owner can give Chintu a job in their own words, check the details that matter, and hand someone a useful result.</p>
+<nav class="sectionnav" aria-label="Plan sections"><a href="#journey">Booking walkthrough</a><a href="#screens">Screen inventory</a><a href="#tools">Capabilities</a><a href="#visual">UI system</a><a href="#build">Libraries</a><a href="#delivery">Delivery &amp; acceptance</a></nav>
+<div class="walk" id="journey"><div><h2 style="margin-top:0">One booking, end to end</h2><p>Sample interaction. Select a step to see what the owner sees.</p>
+<button class="step" data-step="0" aria-pressed="true"><b>Ask</b><span>The owner names the customer and service.</span></button>
+<button class="step" data-step="1" aria-pressed="false"><b>Choose a time</b><span>One question, with choices from the business calendar.</span></button>
+<button class="step" data-step="2" aria-pressed="false"><b>Approve the booking</b><span>Read back the customer, service and absolute time.</span></button>
+<button class="step" data-step="3" aria-pressed="false"><b>Share the result</b><span>The receipt becomes a clean customer-facing confirmation.</span></button></div>
+<div><div class="screen" id="example" aria-live="polite"></div><small class="schematic">Proposed Android screens · sample salon</small></div></div>
+<h2 id="screens">Screen inventory</h2>
+<p><b>Chat</b> opens on launch. <b>Activity</b> shows work that needs attention or has a scheduled time. <b>Results</b> is the owner’s shareable table. The workspace name in the top bar opens the switcher; the avatar opens Account. Detail screens, pickers and approvals open in context, with Back returning to the same scroll position and draft.</p>
+<p class="notice">The current APK already has chat, Google sign-in, workspace selection, confirmation, local results, file preview and Android sharing. The layouts below are proposed. Persistent job history, richer result types, in-app dictation and several business tools need additional integration.</p>
+<div id="inventory"></div>
+<h2 id="tools">What the first release can use</h2>
+<p>The current owner-agent allowlist has 12 reads and six prepared actions. The server further filters them by workspace permissions and enabled features. Chat starters use everyday verbs. Each starter asks the server for live data before presenting a choice.</p>
+<table class="matrix"><thead><tr><th>Owner’s intent</th><th>Current reads</th><th>Action to preview and confirm</th></tr></thead><tbody>
+<tr><td>Get my briefing</td><td>Business summary, bookings, inbox, call history and scheduled jobs</td><td>A briefing itself is read-only</td></tr>
+<tr><td>Book a customer</td><td>Services, customer search, booking slots and bookings</td><td>Create customer or create booking; each write gets its own approval</td></tr>
+<tr><td>Handle a call</td><td>Call history and reception call summary</td><td>Start outbound call or create a follow-up from a specific summary item</td></tr>
+<tr><td>Reply to a customer</td><td>Inbox and conversation</td><td>Send message through the connected channel</td></tr>
+<tr><td>Find an answer</td><td>List knowledge notes and read a note</td><td>Return the answer with the relevant note</td></tr>
+<tr><td>Remind me</td><td>Scheduled jobs</td><td>Create scheduled job with an explicit time and recipient</td></tr></tbody></table>
+<h2 id="visual">The interface at a glance</h2><div class="notes">
+<article><h3>One action per surface</h3><p>Use a speech bubble, clock and document icon with the short labels Chat, Activity and Results. Use familiar standalone icons for Back, Search, Attach and Share with spoken labels. Keep verbs visible on actions with consequences: Book, Call, Send and Sign out.</p></article>
+<article><h3>One visual language</h3><p>Warm paper #FAF4E8, ink #211A16 and terracotta #963A28 reuse Chintu’s current palette. White is the character stage. Keep the serif wordmark, use the system sans for controls, and use native-script fallback fonts. Use a 4 dp grid, 16 dp page gutters, 24 dp section gaps and 48 dp touch targets. Reserve elevation for overlays.</p></article>
+<article><h3>Three reusable rows</h3><p>Activity shows an icon, job, next time and status. Results show type, title, date and Share. Pickers show a name, one distinguishing detail and a selected state. On wider screens Results can expand into columns and a detail pane. Amounts, times, phone numbers and approval recipients remain fully readable.</p></article>
+<article><h3>The character reflects actual work</h3><p>Idle or Wave on welcome, Listen for input, Think while the agent processes, Call when calling is submitted, Write for a confirmed write, Present on a usable answer and Celebrate briefly on a successful receipt. ReadLedger, Paint and Code require the matching tool to report activity. Walk fits an optional transition. The text status carries the meaning; reduced motion displays the matching still.</p></article>
+<article><h3>Language and input</h3><p>Ship all 13 supported languages, mirror the Urdu layout and respect system text size. Keep customer names and dictated words in their original script. Use the workspace time zone with Asia/Kolkata as the default, and display the resolved date and 12-hour time in confirmations. Announce an outcome once to TalkBack.</p></article>
+<article><h3>Continuity and recovery</h3><p>Keep the draft on network failure, session expiry and Back. Reuse a turn’s request ID while the agent wakes. After a confirmation timeout, check the original operation receipt before offering another attempt. Offline mode shows previously saved results with a timestamp. A workspace switch must clear the previous workspace’s visible data immediately.</p></article>
+</div>
+<h2 id="build">Android libraries and ownership</h2>
+<table class="matrix"><thead><tr><th>Area</th><th>Proposed choice</th><th>Integration decision</th></tr></thead><tbody>
+<tr><td>UI and build</td><td>Kotlin, Jetpack Compose, Material 3, Gradle Android plugin</td><td>The current APK is Java Views built with a PowerShell SDK script. First reproduce its package ID, signing, locale generation, assets and debug install with Gradle. Migrate Results as one vertical slice and compare on the OnePlus.</td></tr>
+<tr><td>Navigation and state</td><td>AndroidX navigation, ViewModel, StateFlow and saved state</td><td>Keep Chat, Activity and Results back stacks. Store drafts against workspace and conversation. Keep the existing PKCE exchange, callback validation and server permission checks.</td></tr>
+<tr><td>Components and icons</td><td>Material 3 sheets, dialogs, chips and adaptive navigation; selected Material Symbols as vector drawables</td><td>Build one composer, one operation preview, one result card and one status row. Bundle only the icons used. All controls have localised accessible names.</td></tr>
+<tr><td>Data</td><td>Reuse WorkspaceClient and existing SQLite archive initially. Adopt Room with a tested migration if result search and typed history require it.</td><td>Keep results scoped by account and business. Give shareable text, internal receipt and customer data distinct fields. Define pending, succeeded, failed and unknown before creating the Activity feed.</td></tr>
+<tr><td>Voice, files and sharing</td><td>System speech input where supported, Android document picker, ACTION_DIAL and Android Sharesheet</td><td>Ask for microphone access at use time when needed. Offer editable transcripts and typing fallback. Preview before uploading. Launch the dialler for an owner calling Chintu; review the destination first when asking Chintu to call someone else.</td></tr>
+<tr><td>3D</td><td>Reuse the offline Three.js stage, GLB and 12 existing clips</td><td>Host the existing stage inside the native layout. Load after the composer, pause off-screen and use the bundled still while loading or if rendering fails.</td></tr>
+<tr><td>Testing</td><td>Existing native instrumentation and Robolectric coverage, Compose UI tests for converted screens, Android Macrobenchmark</td><td>Exercise request → clarification → approval → receipt → share and back navigation on the physical OnePlus. Measure startup and scrolling before and after the new UI.</td></tr></tbody></table>
+<p>Platform references. <a href="https://developer.android.com/develop/ui/compose/migrate/strategy">Compose migration</a> · <a href="https://developer.android.com/develop/ui/compose/designsystems/material3">Material 3</a> · <a href="https://developers.google.com/fonts/docs/material_symbols">Material Symbols</a> · <a href="https://developer.android.com/guide/topics/ui/accessibility/apps">Android accessibility</a> · <a href="https://developer.android.com/training/basics/intents/sending">Sharesheet</a> · <a href="https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview">Macrobenchmark</a>.</p>
+<h2 id="delivery">Delivery and acceptance</h2>
+<ol><li><b>Baseline and task research.</b> Record current booking, call follow-up and share flows on the OnePlus. Watch five target business owners try them. Note wrong taps, misunderstood icons and the detail each person checks before approval.</li>
+<li><b>Approve the design in one vertical slice.</b> Prototype one booking from typed request to Android Sharesheet. Test a changed slot, a duplicate tap, a slow response and an Urdu flow. Decide the navigation and component tokens from these observations.</li>
+<li><b>Ship the owner-agent core.</b> Port the first screen, verify data and sign-in survive an update, then build Chat, approvals, typed Results and the 18 capability entry points. Add Activity after the backend can retrieve durable operation state.</li>
+<li><b>Expand by proven workflow.</b> Start with calls, bookings and WhatsApp. Add finance, forms, richer media and business administration as each has a scoped API, permission model and end-to-end receipt. Validate each on the review phone before increasing rollout.</li></ol>
+<p><b>Proposed release gates.</b> Four of five owners independently book and share the correct confirmation. Sharing takes two taps from a result row to the chosen Android target when present in the first Sharesheet view. Zero duplicate writes during timeout/retry tests. An expired slot or session cannot produce a success receipt. TalkBack can complete the same flow; labels and critical values remain readable at 200% font size and narrow widths. Test all locales, Urdu RTL, reduced motion, interrupted Google sign-in, process death, offline results and switching between two businesses. Compare cold startup and frame timing against the current build before sign-off.</p>
+<p><b>Measure.</b> Count successful first jobs, time to first useful result, approvals abandoned, jobs requiring recovery and sharesheet launches by result type. Use event names, durations and outcome codes. Keep message text, recipient numbers and documents out of analytics. Report “share opened” unless the receiving channel confirms delivery.</p>
+<footer>Planning proposal for Chintu, DentNode’s Android assistant for small-business owners. The sample screens use fictional data.</footer>
+</main>
+<script>
+const steps = [
+  ['Chat','<img alt="" src="character/Listen.png"><h3>Ask Chintu</h3><div class="bubble">Book Meera a haircut tomorrow afternoon.</div><div class="field">Ask Chintu…</div>'],
+  ['Chat','<h3>Which time works?</h3><p>Saturday, 5 December</p><div><span class="chip">2:00 PM</span> <span class="chip">3:30 PM</span></div><div class="bubble">2:00 PM</div>'],
+  ['Review booking','<h3>Book Meera?</h3><div class="line"><span>Service</span><b>Haircut</b></div><div class="line"><span>When</span><b>5 Dec · 2:00 PM IST</b></div><div class="line"><span>Business</span><b>Neem Salon</b></div><div class="actionrow"><span>Edit</span><span class="cta">Book</span></div>'],
+  ['Results','<img alt="" src="character/Present.png"><h3>Booking confirmed</h3><div class="card">Meera · Haircut<br>5 Dec · 2:00 PM IST<br>Neem Salon</div><div><span class="cta">Share</span></div>']
+];
+function show(i){const [title,body]=steps[i];document.getElementById('example').innerHTML='<div class="screenbar"><strong>'+title+'</strong><small>Neem Salon</small></div><div class="screenbody">'+body+'</div><div class="screenfoot"><span class="'+(i<3?'sel':'')+'">Chat</span><span>Activity</span><span class="'+(i===3?'sel':'')+'">Results</span></div>';document.querySelectorAll('.step').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));}
+document.querySelectorAll('.step').forEach((b,i)=>b.onclick=()=>show(i));show(0);
+const groups=[
+['Getting in and choosing a business',[
+['Welcome / language','Chintu, one editable prompt, the language name and Continue with Google. Allow composing before sign-in.','Continue with Google','Use the device language when supported. Keep the typed draft.'],
+['Google sign-in / return','System browser, return link and one inline status. Show Open link settings only when needed on a debug device.','Continue','On cancellation keep the draft. Release signing needs a verified domain.'],
+['Workspace switcher','Current checkmark and business names. Search when the list is long. Skip for a single workspace.','Choose business','Empty account offers claim or create only when that owner flow is available.'],
+['Create / claim business','One field at a time for business name, owner verification and business type. Prefill only verified facts.','Verify','Proposed native onboarding. Show pending verification and resume later.']
+]],
+['Asking Chintu and approving work',[
+['Chat home','Workspace in the header, small character, up to three relevant starters and a bottom composer.','Ask Chintu','Guest can write first or open the dialler to call Chintu.'],
+['Conversation','Compact turns. Show a small working state; include the source or time when it matters.','Send','Keep the draft if the connection drops. Restore the correct workspace after sign-in.'],
+['Voice input','Mic in composer, recording indicator, stop control and editable transcript.','Use text','Proposed. If speech is unavailable for the selected language, keep typing and calling available.'],
+['File preview','Use the system picker. Show filename, size and supported excerpt, with a clear close control.','Choose file','Current preview stays local. Add attachment submission after defining upload and deletion.'],
+['What can Chintu do?','A sheet of permitted jobs grouped by Calls, Messages, Bookings, People and Business. Tap a verb to fill the composer.','Choose a job','Empty categories disappear. An unconnected channel offers setup only to an authorized owner.'],
+['Clarification / picker','A single question matched to a customer, service, slot or date picker. Keep the original request visible.','Choose','Ambiguous names show one distinguishing detail. Expired slots refresh.'],
+['Action review','Action-specific title, recipient, workspace, time, message or price as applicable. Edit and cancel beside the primary action.','Book / Send / Call','Editing invalidates the old preview. One explicit confirmation per external action.'],
+['Operation receipt','A short outcome, timestamp and business. Reference and diagnostics are expandable.','View result','Queued, delivered, completed, failed and unknown use distinct text. Retry after reconciling status.']
+]],
+['Daily work and the shareable results table',[
+['Activity / today','Needs approval first, then scheduled and recent jobs. A due time or status beside each row.','Open job','Proposed durable feed. Show only statuses the server can substantiate.'],
+['Job detail / approval queue','Requested action, timeline, next step, original chat and receipt.','Review / resume','Recheck workspace permission and token expiry before allowing a write.'],
+['Daily briefing','Today’s bookings, missed calls and unanswered enquiries. Each count opens the underlying list.','Open item','If the day is quiet, show the next booking or a single Ask Chintu action.'],
+['Results / search','Rows show type icon, title, date and a trailing Share icon. Search plus a type filter; group by date.','Share','Local account/workspace archive exists. Save completed artifacts and useful answers; clarification questions stay in chat.'],
+['Result detail','Readable answer, draft, booking confirmation or call summary. Include source and receipt as secondary details.','Share','Keep internal IDs and private notes out of customer-facing content.'],
+['Share preview / Sharesheet','Simple text shares open the Android Sharesheet directly. Mixed private/public outputs first show the outgoing content.','Share','Cancelling returns to the same result. Direct WhatsApp sending uses a separate approval.']
+]],
+['Business tools reached from Chat or Activity',[
+['Calls','Missed, incoming and outgoing calls with caller, time and status.','Open call','An empty call log offers Call Chintu or setup, depending on permissions.'],
+['Call detail / follow-up','Summary first, then action items. Offer transcript or playback only with consent and owner access.','Remind me','A pending transcript shows its real state. Follow-up binds to the chosen item.'],
+['Inbox / enquiries','Customer name, last message, channel and time. Unanswered threads rise to the top.','Open thread','Unread and unanswered have separate meanings.'],
+['Customer thread','Messages, delivery status and an editable reply draft.','Review reply','Confirm the exact recipient and channel. Reconnect an expired integration when authorized.'],
+['Calendar / bookings','Agenda by day, service and time, with one add control.','Book','Search availability live; keep a selected date after a failed request.'],
+['Booking detail','Customer, service, date, time, time zone and workspace.','Share confirmation','Rescheduling and cancellation require separate supported server operations.'],
+['Customers / search','Search business contacts with name and a safe disambiguator.','Select customer','Offer Add customer after an empty search.'],
+['Customer detail / add','Minimal contact fields, recent relevant work, call and message shortcuts.','Review new customer','Before creating, check for potential duplicate contacts.'],
+['Services and availability','Service names and durations; choose a service to see available times.','Find a slot','Management needs a separate permission. Do not invent opening hours.'],
+['Reminders and scheduled jobs','Upcoming times, recurrence and destination in a single list.','Schedule','Read back the resolved time; editing or cancelling depends on the scheduler contract.'],
+['Business knowledge','Search notes, open a cited answer and see its source.','Read note','Show an honest empty state when there is no relevant note.'],
+['Forms and submissions','Published forms, revision and received submissions. Open a response detail scoped to its owner.','View submission','Later native integration. WhatsApp continuation needs a configured template, Flow and recorded consent.']
+]],
+['Creative work, money and administration',[
+['Content draft / media','Prompt, editable draft or artwork, a revision action and save to Results.','Save draft','Start with text. Image and audio generation require entitlement, cost preview where relevant and a saved artifact.'],
+['Finance / ledger','Amount due, paid and expenses as separate entries with currency and source.','Open entry','Later mobile work. Validate expense-entry support and reconciliation before promising a ledger.'],
+['Payment detail / link','Customer, amount, currency, status and shareable link.','Review link','Creating a payment link and recording payment are distinct privileged operations.'],
+['Account / preferences','Identity, workspace, language, motion and sign-out. Group infrequent settings below.','Change setting','Explain local archive removal at sign-out. Make reauthentication recoverable.'],
+['Business profile and team','Business details, hours, services, members and roles. Owners see edit controls where supported.','Review change','Keep team invites and role edits behind explicit owner authority.'],
+['Connections and reception','Separate rows for phone line, WhatsApp and receptionist settings. State connected, needs setup or unavailable.','Connect / manage','Per-channel configuration, recording consent and template availability govern which actions appear.'],
+['Plan, credits and usage','Current allowance, charges and receipt history. Display the unit and currency next to each amount.','View usage','Expose paid changes only after billing, approval and recovery journeys are defined.'],
+['Website and business presence','Site or listing status, enquiries and draft preview.','Preview change','Later integration. Publishing needs a distinct confirmation and destination.'],
+['Help, privacy and recovery','Contextual help for Google links, voice permission, channels, files and local data.','Resolve issue','Offer a specific recovery action with a reference for persistent failures.']
+]]
+];
+for(const [title,rows] of groups){const g=document.createElement('details');g.className='group';const s=document.createElement('summary');s.textContent=title+' · '+rows.length+' views';g.append(s);if(title.startsWith('Asking'))g.open=true;for(const [name,layout,action,edge] of rows){const row=document.createElement('div');row.className='spec';const nameCol=document.createElement('div');const b=document.createElement('b');b.textContent=name;const next=document.createElement('span');next.className='next';next.textContent=action;nameCol.append(b,next);const d=document.createElement('div');d.textContent=layout;const e=document.createElement('em');e.textContent=edge;row.append(nameCol,d,e);g.append(row);}document.getElementById('inventory').append(g);}
+</script>
+<style>
+.ico{display:inline-block;vertical-align:-.18em;width:1.12em;height:1.12em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-inline-end:.38em}.screenfoot span{display:inline-flex;align-items:center;gap:.15em}.field{display:flex;align-items:center;color:var(--muted)}.field .ico:last-child{margin-inline-start:auto;color:var(--rust)}.spec b .ico{color:var(--rust)}
+</style>
+<script>
+const pictograms={
+chat:'<path d="M4 4h16v12H9l-5 4z"/><path d="M8 8h8m-8 4h5"/>',
+time:'<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
+result:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
+share:'<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="5" r="2.5"/><circle cx="17" cy="19" r="2.5"/><path d="m8 11 7-5m-7 7 7 5"/>',
+book:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M7 3v4m10-4v4m-9 9 3 2 5-5"/>',
+mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M6 10v2a6 6 0 0 0 12 0v-2m-6 8v4m-4 0h8"/>',
+attach:'<path d="m9 12 5-5a2.2 2.2 0 0 1 3 3l-7 7a4 4 0 1 1-5.6-5.6l8.4-8.4"/>',
+person:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+shop:'<path d="m3 9 2-5h14l2 5m-18 0h18M5 10v10h14V10m-9 10v-6h4v6"/>',
+call:'<path d="m7 3 3 4-2 3q2 4 6 6l3-2 4 3-2 4C10 21 3 14 3 5z"/>',
+check:'<path d="m4 12 5 5 11-11"/>',
+find:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
+edit:'<path d="m4 16 12-12 4 4L8 20l-5 1zM13 7l4 4"/>',
+wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M21 10h-7v6h7m-4-3h.1"/>',
+link:'<path d="m9 8 3-3a4 4 0 0 1 6 6l-3 3m0 2-3 3a4 4 0 1 1-6-6l3-3m-1 6 8-8"/>',
+help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2c-1.5 1-2 1.5-2 3m0 3h.01"/>',
+language:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+tools:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'
+};
+function icon(name){return '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24">'+pictograms[name]+'</svg>'}
+function decorate(){const ex=document.getElementById('example');ex.querySelectorAll('.screenfoot span').forEach((n,i)=>n.insertAdjacentHTML('afterbegin',icon(['chat','time','result'][i])));ex.querySelector('.field')?.insertAdjacentHTML('afterbegin',icon('attach'));ex.querySelector('.field')?.insertAdjacentHTML('beforeend',icon('mic'));const cta=ex.querySelector('.cta');if(cta)cta.insertAdjacentHTML('afterbegin',icon(cta.textContent==='Share'?'share':'book'));}
+document.querySelectorAll('.step').forEach(b=>b.addEventListener('click',decorate));decorate();
+const viewIcons=[
+['language','link','shop','shop'],
+['chat','chat','mic','attach','tools','find','check','result'],
+['time','time','result','find','result','share'],
+['call','call','chat','chat','book','book','find','person','book','time','result','result'],
+['edit','wallet','wallet','person','shop','link','wallet','language','help']];
+document.querySelectorAll('.group').forEach((g,i)=>g.querySelectorAll('.spec b').forEach((n,j)=>n.insertAdjacentHTML('afterbegin',icon(viewIcons[i][j]))));
+</script></html>

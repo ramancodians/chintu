@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">ਕਾਰੋਬਾਰੀ ਪ੍ਰੋਫਾਈਲ</string>
+    <string name="account_team">ਟੀਮ ਅਤੇ ਸੱਦੇ</string>
+    <string name="account_plan">ਸਹੂਲਤਾਂ ਦਾ ਪਲਾਨ</string>
+    <string name="account_credits">ਏਆਈ ਕ੍ਰੈਡਿਟ</string>
+    <string name="account_whatsapp">ਵਟਸਐਪ ਬਿਜ਼ਨਸ</string>
+    <string name="account_call_setup">ਕਾਲ ਸੈਟਅਪ</string>
+    <string name="account_website">ਕਾਰੋਬਾਰੀ ਵੈੱਬਸਾਈਟ</string>
+    <string name="account_workspace">ਕਾਰਜ-ਖੇਤਰ</string>
+    <string name="account_primary_hint">ਖਾਤੇ ਦੀਆਂ ਸੈਟਿੰਗਾਂ ਲਈ ਮੁੱਖ ਕਾਰਜ-ਖੇਤਰ ਚੁਣੋ।</string>
+    <string name="account_help">ਮਦਦ</string>
+    <string name="account_help_body">ਚੈਟ ਖੋਲ੍ਹ ਕੇ ਕੰਮ ਦੱਸੋ। ਅਗਲੇ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਉੱਥੇ ਦਿਓ। ਮਨਜ਼ੂਰੀ ਤੋਂ ਪਹਿਲਾਂ ਵੇਰਵੇ ਜਾਂਚੋ। ਪੂਰੇ ਜਵਾਬ ਨਤੀਜਿਆਂ ਵਿੱਚ ਮਿਲਦੇ ਹਨ। ਭੇਜਣ ਲਈ ਸਾਂਝਾ ਕਰੋ ਚੁਣੋ।</string>
+    <string name="account_provider_return">ਸੈਟਅਪ ਤੋਂ ਬਾਅਦ ਇੱਥੇ ਮੁੜੋ ਤੇ ਕਨੈਕਸ਼ਨ ਜਾਂਚਣ ਲਈ ਤਾਜ਼ਾ ਕਰੋ।</string>
+    <string name="account_no_browser">ਜਾਰੀ ਰੱਖਣ ਲਈ ਬ੍ਰਾਊਜ਼ਰ ਚਾਹੀਦਾ ਹੈ।</string>
+    <string name="account_address">ਪਤਾ</string>
+    <string name="account_timezone">ਸਮਾਂ ਖੇਤਰ</string>
+    <string name="account_member">ਟੀਮ ਮੈਂਬਰ</string>
+    <string name="account_invitation">ਸੱਦਾ</string>
+    <string name="account_active">ਸਰਗਰਮ</string>
+    <string name="account_inactive">ਬੰਦ</string>
+    <string name="account_available">ਉਪਲਬਧ ਕ੍ਰੈਡਿਟ</string>
+    <string name="account_held">ਰਾਖਵੇਂ ਕ੍ਰੈਡਿਟ</string>
+    <string name="account_spent">ਵਰਤੇ ਕ੍ਰੈਡਿਟ</string>
+    <string name="account_connected">ਜੁੜਿਆ ਹੋਇਆ</string>
+    <string name="account_disconnected">ਜੁੜਿਆ ਨਹੀਂ</string>
+    <string name="account_connect">Meta ਨਾਲ ਜੋੜੋ</string>
+    <string name="account_approved">ਮਨਜ਼ੂਰ</string>
+    <string name="account_published">ਪ੍ਰਕਾਸ਼ਿਤ</string>
+    <string name="account_unpublished">ਅਣਪ੍ਰਕਾਸ਼ਿਤ</string>
+    <string name="account_instagram">ਇੰਸਟਾਗ੍ਰਾਮ</string>
+    <string name="account_google">Google ਕਾਰੋਬਾਰੀ ਪ੍ਰੋਫਾਈਲ</string>
+    <string name="activity_pending">ਬਕਾਇਆ</string>
+    <string name="activity_expired">ਮਿਆਦ ਪੁੱਗੀ</string>
+    <string name="activity_executed">ਪੂਰਾ ਹੋਇਆ</string>
+    <string name="activity_scheduled">ਸਮਾਂ ਤੈਅ</string>
+    <string name="refresh_activity">ਸਰਗਰਮੀ ਤਾਜ਼ਾ ਕਰੋ</string>
+    <string name="activity_partial">ਕਾਰਜ-ਖੇਤਰ ਦੀ ਕੁਝ ਸਰਗਰਮੀ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ।</string>
+    <string name="outgoing_note">ਸਾਂਝਾ ਕਰਨ ਲਈ ਲਿਖਤ ਲਿਖੋ</string>
+    <string name="account_edit_draft">ਵੈੱਬਸਾਈਟ ਦਾ ਖਰੜਾ ਸੋਧੋ</string>
+    <string name="account_headline">ਸਿਰਲੇਖ</string>
+    <string name="account_tagline">ਟੈਗਲਾਈਨ</string>
+    <string name="account_save_draft">ਖਰੜਾ ਸੰਭਾਲੋ</string>
+    <string name="account_current">ਮੌਜੂਦਾ ਲਿਖਤ</string>
+    <string name="account_revised">ਨਵੀਂ ਲਿਖਤ</string>
+    <string name="account_draft_saved">ਵੈੱਬਸਾਈਟ ਦਾ ਖਰੜਾ ਸੰਭਾਲਿਆ ਗਿਆ।</string>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">سرگرمی</string>
+    <string name="search_results">نتائج تلاش کریں</string>
+    <string name="all_results">سب</string>
+    <string name="answers">جوابات</string>
+    <string name="receipts">رسیدیں</string>
+    <string name="earlier_results">پرانے نتائج</string>
+    <string name="no_matches">کوئی مماثل نتیجہ نہیں</string>
+    <string name="dictate">بول کر لکھیں</string>
+    <string name="dictation_unavailable">آواز سے لکھنے کی سہولت دستیاب نہیں۔ درخواست ٹائپ کریں۔</string>
+    <string name="empty_activity">کوئی حالیہ سرگرمی نہیں۔</string>
+    <string name="needs_approval">منظوری درکار ہے</string>
+    <string name="recent_activity">حالیہ سرگرمی</string>
+    <string name="edit_request">درخواست میں ترمیم کریں</string>
+    <string name="activity_detail">کام کی تفصیل</string>
+    <string name="open_chat">چیٹ کھولیں</string>
+    <string name="confirm_signout">سائن آؤٹ کر کے اس ڈیوائس پر محفوظ نتائج حذف کریں؟</string>
+    <string name="field_details">تفصیلات</string>
+    <string name="today">آج</string>
+    <string name="yesterday">گزشتہ روز</string>
+    <string name="listening">سن رہا ہوں…</string>
+    <string name="stop_dictation">بول کر لکھنا روکیں</string>
+    <string name="permission_voice">مائیکروفون کی اجازت دیں یا درخواست ٹائپ کریں۔</string>
+    <string name="insert_text">مسودے میں متن شامل کریں</string>
+    <string name="operation_from">بھیجنے والا</string>
+    <string name="operation_to">وصول کنندہ</string>
+    <string name="operation_channel">چینل</string>
+    <string name="operation_timezone">ٹائم زون</string>
+    <string name="operation_schedule">شیڈول</string>
+</resources>

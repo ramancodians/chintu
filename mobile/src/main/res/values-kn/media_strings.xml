@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">ಚಿತ್ರ</string>
+    <string name="draft_audio">ಕರೆ ಆಡಿಯೋ</string>
+    <string name="draft_preview">ಮುನ್ನೋಟ</string>
+    <string name="draft_credit_cap">ಗರಿಷ್ಠ %1$s ಕ್ರೆಡಿಟ್‌ಗಳು</string>
+    <string name="draft_brand_required">ಚಿತ್ರಗಳನ್ನು ರಚಿಸುವ ಮೊದಲು ವ್ಯವಹಾರದ ಬ್ರ್ಯಾಂಡ್ ಕಿಟ್ ಸಿದ್ಧಪಡಿಸಿ.</string>
+</resources>

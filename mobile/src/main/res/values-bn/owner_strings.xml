@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">কর্মক্ষেত্র তৈরি করুন</string>
+    <string name="business_name">ব্যবসার নাম</string>
+    <string name="business_type">ব্যবসার ধরন</string>
+    <string name="industry_general">সাধারণ ব্যবসা</string>
+    <string name="industry_clinic">ক্লিনিক</string>
+    <string name="industry_salon">সেলুন</string>
+    <string name="industry_fitness">ফিটনেস</string>
+    <string name="industry_consulting">পরামর্শ</string>
+    <string name="industry_repair">মেরামত</string>
+    <string name="industry_education">শিক্ষা</string>
+    <string name="owner_drafts">লেখার খসড়া</string>
+    <string name="draft_prompt">কী লিখতে চান?</string>
+    <string name="draft_generate">চিন্টুর সঙ্গে খসড়া লিখুন</string>
+    <string name="draft_save">ফলাফলে সংরক্ষণ করুন</string>
+    <string name="owner_finance">পেমেন্ট</string>
+    <string name="owner_forms">জমা পড়া ফর্ম</string>
+    <string name="owner_empty">এখনও কিছু নেই</string>
+    <string name="payment_link">পেমেন্ট লিঙ্ক তৈরি করুন</string>
+    <string name="payment_amount">পরিমাণ (INR)</string>
+    <string name="payment_payer">গ্রাহকের নাম</string>
+    <string name="owner_next">আরও</string>
+    <string name="owner_review">পর্যালোচনা করুন</string>
+    <string name="form_answers">উত্তর</string>
+    <string name="owner_refresh">রিফ্রেশ করুন</string>
+    <string name="owner_invalid">চিহ্নিত ঘরটি যাচাই করুন।</string>
+    <string name="owner_saved">ফলাফলে সংরক্ষণ করা হয়েছে</string>
+    <string name="payment_pending">অপেক্ষমাণ</string>
+    <string name="payment_paid">পরিশোধিত</string>
+    <string name="payment_failed">ব্যর্থ</string>
+    <string name="payment_refunded">ফেরত দেওয়া হয়েছে</string>
+</resources>

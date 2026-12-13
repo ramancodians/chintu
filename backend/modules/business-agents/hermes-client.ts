@@ -15,9 +15,12 @@ export function sameHermesRuntime(left: HermesRuntime, right: HermesRuntime | nu
   );
 }
 
-export interface HermesTurn {
-  /** Opaque, server-assigned IDs. Keep roles and caller conversations in separate sessions. */
-  sessionId: string;
+export type HermesHistoryMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+export type HermesTurn = {
   turnId: string;
   text: string;
   /** Instructions from the Chintu service, with untrusted content supplied in text. */
@@ -26,7 +29,10 @@ export interface HermesTurn {
   model?: string;
   timeoutMs: number;
   signal?: AbortSignal;
-}
+} & (
+  | { sessionId: string; history?: never }
+  | { sessionId?: never; history: readonly HermesHistoryMessage[] }
+);
 
 export class HermesTurnError extends Error {
   constructor(readonly reason: 'unavailable' | 'interrupted') {
@@ -91,7 +97,7 @@ export async function runHermesTurn(runtime: HermesRuntime, turn: HermesTurn): P
   }
   const opaqueId = /^[A-Za-z0-9_-]{1,128}$/;
   if (
-    !opaqueId.test(turn.sessionId) ||
+    (turn.sessionId !== undefined && !opaqueId.test(turn.sessionId)) ||
     !opaqueId.test(turn.turnId) ||
     !turn.text.trim() ||
     !Number.isInteger(turn.timeoutMs) ||
@@ -111,13 +117,15 @@ export async function runHermesTurn(runtime: HermesRuntime, turn: HermesTurn): P
       headers: {
         Authorization: `Bearer ${runtime.apiKey}`,
         'Content-Type': 'application/json',
-        'X-Hermes-Session-Id': turn.sessionId,
+        ...(turn.sessionId ? { 'X-Hermes-Session-Id': turn.sessionId } : {}),
         'Idempotency-Key': turn.turnId,
       },
       body: JSON.stringify({
         ...(turn.model ? { model: turn.model } : {}),
+        ...(turn.history ? { store: false } : {}),
         messages: [
           ...(turn.instructions ? [{ role: 'system', content: turn.instructions }] : []),
+          ...(turn.history ?? []),
           { role: 'user', content: turn.text },
         ],
         stream: false,

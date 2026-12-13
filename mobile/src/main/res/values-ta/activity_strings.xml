@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">செயல்பாடு</string>
+    <string name="search_results">முடிவுகளைத் தேடு</string>
+    <string name="all_results">அனைத்தும்</string>
+    <string name="answers">பதில்கள்</string>
+    <string name="receipts">ரசீதுகள்</string>
+    <string name="earlier_results">முந்தைய முடிவுகள்</string>
+    <string name="no_matches">பொருந்தும் முடிவுகள் இல்லை</string>
+    <string name="dictate">பேசி உள்ளிடு</string>
+    <string name="dictation_unavailable">குரல் உள்ளீடு கிடைக்கவில்லை. உங்கள் கோரிக்கையைத் தட்டச்சு செய்யலாம்.</string>
+    <string name="empty_activity">சமீபத்திய செயல்பாடு இல்லை.</string>
+    <string name="needs_approval">ஒப்புதல் தேவை</string>
+    <string name="recent_activity">சமீபத்திய செயல்பாடு</string>
+    <string name="edit_request">கோரிக்கையைத் திருத்து</string>
+    <string name="activity_detail">பணி விவரங்கள்</string>
+    <string name="open_chat">அரட்டையைத் திற</string>
+    <string name="confirm_signout">வெளியேறி இந்தச் சாதனத்தில் சேமித்த முடிவுகளை அழிக்கவா?</string>
+    <string name="field_details">விவரங்கள்</string>
+    <string name="today">இன்று</string>
+    <string name="yesterday">நேற்று</string>
+    <string name="listening">கேட்கிறேன்…</string>
+    <string name="stop_dictation">குரல் உள்ளீட்டை நிறுத்து</string>
+    <string name="permission_voice">மைக்ரோஃபோன் அணுகலை அனுமதிக்கவும் அல்லது கோரிக்கையைத் தட்டச்சு செய்யவும்.</string>
+    <string name="insert_text">வரைவில் உரையைச் சேர்க்கவும்</string>
+    <string name="operation_from">அனுப்புநர்</string>
+    <string name="operation_to">பெறுநர்</string>
+    <string name="operation_channel">சேனல்</string>
+    <string name="operation_timezone">நேர மண்டலம்</string>
+    <string name="operation_schedule">அட்டவணை</string>
+</resources>

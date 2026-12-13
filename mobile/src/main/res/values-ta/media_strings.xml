@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">படம்</string>
+    <string name="draft_audio">அழைப்பு ஒலி</string>
+    <string name="draft_preview">முன்னோட்டம்</string>
+    <string name="draft_credit_cap">அதிகபட்சம் %1$s கிரெடிட்கள்</string>
+    <string name="draft_brand_required">படங்களை உருவாக்கும் முன் வணிகத்தின் பிராண்ட் தொகுப்பை அமைக்கவும்.</string>
+</resources>

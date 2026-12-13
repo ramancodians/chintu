@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">কাৰ্যকলাপ</string>
+    <string name="search_results">ফলাফল বিচাৰক</string>
+    <string name="all_results">সকলো</string>
+    <string name="answers">উত্তৰ</string>
+    <string name="receipts">ৰচিদ</string>
+    <string name="earlier_results">আগৰ ফলাফল</string>
+    <string name="no_matches">মিলা ফলাফল নাই</string>
+    <string name="dictate">কৈ লিখক</string>
+    <string name="dictation_unavailable">মাতেৰে লিখাৰ সুবিধা উপলব্ধ নহয়। অনুৰোধটো টাইপ কৰিব পাৰে।</string>
+    <string name="empty_activity">শেহতীয়া কাৰ্যকলাপ নাই।</string>
+    <string name="needs_approval">অনুমোদন লাগে</string>
+    <string name="recent_activity">শেহতীয়া কাৰ্যকলাপ</string>
+    <string name="edit_request">অনুৰোধ সলনি কৰক</string>
+    <string name="activity_detail">কামৰ বিৱৰণ</string>
+    <string name="open_chat">চাট খোলক</string>
+    <string name="confirm_signout">ছাইন আউট কৰি এই ডিভাইচত ৰখা ফলাফল আঁতৰাবনে?</string>
+    <string name="field_details">বিৱৰণ</string>
+    <string name="today">আজি</string>
+    <string name="yesterday">কালি</string>
+    <string name="listening">শুনি আছোঁ…</string>
+    <string name="stop_dictation">কৈ লিখা বন্ধ কৰক</string>
+    <string name="permission_voice">মাইক্ৰ’ফোনৰ অনুমতি দিয়ক বা অনুৰোধটো টাইপ কৰক।</string>
+    <string name="insert_text">খচৰাত লিখা যোগ কৰক</string>
+    <string name="operation_from">প্ৰেৰক</string>
+    <string name="operation_to">প্ৰাপক</string>
+    <string name="operation_channel">চেনেল</string>
+    <string name="operation_timezone">সময় অঞ্চল</string>
+    <string name="operation_schedule">সময়সূচী</string>
+</resources>

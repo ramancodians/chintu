@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">Business profile</string>
+    <string name="account_team">Team and invitations</string>
+    <string name="account_plan">Feature plan</string>
+    <string name="account_credits">AI credits</string>
+    <string name="account_whatsapp">WhatsApp Business</string>
+    <string name="account_call_setup">Calling setup</string>
+    <string name="account_website">Business website</string>
+    <string name="account_workspace">Workspace</string>
+    <string name="account_primary_hint">Select your primary workspace to manage account settings.</string>
+    <string name="account_help">Help</string>
+    <string name="account_help_body">Open Chat and describe a job. Answer follow-up questions there. Review the details before approving an action. Find completed answers in Results and choose Share to send one.</string>
+    <string name="account_provider_return">Return here after setup and refresh to check the connection.</string>
+    <string name="account_no_browser">A browser is required to continue.</string>
+    <string name="account_address">Address</string>
+    <string name="account_timezone">Time zone</string>
+    <string name="account_member">Team member</string>
+    <string name="account_invitation">Invitation</string>
+    <string name="account_active">Active</string>
+    <string name="account_inactive">Inactive</string>
+    <string name="account_available">Available credits</string>
+    <string name="account_held">Held credits</string>
+    <string name="account_spent">Spent credits</string>
+    <string name="account_connected">Connected</string>
+    <string name="account_disconnected">Not connected</string>
+    <string name="account_connect">Connect with Meta</string>
+    <string name="account_approved">Approved</string>
+    <string name="account_published">Published</string>
+    <string name="account_unpublished">Unpublished</string>
+    <string name="account_instagram">Instagram</string>
+    <string name="account_google">Google Business Profile</string>
+    <string name="activity_pending">Pending</string>
+    <string name="activity_expired">Expired</string>
+    <string name="activity_executed">Completed</string>
+    <string name="activity_scheduled">Scheduled</string>
+    <string name="refresh_activity">Refresh activity</string>
+    <string name="activity_partial">Some workspace activity could not be loaded.</string>
+    <string name="outgoing_note">Write the text to share</string>
+    <string name="account_edit_draft">Edit website draft</string>
+    <string name="account_headline">Headline</string>
+    <string name="account_tagline">Tagline</string>
+    <string name="account_save_draft">Save draft</string>
+    <string name="account_current">Current text</string>
+    <string name="account_revised">New text</string>
+    <string name="account_draft_saved">Website draft saved.</string>
+</resources>

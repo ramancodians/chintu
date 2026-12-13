@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">हालचाली</string>
+    <string name="search_results">निकाल शोधा</string>
+    <string name="all_results">सर्व</string>
+    <string name="answers">उत्तरे</string>
+    <string name="receipts">पावत्या</string>
+    <string name="earlier_results">आधीचे निकाल</string>
+    <string name="no_matches">जुळणारे निकाल नाहीत</string>
+    <string name="dictate">बोलून लिहा</string>
+    <string name="dictation_unavailable">आवाजाने लिहिता येत नाही. तुमची विनंती टाइप करा.</string>
+    <string name="empty_activity">अलीकडे कोणतीही हालचाल नाही.</string>
+    <string name="needs_approval">मंजुरी आवश्यक</string>
+    <string name="recent_activity">अलीकडील हालचाली</string>
+    <string name="edit_request">विनंती संपादित करा</string>
+    <string name="activity_detail">कामाचा तपशील</string>
+    <string name="open_chat">चॅट उघडा</string>
+    <string name="confirm_signout">साइन आउट करून या उपकरणावर जतन केलेले निकाल हटवायचे का?</string>
+    <string name="field_details">तपशील</string>
+    <string name="today">आज</string>
+    <string name="yesterday">काल</string>
+    <string name="listening">ऐकत आहे…</string>
+    <string name="stop_dictation">बोलून लिहिणे थांबवा</string>
+    <string name="permission_voice">मायक्रोफोनची परवानगी द्या किंवा तुमची विनंती टाइप करा.</string>
+    <string name="insert_text">मसुद्यात मजकूर जोडा</string>
+    <string name="operation_from">कडून</string>
+    <string name="operation_to">यांना</string>
+    <string name="operation_channel">चॅनेल</string>
+    <string name="operation_timezone">वेळ क्षेत्र</string>
+    <string name="operation_schedule">वेळापत्रक</string>
+</resources>

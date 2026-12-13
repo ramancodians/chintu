@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile">व्यवसाय प्रोफाइल</string>
+    <string name="account_team">टीम आणि आमंत्रणे</string>
+    <string name="account_plan">सुविधांचा प्लॅन</string>
+    <string name="account_credits">एआय क्रेडिट</string>
+    <string name="account_whatsapp">व्हॉट्सॲप बिझनेस</string>
+    <string name="account_call_setup">कॉल सेटअप</string>
+    <string name="account_website">व्यवसायाची वेबसाइट</string>
+    <string name="account_workspace">कार्यक्षेत्र</string>
+    <string name="account_primary_hint">खाते सेटिंग्जसाठी तुमचे मुख्य कार्यक्षेत्र निवडा.</string>
+    <string name="account_help">मदत</string>
+    <string name="account_help_body">चॅट उघडून काम सांगा. पुढील प्रश्नांची उत्तरे तिथे द्या. मंजुरीपूर्वी तपशील तपासा. पूर्ण झालेली उत्तरे निकालांमध्ये दिसतील. पाठवण्यासाठी शेअर करा निवडा.</string>
+    <string name="account_provider_return">सेटअपनंतर इथे परत या आणि जोडणी तपासण्यासाठी रिफ्रेश करा.</string>
+    <string name="account_no_browser">पुढे जाण्यासाठी ब्राउझर हवा.</string>
+    <string name="account_address">पत्ता</string>
+    <string name="account_timezone">वेळ क्षेत्र</string>
+    <string name="account_member">टीम सदस्य</string>
+    <string name="account_invitation">आमंत्रण</string>
+    <string name="account_active">सक्रिय</string>
+    <string name="account_inactive">निष्क्रिय</string>
+    <string name="account_available">उपलब्ध क्रेडिट</string>
+    <string name="account_held">राखीव क्रेडिट</string>
+    <string name="account_spent">वापरलेले क्रेडिट</string>
+    <string name="account_connected">जोडलेले</string>
+    <string name="account_disconnected">जोडलेले नाही</string>
+    <string name="account_connect">Meta शी जोडा</string>
+    <string name="account_approved">मंजूर</string>
+    <string name="account_published">प्रकाशित</string>
+    <string name="account_unpublished">अप्रकाशित</string>
+    <string name="account_instagram">इन्स्टाग्राम</string>
+    <string name="account_google">Google व्यवसाय प्रोफाइल</string>
+    <string name="activity_pending">प्रलंबित</string>
+    <string name="activity_expired">मुदत संपली</string>
+    <string name="activity_executed">पूर्ण झाले</string>
+    <string name="activity_scheduled">वेळ ठरली</string>
+    <string name="refresh_activity">हालचाली रिफ्रेश करा</string>
+    <string name="activity_partial">कार्यक्षेत्रातील काही हालचाली लोड झाल्या नाहीत.</string>
+    <string name="outgoing_note">शेअर करायचा मजकूर लिहा</string>
+    <string name="account_edit_draft">वेबसाइटचा मसुदा संपादित करा</string>
+    <string name="account_headline">शीर्षक</string>
+    <string name="account_tagline">उपशीर्षक</string>
+    <string name="account_save_draft">मसुदा जतन करा</string>
+    <string name="account_current">सध्याचा मजकूर</string>
+    <string name="account_revised">नवीन मजकूर</string>
+    <string name="account_draft_saved">वेबसाइटचा मसुदा जतन केला.</string>
+</resources>

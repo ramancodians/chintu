@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">কৰ্মক্ষেত্ৰ সৃষ্টি কৰক</string>
+    <string name="business_name">ব্যৱসায়ৰ নাম</string>
+    <string name="business_type">ব্যৱসায়ৰ প্ৰকাৰ</string>
+    <string name="industry_general">সাধাৰণ ব্যৱসায়</string>
+    <string name="industry_clinic">ক্লিনিক</string>
+    <string name="industry_salon">চেলুন</string>
+    <string name="industry_fitness">ফিটনেছ</string>
+    <string name="industry_consulting">পৰামৰ্শ</string>
+    <string name="industry_repair">মেৰামতি</string>
+    <string name="industry_education">শিক্ষা</string>
+    <string name="owner_drafts">লেখাৰ খচৰা</string>
+    <string name="draft_prompt">আপুনি কি লিখিব বিচাৰে?</string>
+    <string name="draft_generate">চিণ্টুৰ সৈতে খচৰা লিখক</string>
+    <string name="draft_save">ফলাফলত সংৰক্ষণ কৰক</string>
+    <string name="owner_finance">পৰিশোধ</string>
+    <string name="owner_forms">দাখিল কৰা প্ৰ-পত্ৰ</string>
+    <string name="owner_empty">ইয়াত এতিয়াও একো নাই</string>
+    <string name="payment_link">পৰিশোধৰ লিংক সৃষ্টি কৰক</string>
+    <string name="payment_amount">ধনৰাশি (INR)</string>
+    <string name="payment_payer">গ্ৰাহকৰ নাম</string>
+    <string name="owner_next">অধিক</string>
+    <string name="owner_review">পৰ্যালোচনা কৰক</string>
+    <string name="form_answers">উত্তৰ</string>
+    <string name="owner_refresh">ৰিফ্ৰেছ কৰক</string>
+    <string name="owner_invalid">চিহ্নিত ঘৰটো পৰীক্ষা কৰক।</string>
+    <string name="owner_saved">ফলাফলত সংৰক্ষণ কৰা হ’ল</string>
+    <string name="payment_pending">বাকী</string>
+    <string name="payment_paid">পৰিশোধ কৰা হ’ল</string>
+    <string name="payment_failed">বিফল</string>
+    <string name="payment_refunded">ধন ঘূৰাই দিয়া হ’ল</string>
+</resources>

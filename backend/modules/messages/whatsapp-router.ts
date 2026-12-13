@@ -1,3 +1,4 @@
+import { selectedWorkspace } from '../../middleware/selected-workspace';
 import express, { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -72,6 +73,7 @@ export function createWhatsAppRouter(
         .json({ error: 'Only the business owner can manage WhatsApp. Set up your business first.' });
       return null;
     }
+    if (!selectedWorkspace(req, res, businessId)) return null;
     return { userId, businessId };
   }
 

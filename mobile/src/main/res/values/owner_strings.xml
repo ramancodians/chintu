@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">Create workspace</string>
+    <string name="business_name">Business name</string>
+    <string name="business_type">Business type</string>
+    <string name="industry_general">General business</string>
+    <string name="industry_clinic">Clinic</string>
+    <string name="industry_salon">Salon</string>
+    <string name="industry_fitness">Fitness</string>
+    <string name="industry_consulting">Consulting</string>
+    <string name="industry_repair">Repair</string>
+    <string name="industry_education">Education</string>
+    <string name="owner_drafts">Content draft</string>
+    <string name="draft_prompt">What would you like to write?</string>
+    <string name="draft_generate">Draft with Chintu</string>
+    <string name="draft_save">Save to Results</string>
+    <string name="owner_finance">Payments</string>
+    <string name="owner_forms">Form submissions</string>
+    <string name="owner_empty">Nothing here yet</string>
+    <string name="payment_link">Create payment link</string>
+    <string name="payment_amount">Amount (INR)</string>
+    <string name="payment_payer">Customer name</string>
+    <string name="owner_next">More</string>
+    <string name="owner_review">Review</string>
+    <string name="form_answers">Answers</string>
+    <string name="owner_refresh">Refresh</string>
+    <string name="owner_invalid">Check the highlighted field.</string>
+    <string name="owner_saved">Saved to Results</string>
+    <string name="payment_pending">Pending</string>
+    <string name="payment_paid">Paid</string>
+    <string name="payment_failed">Failed</string>
+    <string name="payment_refunded">Refunded</string>
+</resources>

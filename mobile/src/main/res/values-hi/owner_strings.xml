@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">कार्यक्षेत्र बनाएँ</string>
+    <string name="business_name">व्यवसाय का नाम</string>
+    <string name="business_type">व्यवसाय का प्रकार</string>
+    <string name="industry_general">सामान्य व्यवसाय</string>
+    <string name="industry_clinic">क्लिनिक</string>
+    <string name="industry_salon">सैलून</string>
+    <string name="industry_fitness">फ़िटनेस</string>
+    <string name="industry_consulting">परामर्श</string>
+    <string name="industry_repair">मरम्मत</string>
+    <string name="industry_education">शिक्षा</string>
+    <string name="owner_drafts">सामग्री का मसौदा</string>
+    <string name="draft_prompt">आप क्या लिखना चाहेंगे?</string>
+    <string name="draft_generate">चिंटू से मसौदा बनवाएँ</string>
+    <string name="draft_save">नतीजों में सहेजें</string>
+    <string name="owner_finance">भुगतान</string>
+    <string name="owner_forms">जमा किए गए फ़ॉर्म</string>
+    <string name="owner_empty">यहाँ अभी कुछ नहीं है</string>
+    <string name="payment_link">भुगतान लिंक बनाएँ</string>
+    <string name="payment_amount">राशि (INR)</string>
+    <string name="payment_payer">ग्राहक का नाम</string>
+    <string name="owner_next">और देखें</string>
+    <string name="owner_review">समीक्षा करें</string>
+    <string name="form_answers">जवाब</string>
+    <string name="owner_refresh">रीफ़्रेश करें</string>
+    <string name="owner_invalid">हाइलाइट किया गया फ़ील्ड जाँचें।</string>
+    <string name="owner_saved">नतीजों में सहेजा गया</string>
+    <string name="payment_pending">लंबित</string>
+    <string name="payment_paid">भुगतान हुआ</string>
+    <string name="payment_failed">विफल</string>
+    <string name="payment_refunded">राशि लौटाई गई</string>
+</resources>

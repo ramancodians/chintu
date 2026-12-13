@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; style-src 'unsafe-inline'; worker-src blob:"
+  />
+  <title>Chintu</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html,
+    body,
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      margin: 0;
+      overflow: hidden;
+      background: white;
+    }
+    html[data-state='fallback'] body {
+      background: white var(--still, url(Idle.png)) center / contain no-repeat;
+    }
+    canvas[hidden] {
+      display: none;
+    }
+  </style>
+  <canvas role="img" aria-label="Chintu"></canvas>
+  <script src="stage.min.js"></script>
+</html>

@@ -233,6 +233,8 @@ async function formGallery(request, pathname) {
 const preview = serve({
   hostname: '127.0.0.1',
   port: 6173,
+  // Bun's browser HMR cannot open the workspace's React directory symlink on Windows.
+  development: { hmr: process.platform !== 'win32' },
   routes: {
     '/': page,
     '/assets/india-time.js': async () =>

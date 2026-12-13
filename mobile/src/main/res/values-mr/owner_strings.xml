@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_create">कार्यक्षेत्र तयार करा</string>
+    <string name="business_name">व्यवसायाचे नाव</string>
+    <string name="business_type">व्यवसायाचा प्रकार</string>
+    <string name="industry_general">सामान्य व्यवसाय</string>
+    <string name="industry_clinic">दवाखाना</string>
+    <string name="industry_salon">सलून</string>
+    <string name="industry_fitness">फिटनेस</string>
+    <string name="industry_consulting">सल्ला सेवा</string>
+    <string name="industry_repair">दुरुस्ती</string>
+    <string name="industry_education">शिक्षण</string>
+    <string name="owner_drafts">मजकुराचा मसुदा</string>
+    <string name="draft_prompt">तुम्हाला काय लिहायचे आहे?</string>
+    <string name="draft_generate">चिंटूसोबत मसुदा तयार करा</string>
+    <string name="draft_save">निकालांमध्ये जतन करा</string>
+    <string name="owner_finance">देयके</string>
+    <string name="owner_forms">सादर केलेले फॉर्म</string>
+    <string name="owner_empty">इथे अजून काही नाही</string>
+    <string name="payment_link">पेमेंट लिंक तयार करा</string>
+    <string name="payment_amount">रक्कम (INR)</string>
+    <string name="payment_payer">ग्राहकाचे नाव</string>
+    <string name="owner_next">आणखी</string>
+    <string name="owner_review">तपासा</string>
+    <string name="form_answers">उत्तरे</string>
+    <string name="owner_refresh">रिफ्रेश करा</string>
+    <string name="owner_invalid">ठळक केलेले क्षेत्र तपासा.</string>
+    <string name="owner_saved">निकालांमध्ये जतन केले</string>
+    <string name="payment_pending">प्रलंबित</string>
+    <string name="payment_paid">रक्कम भरली</string>
+    <string name="payment_failed">अयशस्वी</string>
+    <string name="payment_refunded">परतावा दिला</string>
+</resources>

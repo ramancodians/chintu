@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">പ്രവർത്തനങ്ങൾ</string>
+    <string name="search_results">ഫലങ്ങൾ തിരയുക</string>
+    <string name="all_results">എല്ലാം</string>
+    <string name="answers">മറുപടികൾ</string>
+    <string name="receipts">രസീതുകൾ</string>
+    <string name="earlier_results">മുൻ ഫലങ്ങൾ</string>
+    <string name="no_matches">പൊരുത്തമുള്ള ഫലങ്ങളില്ല</string>
+    <string name="dictate">പറഞ്ഞ് എഴുതുക</string>
+    <string name="dictation_unavailable">ശബ്ദത്തിലൂടെ എഴുതാനാവില്ല. അഭ്യർത്ഥന ടൈപ്പ് ചെയ്യാം.</string>
+    <string name="empty_activity">സമീപകാല പ്രവർത്തനങ്ങളില്ല.</string>
+    <string name="needs_approval">അംഗീകാരം വേണം</string>
+    <string name="recent_activity">സമീപകാല പ്രവർത്തനങ്ങൾ</string>
+    <string name="edit_request">അഭ്യർത്ഥന തിരുത്തുക</string>
+    <string name="activity_detail">ജോലിയുടെ വിവരങ്ങൾ</string>
+    <string name="open_chat">ചാറ്റ് തുറക്കുക</string>
+    <string name="confirm_signout">സൈൻ ഔട്ട് ചെയ്ത് ഈ ഉപകരണത്തിൽ സംരക്ഷിച്ച ഫലങ്ങൾ നീക്കണോ?</string>
+    <string name="field_details">വിവരങ്ങൾ</string>
+    <string name="today">ഇന്ന്</string>
+    <string name="yesterday">ഇന്നലെ</string>
+    <string name="listening">കേൾക്കുന്നു…</string>
+    <string name="stop_dictation">ശബ്ദത്തിലൂടെ എഴുതുന്നത് നിർത്തുക</string>
+    <string name="permission_voice">മൈക്രോഫോൺ ഉപയോഗിക്കാൻ അനുമതി നൽകുക അല്ലെങ്കിൽ അഭ്യർത്ഥന ടൈപ്പ് ചെയ്യുക.</string>
+    <string name="insert_text">കരടിൽ വാചകം ചേർക്കുക</string>
+    <string name="operation_from">അയച്ചത്</string>
+    <string name="operation_to">ലഭിക്കേണ്ടത്</string>
+    <string name="operation_channel">ചാനൽ</string>
+    <string name="operation_timezone">സമയ മേഖല</string>
+    <string name="operation_schedule">സമയക്രമം</string>
+</resources>

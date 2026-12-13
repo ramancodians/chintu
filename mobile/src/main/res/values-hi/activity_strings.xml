@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">गतिविधि</string>
+    <string name="search_results">नतीजे खोजें</string>
+    <string name="all_results">सभी</string>
+    <string name="answers">जवाब</string>
+    <string name="receipts">रसीदें</string>
+    <string name="earlier_results">पुराने नतीजे</string>
+    <string name="no_matches">कोई नतीजा नहीं मिला</string>
+    <string name="dictate">बोलकर लिखें</string>
+    <string name="dictation_unavailable">आवाज़ से लिखना उपलब्ध नहीं है। अपना अनुरोध टाइप करें।</string>
+    <string name="empty_activity">हाल की कोई गतिविधि नहीं है।</string>
+    <string name="needs_approval">मंज़ूरी चाहिए</string>
+    <string name="recent_activity">हाल की गतिविधि</string>
+    <string name="edit_request">अनुरोध बदलें</string>
+    <string name="activity_detail">काम का विवरण</string>
+    <string name="open_chat">चैट खोलें</string>
+    <string name="confirm_signout">साइन आउट करें और इस डिवाइस पर सहेजे नतीजे हटाएँ?</string>
+    <string name="field_details">विवरण</string>
+    <string name="today">आज</string>
+    <string name="yesterday">कल</string>
+    <string name="listening">सुन रहा हूँ…</string>
+    <string name="stop_dictation">बोलकर लिखना रोकें</string>
+    <string name="permission_voice">माइक्रोफ़ोन की अनुमति दें या अपना अनुरोध टाइप करें।</string>
+    <string name="insert_text">मसौदे में टेक्स्ट जोड़ें</string>
+    <string name="operation_from">से</string>
+    <string name="operation_to">को</string>
+    <string name="operation_channel">चैनल</string>
+    <string name="operation_timezone">समय क्षेत्र</string>
+    <string name="operation_schedule">समय-सारणी</string>
+</resources>

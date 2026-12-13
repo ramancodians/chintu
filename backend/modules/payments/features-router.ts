@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
+import { selectedWorkspace } from '../../middleware/selected-workspace';
 import type { PrismaClient } from '../../lib/prisma';
 import { requireUserAuth, type UserAuthedRequest } from '../../middleware/user-auth';
 import { FeatureBillingService, featureStatuses } from './features';
@@ -69,8 +70,9 @@ export function createFeaturesRouter(
 
   router.get(
     '/features',
-    handle(async (_req, res, userId) => {
-      res.json({ features: await featureStatuses(prisma, await primaryBusinessId(prisma, userId)) });
+    handle(async (req, res, userId) => {
+      const businessId = await primaryBusinessId(prisma, userId);
+      if (selectedWorkspace(req, res, businessId)) res.json({ features: await featureStatuses(prisma, businessId) });
     }),
   );
 

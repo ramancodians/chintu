@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_image">Image</string>
+    <string name="draft_audio">Call audio</string>
+    <string name="draft_preview">Preview</string>
+    <string name="draft_credit_cap">Up to %1$s credits</string>
+    <string name="draft_brand_required">Set up the business brand kit before generating images.</string>
+</resources>

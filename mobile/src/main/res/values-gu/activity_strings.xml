@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_tab">પ્રવૃત્તિ</string>
+    <string name="search_results">પરિણામો શોધો</string>
+    <string name="all_results">બધાં</string>
+    <string name="answers">જવાબો</string>
+    <string name="receipts">રસીદો</string>
+    <string name="earlier_results">અગાઉનાં પરિણામો</string>
+    <string name="no_matches">મેળ ખાતાં પરિણામો નથી</string>
+    <string name="dictate">બોલીને લખો</string>
+    <string name="dictation_unavailable">અવાજથી લખવાની સુવિધા ઉપલબ્ધ નથી. વિનંતી ટાઇપ કરી શકો છો.</string>
+    <string name="empty_activity">તાજેતરની કોઈ પ્રવૃત્તિ નથી.</string>
+    <string name="needs_approval">મંજૂરી જરૂરી</string>
+    <string name="recent_activity">તાજેતરની પ્રવૃત્તિ</string>
+    <string name="edit_request">વિનંતી સંપાદિત કરો</string>
+    <string name="activity_detail">કામની વિગતો</string>
+    <string name="open_chat">ચૅટ ખોલો</string>
+    <string name="confirm_signout">સાઇન આઉટ કરીને આ ઉપકરણ પર સાચવેલાં પરિણામો દૂર કરવાં છે?</string>
+    <string name="field_details">વિગતો</string>
+    <string name="today">આજે</string>
+    <string name="yesterday">ગઈ કાલે</string>
+    <string name="listening">સાંભળું છું…</string>
+    <string name="stop_dictation">બોલીને લખવાનું બંધ કરો</string>
+    <string name="permission_voice">માઇક્રોફોનની મંજૂરી આપો અથવા વિનંતી ટાઇપ કરો.</string>
+    <string name="insert_text">મુસદ્દામાં લખાણ ઉમેરો</string>
+    <string name="operation_from">તરફથી</string>
+    <string name="operation_to">પ્રતિ</string>
+    <string name="operation_channel">ચૅનલ</string>
+    <string name="operation_timezone">સમય ક્ષેત્ર</string>
+    <string name="operation_schedule">સમયપત્રક</string>
+</resources>

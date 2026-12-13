@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-12
+
+- **Maintenance mode (Raman: "put Chintu down").** Chintu shares the production OpenRouter key and Plivo account with
+  DentNode and D10, so it is paused to stop AI, calling and WhatsApp spend. Ops-only change, no code change:
+  repo variable `CHINTU_VPS_DEPLOY_ENABLED` set `true` → `false`; on the VPS, `chintu-app`, `chintu-redis-1`,
+  `chintu-db-1` (compose project `chintu`) and `chintu-admin-inspector` are stopped (data, volumes, images and env
+  files kept); the shared Caddy site `04-chintu.co.caddy` now answers every chintu.co request with a static HTTP 503
+  maintenance page (original kept as `04-chintu.co.caddy.bak-20261212`). Restore steps:
+  `knowledge/ops/Chintu Maintenance Mode — 2026-12-12.md` in the DentNode vault. Live on the VPS; not a deploy.
+
+- **Phone reply latency quick fix.** Prod recordings showed a 7.9 s median (p90 14 s) gap between the caller
+  finishing and Chintu speaking, because the whole reply (up to 600 chars) was synthesized in one blocking TTS
+  request before any audio played. `reception-conversation.ts` now splits the reply into up to 4 sentence chunks
+  (`speechChunks`; consent and read-back prompts stay one clip), fires all TTS requests in parallel and plays the first as soon as it is ready; a failed later
+  chunk truncates the reply instead of ending the call. Same TTS cost, no extra LLM calls. Not yet deployed.
+- **Voice "shimmer" fillers.** New filler agent `calling/reception-fillers.ts` pre-generates short thinking clips
+  (`config/reception-fillers.ts`: hi, en, kn, ta, te, mr, bn, gu; others fall back to Hindi) in Chintu's call voice
+  once at startup and caches them under `data/call-audio/chintu-reception/fillers/` (file name = text hash, so
+  edited copy regenerates). A turn with no reply audio 700 ms after the caller stops plays a filler, then "still
+  working" fillers 1.2 s after each one ends (max 3), so silence stays under 2 s. Barge-in clears them; the real
+  reply queues right after. Used on Chintu's line and business lines. Non-hi/en copy needs native review.
+
 ## 2026-11-29
 
 - **Integration of all Chintu work (branch `chintu-integration-20261129`).** Brings together the production-local

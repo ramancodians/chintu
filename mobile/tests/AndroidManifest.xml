@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.dentnode.chintu.uitest">
+  <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35"/>
+  <application android:label="Chintu UI tests"/>
+  <instrumentation android:name=".ChatSmoke" android:targetPackage="com.dentnode.chintu"/>
+</manifest>

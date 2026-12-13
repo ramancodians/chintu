@@ -1,3 +1,4 @@
+import { selectedWorkspace } from '../../middleware/selected-workspace';
 import { Router } from 'express';
 import { hasFeature } from '../payments/features';
 import type { Request, Response } from 'express';
@@ -191,6 +192,7 @@ export function createWebsiteAdminRouter(
       res.status(403).json({ error: 'Create a business before setting up its website.' });
       return null;
     }
+    if (!selectedWorkspace(req, res, business.id)) return null;
     return business;
   }
 
